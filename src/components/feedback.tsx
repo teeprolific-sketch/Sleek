@@ -5,7 +5,7 @@
 import NetInfo from '@react-native-community/netinfo';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import type { Job } from '../domain/types';
 import { useT } from '../i18n';
 import { useStore } from '../store';
@@ -21,6 +21,19 @@ export function useNetworkWatcher() {
     if (simulate) {
       setNetwork({ online: false, weak: false });
       return;
+    }
+    // On the web, NetInfo's reachability check pings the page's own address. Hosts that block or redirect
+    // that request (embedded previews, some CDNs) would make the app look offline when it isn't, so the
+    // browser's own online/offline signal is used instead.
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const update = () => setNetwork({ online: navigator.onLine !== false, weak: false });
+      update();
+      window.addEventListener('online', update);
+      window.addEventListener('offline', update);
+      return () => {
+        window.removeEventListener('online', update);
+        window.removeEventListener('offline', update);
+      };
     }
     const unsub = NetInfo.addEventListener((st) => {
       const online = st.isConnected !== false && st.isInternetReachable !== false;

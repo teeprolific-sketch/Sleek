@@ -220,39 +220,45 @@ describe('instant verification and anti-fake rules', () => {
   });
 });
 
-import { feeExpired, feeFor, feeSplit, releasesOn, validateFee } from '../fees';
+import { chatOpen, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees } from '../fees';
 import { CATEGORIES, defaultFeeType } from '../../data/categories';
 
-describe('100 trades and upfront fees', () => {
+describe('100 trades and fees', () => {
   it('has exactly 100 unique trades', () => {
     expect(CATEGORIES).toHaveLength(100);
     expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(100);
   });
-  it('uses Sleek’s default fee type per trade unless the artisan or admin sets one', () => {
+  it('has no fixed booking fee: only what the artisan sets', () => {
+    expect(tradeFees({ fees: undefined }, 'barber')).toEqual({ booking: 0 });
+    expect(newBookingFee(0, 'f1')).toBeNull();
+    expect(newBookingFee(3000, 'f1')).toMatchObject({ type: 'booking', amount: 3000, status: 'unpaid' });
+  });
+  it('Sleek AI suggests an inspection for faults and a consultation for planning', () => {
     expect(defaultFeeType('mechanic')).toBe('inspection');
-    expect(defaultFeeType('interior_designer')).toBe('consultancy');
-    expect(defaultFeeType('barber')).toBe('booking');
-    expect(feeFor({ fees: undefined }, 'mechanic')).toEqual({ type: 'inspection', amount: 5000 });
-    expect(feeFor({ fees: undefined }, 'mechanic', { mechanic: 'booking' })).toEqual({ type: 'booking', amount: 2000 });
-    expect(feeFor({ fees: { mechanic: { type: 'consultancy', amount: 10000 } } }, 'mechanic')).toEqual({ type: 'consultancy', amount: 10000 });
+    expect(suggestFee('mechanic', 'My car won’t start, clicking noise').type).toBe('inspection');
+    expect(suggestFee('interior_designer', 'I want to redesign my living room').type).toBe('consultancy');
+    expect(suggestFee('barber', 'Low cut for my son').type).toBe('none');
   });
   it('takes Sleek’s 20% from every fee', () => {
     expect(feeSplit(5000, 0.2)).toEqual({ commission: 1000, toArtisan: 4000 });
   });
-  it('validates amounts', () => {
-    expect(validateFee({ type: 'inspection', amount: 100 })).toMatch(/at least/);
-    expect(validateFee({ type: 'inspection', amount: 5000 })).toBeNull();
+  it('opens the chat only after the artisan accepts and any booking fee is paid', () => {
+    const b = newBookingFee(2000, 'f1')!;
+    expect(chatOpen({ status: 'requested', fees: [b] })).toBe(false);
+    expect(chatOpen({ status: 'requested', fees: [b], acceptedAt: 'x' })).toBe(false);
+    expect(chatOpen({ status: 'requested', fees: [{ ...b, status: 'held' }], acceptedAt: 'x' })).toBe(true);
+    expect(chatOpen({ status: 'requested', fees: [], acceptedAt: 'x' })).toBe(true);
   });
-  it('releases inspection fees only after the inspection, others when the artisan engages', () => {
-    const held = { type: 'inspection' as const, amount: 5000, status: 'held' as const };
-    expect(releasesOn(held, 'engaged')).toBe(false);
-    expect(releasesOn(held, 'inspected')).toBe(true);
-    expect(releasesOn({ ...held, type: 'booking' }, 'engaged')).toBe(true);
-    expect(releasesOn({ ...held, status: 'released' }, 'price_agreed')).toBe(false);
+  it('releases the booking fee when the artisan engages, inspection fees only when done', () => {
+    const held = { ...newBookingFee(2000, 'f1')!, status: 'held' as const };
+    expect(feeReleasable(held, 'engaged')).toBe(true);
+    const insp = { ...held, type: 'inspection' as const };
+    expect(feeReleasable(insp, 'engaged')).toBe(false);
+    expect(feeReleasable(insp, 'done')).toBe(true);
   });
-  it('refunds a fee when the artisan never responds', () => {
-    const j = { status: 'requested', fee: { type: 'booking', amount: 2000, status: 'held', paidAt: new Date(0).toISOString() }, pricePool: { offers: [] } } as never;
-    expect(feeExpired(j, 25 * 3_600_000)).toBe(true);
-    expect(feeExpired(j, 2 * 3_600_000)).toBe(false);
+  it('closes requests nobody accepted', () => {
+    const j = { status: 'requested', createdAt: new Date(0).toISOString(), fees: [] } as never;
+    expect(requestExpired(j, 25 * 3_600_000)).toBe('not_accepted');
+    expect(requestExpired(j, 2 * 3_600_000)).toBeNull();
   });
 });

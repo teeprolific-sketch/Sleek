@@ -19,7 +19,8 @@ const TYPE_LABEL: Record<LedgerEntry['type'], string> = {
   cancellation_fee: 'Late-cancellation fee',
   payout: 'Payout',
   payout_reversal: 'Payout returned',
-  fee_release: 'Upfront fee (after commission)',
+  fee_release: 'Fee (after commission)',
+  delivery_fee: 'Delivery fee (after commission)',
 };
 
 /** Earnings & payout dashboard. */
@@ -75,7 +76,7 @@ export default function Earnings() {
       </Card>
 
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
-        <Stat label="Pending in Sleek Hold" value={naira(pending)} icon="lock-closed-outline" />
+        <Stat label="Pending in Sleek Protect Pay" value={naira(pending)} icon="lock-closed-outline" />
         <Stat label="Total earned" value={naira(totalEarned)} icon="trending-up-outline" />
       </Row>
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
@@ -135,7 +136,7 @@ export default function Earnings() {
             />
           ))
         ) : (
-          <Txt muted>Nothing here yet. Your first payment released from Sleek Hold will show up here.</Txt>
+          <Txt muted>Nothing here yet. Your first payment released from Sleek Protect Pay will show up here.</Txt>
         )}
       </Section>
 

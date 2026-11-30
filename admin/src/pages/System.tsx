@@ -1,6 +1,6 @@
 import React from 'react';
 import { PROVIDERS } from '../../../src/services/providers';
-import { CATEGORIES, DEFAULT_FEE_AMOUNT, defaultFeeType } from '../../../src/data/categories';
+import { CATEGORIES, defaultFeeType } from '../../../src/data/categories';
 import type { FeeType } from '../../../src/domain/types';
 import { DEFAULT_CONFIG, useStore } from '../../../src/store';
 import { naira } from '../../../src/utils/format';
@@ -120,8 +120,8 @@ export function TradeFees() {
   const list = CATEGORIES.filter((c) => !q || `${c.name} ${c.group}`.toLowerCase().includes(q.toLowerCase()));
   const set = (id: string, type: FeeType) => done(runOp('config.set', { patch: { tradeFeeTypes: { ...(cfg.tradeFeeTypes ?? {}), [id]: type } } }), `${CATEGORIES.find((c) => c.id === id)?.name}: ${type} fee`);
   return (
-    <Panel pad={false} title={`Upfront fee type per trade (${CATEGORIES.length} trades)`} right={<input className="input" style={{ maxWidth: 220 }} placeholder="Search trades" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search trades" />}>
-      <div className="small muted" style={{ padding: '10px 16px' }}>Sleek’s suggested fee for each trade. Artisans can still choose their own type and amount; Sleek keeps {Math.round(cfg.commissionRate * 100)}% of every fee.</div>
+    <Panel pad={false} title={`Usual fee per trade (${CATEGORIES.length} trades)`} right={<input className="input" style={{ maxWidth: 220 }} placeholder="Search trades" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search trades" />}>
+      <div className="small muted" style={{ padding: '10px 16px' }}>The fee Sleek AI suggests for each trade (booking, inspection or consultancy). Artisans set every amount themselves; Sleek never charges a fixed fee and keeps {Math.round(cfg.commissionRate * 100)}% of every fee and payment.</div>
       <div className="tablewrap">
         <table>
           <thead>
@@ -129,7 +129,7 @@ export function TradeFees() {
               <th>Trade</th>
               <th>Group</th>
               <th>Fee type</th>
-              <th style={{ textAlign: 'right' }}>Default amount</th>
+
             </tr>
           </thead>
           <tbody>
@@ -149,9 +149,6 @@ export function TradeFees() {
                     ) : (
                       <Badge>{t}</Badge>
                     )}
-                  </td>
-                  <td className="tnum" style={{ textAlign: 'right' }}>
-                    {naira(DEFAULT_FEE_AMOUNT[t])}
                   </td>
                 </tr>
               );

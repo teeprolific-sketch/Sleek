@@ -49,7 +49,7 @@ export const ROLES: Record<RoleKey, { label: string; summary: string; perms: Per
   support_agent: { label: 'Support Agent', summary: 'Support inbox, read-only jobs and orders.', perms: ['overview.view', 'jobs.view', 'users.view', 'services.view', 'support.view', 'support.reply', 'disputes.view'] },
   verification_officer: { label: 'Verification Officer', summary: 'Audits identity and skill checks. Nothing else.', perms: ['verify.view', 'verify.decide', 'users.view'] },
   screening_reviewer: { label: 'Screening Reviewer', summary: 'Blocked contact-sharing attempts only.', perms: ['screening.review', 'safety.view'] },
-  finance: { label: 'Finance', summary: 'Sleek Hold, revenue, refunds and approvals.', perms: ['overview.view', 'jobs.view', 'services.view', 'disputes.view', 'finance.view', 'finance.refund', 'finance.approve', 'config.view', 'audit.view'] },
+  finance: { label: 'Finance', summary: 'Sleek Protect Pay, revenue, refunds and approvals.', perms: ['overview.view', 'jobs.view', 'services.view', 'disputes.view', 'finance.view', 'finance.refund', 'finance.approve', 'config.view', 'audit.view'] },
   trust_safety: {
     label: 'Trust & Safety',
     summary: 'Safety alerts, suspensions, screening, listings.',

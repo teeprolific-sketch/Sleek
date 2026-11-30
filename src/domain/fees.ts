@@ -1,43 +1,43 @@
-import { DEFAULT_FEE_AMOUNT, defaultFeeType } from '../data/categories';
-import type { Artisan, FeeSetting, FeeType, Job, JobFee } from './types';
+import { defaultFeeType } from '../data/categories';
+import { emptyPool } from './pricePool';
+import type { Artisan, FeeType, Job, JobFee, TradeFees } from './types';
 
 /**
- * Upfront fees. Before an artisan engages with a job, the customer pays ONE fee:
- * a booking fee, a consultancy fee or an inspection fee.
+ * Fees on a job. Sleek never sets a fixed fee: every amount is the artisan's.
  *
- * - Sleek sets the default type per trade (admin can change it).
- * - Each artisan can choose the type and set the amount for each of their trades,
- *   and can change it for a specific job in the chat before the customer pays.
- * - The fee waits in Sleek Hold. It is released to the artisan (minus Sleek's
- *   commission, 20% by default) once they engage: booking and consultancy fees
- *   when the artisan responds with a price, inspection fees when the inspection
- *   is done. It is refunded if the artisan declines or never responds.
+ * - Booking fee: optional, set by the artisan per trade. If they set one, the
+ *   customer pays it after the artisan accepts the request and before the chat
+ *   opens. It is the artisan's once they engage (it is not refunded just because
+ *   no inspection was needed).
+ * - Inspection / consultancy fee: requested by the artisan inside the chat when
+ *   the problem needs it (Sleek AI suggests when). Agreed in the price pool like
+ *   the job price, then paid into Sleek Protect Pay and released when the
+ *   artisan marks the inspection or consultation done.
+ * - Sleek keeps 20% (configurable) of every fee and every job payment.
  */
 
 export const FEE_LABEL: Record<FeeType, string> = { booking: 'Booking fee', consultancy: 'Consultancy fee', inspection: 'Inspection fee' };
 export const FEE_HELP: Record<FeeType, string> = {
-  booking: 'Reserves the artisan’s time for you.',
-  consultancy: 'Pays for advice and planning before the work is priced.',
-  inspection: 'Pays for the artisan to come and see the problem before quoting.',
+  booking: 'Paid before the chat opens. It secures the artisan’s time.',
+  consultancy: 'For advice, design or planning before the work is priced.',
+  inspection: 'For the artisan to come and see the problem before quoting.',
 };
-export const MIN_FEE = 500;
-export const MAX_FEE = 200_000;
-/** An unanswered request is refunded after this long. */
-export const FEE_RESPONSE_HOURS = 24;
+export const MAX_FEE = 500_000;
+/** A request the artisan never accepts closes after this long. */
+export const ACCEPT_HOURS = 24;
+/** A paid booking fee is refunded if the artisan never replies after accepting. */
+export const ENGAGE_HOURS = 24;
 
-export function validateFee(f: FeeSetting): string | null {
-  if (!['booking', 'consultancy', 'inspection'].includes(f.type)) return 'Choose booking, consultancy or inspection.';
-  if (!Number.isFinite(f.amount) || f.amount < MIN_FEE) return `The fee must be at least ₦${MIN_FEE.toLocaleString('en-NG')}.`;
-  if (f.amount > MAX_FEE) return `The fee can’t be more than ₦${MAX_FEE.toLocaleString('en-NG')}.`;
-  return null;
+/** The artisan's fees for a trade. Unset means no booking fee; inspection/consultancy amounts are only prefills. */
+export function tradeFees(artisan: Pick<Artisan, 'fees'>, categoryId: string): TradeFees {
+  return { booking: 0, ...artisan.fees?.[categoryId] };
 }
 
-/** The fee that applies when booking this artisan for this trade. */
-export function feeFor(artisan: Pick<Artisan, 'fees'>, categoryId: string, tradeFeeTypes?: Record<string, FeeType>): FeeSetting {
-  const own = artisan.fees?.[categoryId];
-  if (own) return own;
-  const type = tradeFeeTypes?.[categoryId] ?? defaultFeeType(categoryId);
-  return { type, amount: DEFAULT_FEE_AMOUNT[type] };
+export function validateFeeAmount(amount: number, allowZero = false): string | null {
+  if (!Number.isFinite(amount) || amount < 0) return 'Enter an amount in naira.';
+  if (!allowZero && amount < 1) return 'Enter an amount in naira.';
+  if (amount > MAX_FEE) return `A fee can’t be more than ₦${MAX_FEE.toLocaleString('en-NG')}.`;
+  return null;
 }
 
 export function feeSplit(amount: number, rate: number): { commission: number; toArtisan: number } {
@@ -45,21 +45,45 @@ export function feeSplit(amount: number, rate: number): { commission: number; to
   return { commission, toArtisan: amount - commission };
 }
 
-export const feePaid = (job: Pick<Job, 'fee'>) => !job.fee || job.fee.status !== 'unpaid';
+export const bookingFeeOf = (job: Pick<Job, 'fees'>) => job.fees?.find((f) => f.type === 'booking');
 
-/** Can the artisan still change the fee for this job? Only before the customer pays it. */
-export const feeEditable = (job: Pick<Job, 'fee' | 'status'>) => !!job.fee && job.fee.status === 'unpaid' && job.status === 'requested';
-
-/** Booking and consultancy fees release when the artisan engages (sends or accepts a price); inspection fees when the inspection is done. */
-export function releasesOn(fee: JobFee, event: 'engaged' | 'inspected' | 'price_agreed'): boolean {
-  if (fee.status !== 'held') return false;
-  if (event === 'price_agreed') return true;
-  return fee.type === 'inspection' ? event === 'inspected' : event === 'engaged';
+/** Chat is open once the artisan accepted and any booking fee is paid. */
+export function chatOpen(job: Pick<Job, 'fees' | 'acceptedAt' | 'status'>): boolean {
+  if (!job.acceptedAt) return false;
+  const b = bookingFeeOf(job);
+  return !b || b.status !== 'unpaid';
 }
 
-/** Requests the artisan never answered: refund the fee. */
-export function feeExpired(job: Job, now: number): boolean {
-  if (!job.fee || job.fee.status !== 'held' || job.status !== 'requested' || !job.fee.paidAt) return false;
-  const engaged = job.pricePool.offers.some((o) => o.by === 'artisan');
-  return !engaged && now - new Date(job.fee.paidAt).getTime() > FEE_RESPONSE_HOURS * 3_600_000;
+export function newBookingFee(amount: number, id: string): JobFee | null {
+  return amount > 0 ? { id, type: 'booking', amount, status: 'unpaid', pool: emptyPool() } : null;
+}
+
+/**
+ * Sleek AI: does this problem need an inspection or a consultation before the
+ * artisan can price it? Uses the trade’s usual fee and what the customer wrote.
+ */
+export function suggestFee(categoryId: string, description: string, tradeFeeTypes?: Record<string, FeeType>): { type: 'inspection' | 'consultancy' | 'none'; reason: string } {
+  const t = description.toLowerCase();
+  const usual = tradeFeeTypes?.[categoryId] ?? defaultFeeType(categoryId);
+  const fault = /(not work|won.?t|no dey|spoil|fault|noise|leak|broke|broken|crack|smoke|spark|not start|not cooling|diagnos|check it|come and see|inspect)/.test(t);
+  const advice = /(design|plan|advice|consult|renovat|layout|website|branding|event|wedding|quote for a project|estimate)/.test(t);
+  if (advice || (usual === 'consultancy' && !fault)) return { type: 'consultancy', reason: 'This sounds like it needs advice or planning before a price can be set.' };
+  if (fault || usual === 'inspection') return { type: 'inspection', reason: fault ? 'The problem needs to be seen before the artisan can price the work.' : 'Jobs in this trade usually need an inspection before pricing.' };
+  return { type: 'none', reason: 'The artisan can probably price this straight from your description.' };
+}
+
+/** Booking fee: released when the artisan engages (first reply after payment). Others: when marked done. */
+export function feeReleasable(fee: JobFee, event: 'engaged' | 'done' | 'price_agreed'): boolean {
+  if (fee.status !== 'held') return false;
+  if (fee.type === 'booking') return event === 'engaged' || event === 'price_agreed';
+  return event === 'done';
+}
+
+/** Requests never accepted, or paid booking fees never followed by a reply. */
+export function requestExpired(job: Job, now: number): 'not_accepted' | 'no_reply' | null {
+  if (job.status !== 'requested') return null;
+  if (!job.acceptedAt) return now - new Date(job.createdAt).getTime() > ACCEPT_HOURS * 3_600_000 ? 'not_accepted' : null;
+  const b = bookingFeeOf(job);
+  if (b?.status === 'held' && b.paidAt && now - new Date(b.paidAt).getTime() > ENGAGE_HOURS * 3_600_000) return 'no_reply';
+  return null;
 }

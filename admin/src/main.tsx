@@ -53,7 +53,7 @@ const PAGES: Page[] = [
 
 const SUBTITLE: Record<string, string> = {
   overview: 'What’s happening on Sleek right now',
-  jobs: 'Every booking, its Sleek Hold and its chat',
+  jobs: 'Every booking, its Sleek Protect Pay and its chat',
   people: 'Customers, artisans, teams, agencies and sellers',
   verification: 'Audit instant identity and skill checks',
   services: 'Orders, Sleek riders and seller listings',
@@ -61,7 +61,7 @@ const SUBTITLE: Record<string, string> = {
   support: 'Conversations from the in-app help desk',
   safety: 'SOS and safety reports, 24/7',
   screening: 'Attempts to share numbers, emails or move off Sleek',
-  finance: 'Sleek Hold, revenue, refunds and approvals',
+  finance: 'Sleek Protect Pay, revenue, refunds and approvals',
   integrations: 'Payments, identity, SMS, email, maps, storage, photo checks',
   settings: 'Commission, release timers, protection, limits',
   fees: 'The 100 trades and the upfront fee type for each',

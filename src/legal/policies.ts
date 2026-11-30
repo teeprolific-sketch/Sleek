@@ -7,9 +7,9 @@
  * Penalty amounts are Sleek's defaults and can be changed with notice.
  */
 
-export const POLICY_VERSION = '2026-11-28';
+export const POLICY_VERSION = '2026-11-30';
 
-export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller';
+export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 
 export interface PolicySection {
   heading: string;
@@ -24,22 +24,35 @@ export interface Policy {
 
 const PENALTY_NOTE = 'Penalties are Sleek’s standard defaults. Sleek may change them with at least 14 days’ notice in the app and by email. Sleek applies them consistently, using the job timeline, chat history, location check-ins and photos, and you can appeal any penalty through Support within 7 days.';
 
-const COMMON_MONEY: PolicySection = {
-  heading: 'Money: upfront fees, Sleek Hold and commission',
+/** Money rules as customers see them (no commission talk: that is between Sleek and its professionals). */
+const CUSTOMER_MONEY: PolicySection = {
+  heading: 'Money: fees and Sleek Protect Pay',
   body: [
-    'Every booking starts with one upfront fee chosen by the artisan for that trade: a booking fee, a consultancy fee or an inspection fee. Sleek suggests the type for each trade; the artisan sets the amount (₦500 to ₦200,000) and may change it for a job until the customer pays it.',
-    'The upfront fee is paid before the artisan engages and waits in Sleek Hold. A booking or consultancy fee is released to the artisan when they respond with a price; an inspection fee is released when the inspection is done. It is refunded in full if the artisan declines or does not respond within 24 hours.',
-    'The price for the work is agreed in the in-chat Price Pool and is paid into Sleek Hold before the work starts. It stays in Sleek Hold until the customer approves the work, or until it is released automatically 24, 48 or 72 hours after proof of work (depending on job size) if the customer does not respond.',
-    'Sleek keeps a 20% commission on every fee and every job payment, including upfront fees and Sleek Services sales. Tips go 100% to the artisan.',
-    'Money in Sleek Hold is held through Sleek’s licensed payment partner, not in a personal account. [Name of licensed payment / escrow partner].',
+    'Some artisans charge a booking fee, which they set themselves. If they do, you pay it after they accept your request and before the chat opens. It becomes theirs once they reply to you, even if no inspection is needed later.',
+    'If the problem needs to be seen or planned first, the artisan can ask in the chat for an inspection fee or a consultancy fee. You agree the amount together in the price pool, like the job price. That fee goes to the artisan when the inspection or consultation is done; if it doesn’t happen, you get it back.',
+    'The price for the work is agreed in the price pool and paid into Sleek Protect Pay before the work starts. Your payment is protected: it stays in Sleek Protect Pay until you approve the work, or until it is released automatically 24, 48 or 72 hours after proof of work (depending on job size) if you don’t respond.',
+    'Tips are optional and go 100% to the artisan.',
+    'Sleek Protect Pay is run through Sleek’s licensed payment partner, not a personal account. [Name of licensed payment partner].',
+  ],
+};
+
+/** Money rules for everyone who earns on Sleek. */
+const PRO_MONEY: PolicySection = {
+  heading: 'Money: your fees, Sleek Protect Pay and Sleek’s 20%',
+  body: [
+    'You set your own fees. Sleek never sets a fixed fee. For each trade you can set a booking fee (₦0 means none), which the customer pays after you accept and before the chat opens. It is yours once you reply.',
+    'When a job needs it, ask for an inspection or consultancy fee in the chat and agree the amount with the customer in the price pool. It is paid into Sleek Protect Pay and released to you when you mark the inspection or consultation done.',
+    'The job price is agreed in the price pool and paid into Sleek Protect Pay before work starts. It is released to you when the customer approves, or automatically 24, 48 or 72 hours after your proof of work if they don’t respond.',
+    'Sleek takes 20% of every transaction on Sleek: every booking, inspection and consultancy fee, every job payment, every Sleek Services sale and every delivery fee. You receive the other 80%. Tips are 100% yours.',
+    'Asking for or accepting money outside Sleek is not allowed (see below).',
   ],
 };
 
 const COMMON_CONDUCT: PolicySection = {
   heading: 'Keeping everything inside Sleek',
   body: [
-    'Phone numbers, emails, links, social handles and requests to pay outside Sleek are blocked in chat, listings, reviews and photos. Both phone numbers and the exact address unlock automatically once the payment is in Sleek Hold.',
-    'Every blocked attempt is recorded. 5 attempts in 30 days suspends the account automatically. Arranging or completing a job outside Sleek after meeting on Sleek leads to permanent removal, and the job is not covered by Sleek Hold or Sleek Protection.',
+    'Phone numbers, emails, links, social handles and requests to pay outside Sleek are blocked in chat, listings, reviews and photos. Both phone numbers and the exact address unlock automatically once the payment is in Sleek Protect Pay.',
+    'Every blocked attempt is recorded. 5 attempts in 30 days suspends the account automatically. Arranging or completing a job outside Sleek after meeting on Sleek leads to permanent removal, and the job is not covered by Sleek Protect Pay or Sleek Protection.',
     'Harassment, threats, discrimination, fraud or any unsafe behaviour leads to immediate suspension while Sleek investigates, and may be reported to the police.',
   ],
 };
@@ -64,9 +77,10 @@ export const POLICIES: Policy[] = [
           'Account details: name, phone number, email address, city and area, account type, and how you signed in (phone, Google, Apple or email). If you sign in with Google or Apple we receive only your name and email address.',
           'Identity verification: your NIN, a live selfie and liveness video, and a face-match result. Verification is carried out by our licensed identity partner. Sleek keeps only the result, the last 4 digits of the NIN and a one-way fingerprint of the NIN (so one NIN cannot open two accounts). We do not keep your full NIN or your face images after the check.',
           'Professional accounts also give us: skill videos recorded live in the app, certificates where needed, guarantor details (name, phone, relationship, occupation), CAC registration details for teams, agencies and sellers, and payout bank details (we keep the bank name, last 4 digits and the verified account name; the full number is held by our payment partner).',
+          'Delivery partners also give us their vehicle type, plate number and driver’s licence number, and share their live location while they are delivering an order.',
           'Jobs and orders: what you book or sell, descriptions, photos, prices, fees, payment status, ratings, reviews, disputes and the job timeline.',
-          'Chat and support: messages in job chats and support conversations. Messages and photos are checked automatically for contact details before they are delivered.',
-          'Location: your area at all times; your exact address only after payment is in Sleek Hold; live location only during an active delivery or an artisan’s trip to you, and only while that trip is active.',
+          'Chat and support: messages, voice notes and photos in job chats and support conversations. They are checked automatically for contact details before they are delivered, and voice notes may be transcribed by Sleek AI so the artisan can read them.',
+          'Location: your area at all times; your exact address only after payment is in Sleek Protect Pay; live location only during an active delivery or an artisan’s trip to you, and only while that trip is active.',
           'Payments: payment method type, amount, reference and status. Card details are handled by our payment partner and never reach Sleek.',
           'Device and safety data: device type, app version, sign-in times, IP address and approximate location, used to secure accounts and stop fraud.',
         ],
@@ -74,7 +88,7 @@ export const POLICIES: Policy[] = [
       {
         heading: 'Why we use it (and our legal basis)',
         body: [
-          'To run the service you asked for: accounts, bookings, Sleek Hold, payouts, deliveries and support (contract).',
+          'To run the service you asked for: accounts, bookings, Sleek Protect Pay, payouts, deliveries and support (contract).',
           'To keep people safe and stop fraud: identity checks, guarantor checks, blocking contact sharing, detecting fake or duplicate accounts, investigating safety reports and disputes (legitimate interests and legal obligation).',
           'To meet legal duties: tax, accounting, anti-money-laundering and responding to lawful requests from authorities (legal obligation).',
           'To improve Sleek: matching, pricing guidance and fraud models, using data that is aggregated or de-identified where possible (legitimate interests).',
@@ -85,7 +99,7 @@ export const POLICIES: Policy[] = [
       {
         heading: 'Who we share it with',
         body: [
-          'Other users, only what the job needs: customers see an artisan’s name, photo, verified skills, ratings and area; artisans see a customer’s first name, area and rating. Phone numbers and the exact address are shared only after payment is in Sleek Hold.',
+          'Other users, only what the job needs: customers see an artisan’s name, photo, verified skills, ratings and area; artisans see a customer’s first name, area and rating. Phone numbers and the exact address are shared only after payment is in Sleek Protect Pay.',
           'Service providers acting for Sleek under contract: payments (e.g. Paystack), identity verification (e.g. Smile ID), SMS (e.g. Termii), email (e.g. Resend), maps (e.g. Google Maps Platform), secure file storage (e.g. Cloudflare R2), photo text checks (e.g. Google Cloud Vision) and Sleek riders for deliveries. [Final provider list].',
           'Your guarantor is contacted to confirm they vouch for you.',
           'Authorities, when the law requires it or to protect someone’s safety.',
@@ -127,25 +141,25 @@ export const POLICIES: Policy[] = [
     summary: 'Booking, paying, cancelling and behaving on Sleek as a customer, and the penalties that apply.',
     sections: [
       { heading: 'Verifying your account', body: ['Before you can book, confirm your phone number and pass a quick NIN check where the name on your NIN matches your account name. One person can have one customer account.'] },
-      COMMON_MONEY,
+      CUSTOMER_MONEY,
       {
         heading: 'Cancelling',
         body: [
-          'Before the artisan engages: cancel for free and your upfront fee is refunded.',
-          'After the price is paid into Sleek Hold: cancelling 24 hours or more before the job gets a full refund of the job price. Less than 24 hours before: 90% is refunded and 10% goes to the artisan for the time they reserved. Upfront fees already released to the artisan are not refunded.',
+          'Before the artisan accepts: cancel for free. After they accept but before they reply: your booking fee is refunded.',
+          'After the price is paid into Sleek Protect Pay: cancelling 24 hours or more before the job gets a full refund of the job price. Less than 24 hours before: 90% is refunded and 10% goes to the artisan for the time they reserved. Fees already paid to the artisan (a booking fee after they replied, or an inspection or consultancy fee after it was done) are not refunded.',
         ],
       },
       {
         heading: 'Penalties for customers',
         body: [
-          'Not available when the artisan arrives: the artisan waits 30 minutes after checking in and messaging you in the app. After that it counts as a customer no-show: the upfront fee goes to the artisan, 10% of the job price is paid to the artisan for the trip, and the rest is refunded.',
-          '3 customer no-shows in 90 days: you must pay the full job price into Sleek Hold before an artisan travels to you, for 60 days.',
+          'Not available when the artisan arrives: the artisan waits 30 minutes after checking in and messaging you in the app. After that it counts as a customer no-show: any booking or inspection fee goes to the artisan, 10% of the job price is paid to the artisan for the trip, and the rest is refunded.',
+          '3 customer no-shows in 90 days: you must pay the full job price into Sleek Protect Pay before an artisan travels to you, for 60 days.',
           'Contact sharing or off-app payment requests: see “Keeping everything inside Sleek”.',
           'Abusive behaviour towards an artisan or rider, or false claims in a dispute: suspension, and permanent removal for repeat or serious cases.',
           PENALTY_NOTE,
         ],
       },
-      { heading: 'Disputes and Sleek Protection', body: ['If the work isn’t right, open a dispute before approving. The money stays frozen in Sleek Hold while Sleek reviews the chat, photos and timeline, usually within 1 to 3 working days. After approval, eligible jobs have Sleek Protection for 7 days, up to ₦50,000.'] },
+      { heading: 'Disputes and Sleek Protection', body: ['If the work isn’t right, open a dispute before approving. The money stays frozen in Sleek Protect Pay while Sleek reviews the chat, photos and timeline, usually within 1 to 3 working days. After approval, eligible jobs have Sleek Protection for 7 days, up to ₦50,000.'] },
       COMMON_CONDUCT,
     ],
   },
@@ -162,15 +176,15 @@ export const POLICIES: Policy[] = [
           'Using someone else’s identity, a fake guarantor or forged documents leads to permanent removal, held earnings are frozen during the investigation, and the case may be reported to the police.',
         ],
       },
-      COMMON_MONEY,
+      PRO_MONEY,
       {
         heading: 'Punctuality and penalties',
         body: [
           'Arrive within the agreed time window. If you are running late, tap “I’m on my way” and tell the customer in the app before the window starts.',
           '15–30 minutes late without telling the customer: a warning, and your punctuality score drops (it affects your ranking).',
-          '30–60 minutes late: the customer may cancel free and is refunded in full, including the upfront fee, and you get 1 strike. If they still go ahead, 10% of the job price is taken from your payout and given back to the customer.',
+          '30–60 minutes late: the customer may cancel free and is refunded in full, including any fees, and you get 1 strike. If they still go ahead, 10% of the job price is taken from your payout and given back to the customer.',
           'More than 60 minutes late, or not arriving at all, is a no-show: the customer is refunded in full, a ₦2,000 no-show penalty is deducted from your earnings, and you get 1 strike.',
-          'Cancelling a job that is already paid into Sleek Hold: 1 strike, and it lowers your ranking.',
+          'Cancelling a job that is already paid into Sleek Protect Pay: 1 strike, and it lowers your ranking.',
           '3 strikes in 30 days: suspended for 7 days. 5 strikes in 90 days: account review, which can lead to removal.',
           PENALTY_NOTE,
         ],
@@ -182,7 +196,7 @@ export const POLICIES: Policy[] = [
           'The price is locked once agreed. Extra work needs a new agreement in the app; you cannot ask for more money outside Sleek.',
         ],
       },
-      { heading: 'Payouts', body: ['Payouts go only to a bank account in your verified name. Released job payments and upfront fees (after 20% commission) appear in Earnings straight away. Changing your payout account triggers extra checks.'] },
+      { heading: 'Payouts', body: ['Payouts go only to a bank account in your verified name. Released job payments and fees (after Sleek’s 20%) appear in Earnings straight away. Changing your payout account triggers extra checks.'] },
       COMMON_CONDUCT,
     ],
   },
@@ -191,7 +205,7 @@ export const POLICIES: Policy[] = [
     title: 'Team Account Terms',
     summary: 'Everything in the Artisan Terms, plus your responsibilities for the workers on your team.',
     sections: [
-      { heading: 'Includes the Artisan Terms', body: ['All Artisan Terms & Rules apply to the team account and to every worker on it, including verification, fees, Sleek Hold, punctuality and penalties.'] },
+      { heading: 'Includes the Artisan Terms', body: ['All Artisan Terms & Rules apply to the team account and to every worker on it, including verification, fees, Sleek Protect Pay, punctuality and penalties.'] },
       {
         heading: 'Verification',
         body: [
@@ -257,7 +271,7 @@ export const POLICIES: Policy[] = [
         heading: 'Orders, riders and payment',
         body: [
           'Confirm and pack each paid order within 24 hours for the Sleek rider. Hand items only to the rider shown in the app (check the name and plate number).',
-          'Sleek keeps a 20% commission on each sale. Payouts go to a bank account in your verified name after delivery is confirmed.',
+          'Sleek takes 20% of every sale and every transaction on Sleek; you receive 80%. Payouts go to a bank account in your verified name after delivery is confirmed.',
           'Rental deposits are refunded to the customer within 24 hours of the item coming back in good condition; damage is assessed from photos taken at pickup and return.',
         ],
       },
@@ -273,12 +287,51 @@ export const POLICIES: Policy[] = [
       COMMON_CONDUCT,
     ],
   },
+  {
+    id: 'rider',
+    title: 'Sleek Delivery Partner Terms',
+    summary: 'For riders and drivers who deliver Sleek Services orders: verification, safe handling, timing and penalties.',
+    sections: [
+      {
+        heading: 'Verification before you can deliver',
+        body: [
+          'Your account opens only after: phone and email confirmed, NIN with the exact account name, liveness and face match, a guarantor who confirms by SMS, and your vehicle details (type, plate number and driver’s licence number).',
+          'You must ride or drive the vehicle you registered. Lending your account to someone else leads to permanent removal.',
+        ],
+      },
+      {
+        heading: 'Deliveries',
+        body: [
+          'Accept only deliveries you can complete. Collect from the seller shown in the app, check the items against the order, and deliver only to the address in the app.',
+          'Customers and sellers see your name, photo, vehicle and plate number, and your phone number once the order is paid.',
+          'Your live location is shared with the customer only while you are delivering their order.',
+        ],
+      },
+      {
+        heading: 'Money',
+        body: ['Sleek takes 20% of every delivery fee and every transaction on Sleek; you receive 80%. Earnings appear when the delivery is confirmed and are paid to a bank account in your verified name. Never collect cash or transfers from customers.'],
+      },
+      {
+        heading: 'Penalties for delivery partners',
+        body: [
+          'Picking up more than 30 minutes after accepting without telling the seller in the app: a warning and lower priority for new deliveries.',
+          'Accepting and then abandoning a delivery: 1 strike.',
+          'Lost or damaged items caused by careless handling: the cost may be deducted from your earnings after review.',
+          'Asking a customer for extra money or payment outside Sleek: permanent removal.',
+          '3 strikes in 30 days: suspended for 7 days. 5 strikes in 90 days: account review.',
+          PENALTY_NOTE,
+        ],
+      },
+      COMMON_CONDUCT,
+    ],
+  },
 ];
 
 export const policy = (id: PolicyId) => POLICIES.find((p) => p.id === id)!;
 
 /** Which policies each account type agrees to at sign-up. */
-export function policiesFor(kind: 'customer' | 'individual' | 'team' | 'agency' | 'seller'): PolicyId[] {
+export function policiesFor(kind: 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider'): PolicyId[] {
+  if (kind === 'rider') return ['privacy', 'rider'];
   if (kind === 'customer') return ['privacy', 'customer'];
   if (kind === 'individual') return ['privacy', 'artisan'];
   if (kind === 'team') return ['privacy', 'artisan', 'team'];

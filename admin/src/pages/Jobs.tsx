@@ -92,7 +92,8 @@ function JobDrawer({ job, name, onClose }: { job: Job; name: (id: string) => str
           ['Escrow', `${job.escrow.state}${job.escrow.amount ? ` · ${naira(job.escrow.amount)}` : ''}`],
           ...(job.escrow.commission ? ([['Sleek commission', naira(job.escrow.commission)]] as [string, React.ReactNode][]) : []),
           ['Booked through', job.origin],
-          ...(job.fee ? ([[`Upfront ${job.fee.type} fee`, `${naira(job.fee.amount)} · ${job.fee.status}${job.fee.commission ? ` · Sleek ${naira(job.fee.commission)}` : ''}`]] as [string, React.ReactNode][]) : []),
+          ...(job.fees ?? []).map((f) => [`${f.type[0].toUpperCase()}${f.type.slice(1)} fee`, `${naira(f.amount)} · ${f.status}${f.commission ? ` · Sleek ${naira(f.commission)}` : ''}`] as [string, React.ReactNode]),
+          ['Accepted by artisan', job.acceptedAt ? when(job.acceptedAt) : 'Not yet'],
         ]}
       />
       <div className="row">

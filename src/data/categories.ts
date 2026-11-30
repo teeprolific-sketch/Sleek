@@ -144,7 +144,6 @@ const INSPECTION = new Set(['electrician', 'plumber', 'carpenter', 'painter', 't
 /** Trades where the first step is advice or planning. */
 const CONSULTANCY = new Set(['interior_designer', 'event_planner', 'decorator', 'web_developer', 'graphic_designer', 'physio', 'caterer', 'tutor', 'fitness', 'printing', 'live_band']);
 
-export const DEFAULT_FEE_AMOUNT: Record<FeeType, number> = { booking: 2000, consultancy: 5000, inspection: 5000 };
 
 export function defaultFeeType(categoryId: string): FeeType {
   return INSPECTION.has(categoryId) ? 'inspection' : CONSULTANCY.has(categoryId) ? 'consultancy' : 'booking';

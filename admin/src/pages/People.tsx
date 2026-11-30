@@ -1,13 +1,13 @@
 import React from 'react';
 import { category } from '../../../src/data/categories';
-import type { Artisan, Customer, Seller } from '../../../src/domain/types';
+import type { Artisan, Courier, Customer, Seller } from '../../../src/domain/types';
 import { useStore } from '../../../src/store';
 import { maskPhone, naira } from '../../../src/utils/format';
 import { runOp } from '../ops';
 import { Badge, Btn, done, Drawer, Empty, Gate, KV, Panel, ReasonModal, Tabs, when } from '../ui';
 
-type Kind = 'customers' | 'artisans' | 'sellers';
-type Person = Customer | Artisan | Seller;
+type Kind = 'customers' | 'artisans' | 'sellers' | 'riders';
+type Person = Customer | Artisan | Seller | Courier;
 
 const local = (p: string) => {
   const d = p.replace(/\D/g, '');
@@ -29,14 +29,14 @@ export function People() {
   const [kind, setKind] = React.useState<Kind>('artisans');
   const [q, setQ] = React.useState('');
   const [open, setOpen] = React.useState<string | null>(null);
-  const all: Person[] = kind === 'customers' ? s.customers : kind === 'artisans' ? s.artisans : s.sellers;
+  const all: Person[] = kind === 'customers' ? s.customers : kind === 'artisans' ? s.artisans : kind === 'riders' ? s.couriers : s.sellers;
   const list = all.filter((p) => !q || `${p.name} ${'businessName' in p ? p.businessName ?? '' : ''} ${p.area} ${p.city} ${p.id}`.toLowerCase().includes(q.toLowerCase()));
-  const person = [...s.customers, ...s.artisans, ...s.sellers].find((p) => p.id === open);
+  const person = [...s.customers, ...s.artisans, ...s.sellers, ...s.couriers].find((p) => p.id === open);
   return (
     <>
       <Panel
         pad={false}
-        title={<Tabs value={kind} onChange={setKind} options={[{ value: 'artisans', label: `Artisans & teams (${s.artisans.length})` }, { value: 'customers', label: `Customers (${s.customers.length})` }, { value: 'sellers', label: `Sellers (${s.sellers.length})` }]} />}
+        title={<Tabs value={kind} onChange={setKind} options={[{ value: 'artisans', label: `Artisans & teams (${s.artisans.length})` }, { value: 'customers', label: `Customers (${s.customers.length})` }, { value: 'sellers', label: `Sellers (${s.sellers.length})` }, { value: 'riders', label: `Delivery (${s.couriers.length})` }]} />}
         right={<input className="input" style={{ maxWidth: 240 }} placeholder="Search name, area, ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />}
       >
         <div className="tablewrap">
@@ -58,7 +58,7 @@ export function People() {
                   <tr key={p.id} className="click" onClick={() => setOpen(p.id)}>
                     <td>
                       <div className="cellname">{'businessName' in p && p.businessName ? p.businessName : p.name}</div>
-                      <div className="tiny muted">{p.role === 'artisan' ? (p.accountType === 'individual' ? 'Artisan' : p.accountType === 'team' ? `Team · ${p.workers.length} workers` : `Agency · ${p.workers.length} workers`) : p.role === 'seller' ? `Seller · ${p.name}` : 'Customer'}</div>
+                      <div className="tiny muted">{p.role === 'artisan' ? (p.accountType === 'individual' ? 'Artisan' : p.accountType === 'team' ? `Team · ${p.workers.length} workers` : `Agency · ${p.workers.length} workers`) : p.role === 'seller' ? `Seller · ${p.name}` : p.role === 'rider' ? `Delivery · ${p.vehicle ? `${p.vehicle.type} ${p.vehicle.plate}` : 'no vehicle yet'}` : 'Customer'}</div>
                     </td>
                     <td className="small">
                       {p.area}, {p.city}
@@ -91,7 +91,7 @@ function PersonDrawer({ p, onClose }: { p: Person; onClose: () => void }) {
   const v = verifState(p);
   const display = 'businessName' in p && p.businessName ? p.businessName : p.name;
   return (
-    <Drawer title={display} sub={`${p.role === 'artisan' ? 'Artisan account' : p.role === 'seller' ? 'Sleek Services seller' : 'Customer'} · ${p.id}`} onClose={onClose}>
+    <Drawer title={display} sub={`${p.role === 'artisan' ? 'Artisan account' : p.role === 'seller' ? 'Sleek Services seller' : p.role === 'rider' ? 'Sleek Services delivery' : 'Customer'} · ${p.id}`} onClose={onClose}>
       {p.suspended ? <div className="notice bad"><b>Suspended</b>{p.suspendedReason}</div> : null}
       <KV
         rows={[
@@ -114,6 +114,7 @@ function PersonDrawer({ p, onClose }: { p: Person; onClose: () => void }) {
           ['Signed in with', p.authProvider ?? 'phone'],
           ...(p.role !== 'customer' ? ([['Guarantor', p.guarantor ? `${p.guarantor.name} · ${p.guarantor.relationship} · ${p.guarantor.occupation} · ${p.guarantor.status}` : 'None yet'], ['Account opened', p.activatedAt ? when(p.activatedAt) : 'Not yet: onboarding unfinished']] as [string, React.ReactNode][]) : []),
           ...(p.role === 'artisan' && p.accountType !== 'individual' ? ([['CAC', p.business?.cacNumber ?? (p.business?.cacPending ? 'Not registered yet (flagged)' : '—')]] as [string, React.ReactNode][]) : []),
+          ...(p.role === 'rider' ? ([['Vehicle', p.vehicle ? `${p.vehicle.type} · ${p.vehicle.plate} · licence ${p.vehicle.licence}` : 'Not added'], ['Deliveries', `${p.deliveries} · ★ ${p.rating.toFixed(1)}`]] as [string, React.ReactNode][]) : []),
           ...(p.role === 'seller' ? ([['CAC', p.cacNumber ?? (p.cacPending ? 'Not registered yet (flagged)' : '—')]] as [string, React.ReactNode][]) : []),
           ['Policies agreed', p.consents?.length ? p.consents.map((c) => `${c.policyId} v${c.version}`).join(', ') : 'Before policy consent was recorded'],
           ['Verification', <Badge tone={v.tone}>{v.label}</Badge>],

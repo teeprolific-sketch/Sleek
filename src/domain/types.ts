@@ -9,7 +9,7 @@
 export type ID = string;
 export type ISODate = string;
 
-export type Role = 'customer' | 'artisan' | 'seller' | 'admin';
+export type Role = 'customer' | 'artisan' | 'seller' | 'rider' | 'admin';
 export type ArtisanAccountType = 'individual' | 'team' | 'agency';
 
 export type ThemeMode = 'white' | 'black' | 'blue';
@@ -23,14 +23,22 @@ export type RiskLevel = 'standard' | 'high';
 /** The one upfront fee a customer pays before an artisan engages: set per trade by Sleek, changeable by the artisan. */
 export type FeeType = 'booking' | 'consultancy' | 'inspection';
 
-export interface FeeSetting {
-  type: FeeType;
-  amount: number;
+/** The artisan's own fees for one trade. booking 0 = no booking fee. Inspection/consultancy are prefills for the chat. */
+export interface TradeFees {
+  booking: number;
+  inspection?: number;
+  consultancy?: number;
 }
 
-export interface JobFee extends FeeSetting {
-  /** unpaid → held (in Sleek Hold) → released to the artisan (minus commission), or refunded. */
-  status: 'unpaid' | 'held' | 'released' | 'refunded';
+export interface JobFee {
+  id: ID;
+  type: FeeType;
+  /** The agreed amount (for the booking fee: the artisan's set amount). */
+  amount: number;
+  /** negotiating → unpaid (agreed) → held (in Sleek Protect Pay) → released (minus commission), or refunded. */
+  status: 'negotiating' | 'unpaid' | 'held' | 'released' | 'refunded';
+  /** In-chat negotiation for inspection / consultancy fees. */
+  pool: PricePool;
   paidAt?: ISODate;
   reference?: string;
   releasedAt?: ISODate;
@@ -40,6 +48,12 @@ export interface JobFee extends FeeSetting {
 }
 
 export type AuthProvider = 'phone' | 'google' | 'apple' | 'email';
+
+export interface MaterialLine {
+  name: string;
+  qty: number;
+  note?: string;
+}
 
 /** Someone who vouches for an artisan, team, agency or seller. They confirm by SMS code. */
 export interface Guarantor {
@@ -261,8 +275,8 @@ export interface Artisan {
   email?: string;
   suspended?: boolean;
   suspendedReason?: string;
-  /** Upfront fee per trade (type and amount), chosen by the artisan. Falls back to Sleek's default for the trade. */
-  fees?: Record<ID, FeeSetting>;
+  /** The artisan's own fees per trade. */
+  fees?: Record<ID, TradeFees>;
   authProvider?: AuthProvider;
   guarantor?: Guarantor;
   /** Set when every onboarding check has passed; the dashboard opens only then. */
@@ -339,7 +353,34 @@ export interface Seller {
   emailVerified?: boolean;
 }
 
-export type User = Customer | Artisan | Seller | Admin;
+/** Sleek Services delivery partner (rider or driver). */
+export interface Courier {
+  id: ID;
+  role: 'rider';
+  name: string;
+  phone: string;
+  email: string;
+  area: string;
+  city: string;
+  joinedAt: ISODate;
+  identity: IdentityVerification;
+  guarantor?: Guarantor;
+  vehicle?: { type: 'motorbike' | 'car' | 'van' | 'bicycle'; plate: string; licence: string };
+  online: boolean;
+  activatedAt?: ISODate;
+  consents?: PolicyConsent[];
+  payoutAccount?: PayoutAccount;
+  avatarColor: string;
+  rating: number;
+  deliveries: number;
+  suspended?: boolean;
+  suspendedReason?: string;
+  authProvider?: AuthProvider;
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+}
+
+export type User = Customer | Artisan | Seller | Courier | Admin;
 
 // ---------------------------------------------------------------------------
 // Support, email, provider log
@@ -523,9 +564,17 @@ export interface Job {
   timeline: JobTimelineEvent[];
   /** Set when the booking was initiated by Ugent on the user's behalf. */
   origin: 'app' | 'ugent' | 'match';
-  /** Upfront booking / consultancy / inspection fee for this job. */
-  fee?: JobFee;
+  /** Booking fee (before chat) and any inspection / consultancy fees agreed in chat. */
+  fees?: JobFee[];
   inspectedAt?: ISODate;
+  /** The artisan accepted the request; the chat can open. */
+  acceptedAt?: ISODate;
+  /** The customer's voice note describing the problem. */
+  voiceNote?: { uri: string; durationSec: number; transcript?: string };
+  /** Sleek AI's view of which fee the problem needs. */
+  feeSuggestion?: { type: 'inspection' | 'consultancy' | 'none'; reason: string };
+  /** Materials the artisan listed for the customer to buy. */
+  materials?: MaterialLine[];
   /** Artisan tapped "I'm on my way". */
   enRouteAt?: ISODate;
   startedAt?: ISODate;
@@ -640,7 +689,7 @@ export interface CancellationRecord {
 // Chat
 // ---------------------------------------------------------------------------
 
-export type MessageKind = 'text' | 'system' | 'price' | 'media';
+export type MessageKind = 'text' | 'system' | 'price' | 'media' | 'fee' | 'materials' | 'voice';
 
 export interface ChatMessage {
   id: ID;
@@ -651,6 +700,10 @@ export interface ChatMessage {
   at: ISODate;
   media?: CapturedMedia;
   offerId?: ID;
+  /** For 'fee' messages: which fee and which offer in its pool. */
+  feeId?: ID;
+  materials?: MaterialLine[];
+  voice?: { durationSec: number; transcript?: string };
 }
 
 export type ViolationType = 'phone_number' | 'email' | 'off_app' | 'link' | 'off_app_payment';
@@ -756,6 +809,12 @@ export interface Order {
   eta?: ISODate;
   /** The Sleek rider delivering it. Their number is shown only after payment. */
   rider?: Rider;
+  confirmedAt?: ISODate;
+  assignedAt?: ISODate;
+  pickedUpAt?: ISODate;
+  deliveredAt?: ISODate;
+  /** Demo: a simulated rider who moves the order along on their own. */
+  riderAuto?: boolean;
 }
 
 export interface Rider {
@@ -797,7 +856,7 @@ export interface LedgerEntry {
   id: ID;
   artisanId: ID;
   jobId?: ID;
-  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release';
+  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee';
   amount: number; // positive credit, negative debit
   at: ISODate;
   note: string;

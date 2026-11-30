@@ -1,6 +1,6 @@
 # Sleek Privacy Policy
 
-_Version 2026-11-28 · DRAFT for review. Items in [square brackets] need Sleek’s details; have a Nigerian lawyer review before launch._
+_Version 2026-11-30 · DRAFT for review. Items in [square brackets] need Sleek’s details; have a Nigerian lawyer review before launch._
 
 What Sleek collects about everyone who uses it, why, who it is shared with and your rights. Applies to every account.
 
@@ -15,15 +15,16 @@ What Sleek collects about everyone who uses it, why, who it is shared with and y
 - Account details: name, phone number, email address, city and area, account type, and how you signed in (phone, Google, Apple or email). If you sign in with Google or Apple we receive only your name and email address.
 - Identity verification: your NIN, a live selfie and liveness video, and a face-match result. Verification is carried out by our licensed identity partner. Sleek keeps only the result, the last 4 digits of the NIN and a one-way fingerprint of the NIN (so one NIN cannot open two accounts). We do not keep your full NIN or your face images after the check.
 - Professional accounts also give us: skill videos recorded live in the app, certificates where needed, guarantor details (name, phone, relationship, occupation), CAC registration details for teams, agencies and sellers, and payout bank details (we keep the bank name, last 4 digits and the verified account name; the full number is held by our payment partner).
+- Delivery partners also give us their vehicle type, plate number and driver’s licence number, and share their live location while they are delivering an order.
 - Jobs and orders: what you book or sell, descriptions, photos, prices, fees, payment status, ratings, reviews, disputes and the job timeline.
-- Chat and support: messages in job chats and support conversations. Messages and photos are checked automatically for contact details before they are delivered.
-- Location: your area at all times; your exact address only after payment is in Sleek Hold; live location only during an active delivery or an artisan’s trip to you, and only while that trip is active.
+- Chat and support: messages, voice notes and photos in job chats and support conversations. They are checked automatically for contact details before they are delivered, and voice notes may be transcribed by Sleek AI so the artisan can read them.
+- Location: your area at all times; your exact address only after payment is in Sleek Protect Pay; live location only during an active delivery or an artisan’s trip to you, and only while that trip is active.
 - Payments: payment method type, amount, reference and status. Card details are handled by our payment partner and never reach Sleek.
 - Device and safety data: device type, app version, sign-in times, IP address and approximate location, used to secure accounts and stop fraud.
 
 ## Why we use it (and our legal basis)
 
-- To run the service you asked for: accounts, bookings, Sleek Hold, payouts, deliveries and support (contract).
+- To run the service you asked for: accounts, bookings, Sleek Protect Pay, payouts, deliveries and support (contract).
 - To keep people safe and stop fraud: identity checks, guarantor checks, blocking contact sharing, detecting fake or duplicate accounts, investigating safety reports and disputes (legitimate interests and legal obligation).
 - To meet legal duties: tax, accounting, anti-money-laundering and responding to lawful requests from authorities (legal obligation).
 - To improve Sleek: matching, pricing guidance and fraud models, using data that is aggregated or de-identified where possible (legitimate interests).
@@ -32,7 +33,7 @@ What Sleek collects about everyone who uses it, why, who it is shared with and y
 
 ## Who we share it with
 
-- Other users, only what the job needs: customers see an artisan’s name, photo, verified skills, ratings and area; artisans see a customer’s first name, area and rating. Phone numbers and the exact address are shared only after payment is in Sleek Hold.
+- Other users, only what the job needs: customers see an artisan’s name, photo, verified skills, ratings and area; artisans see a customer’s first name, area and rating. Phone numbers and the exact address are shared only after payment is in Sleek Protect Pay.
 - Service providers acting for Sleek under contract: payments (e.g. Paystack), identity verification (e.g. Smile ID), SMS (e.g. Termii), email (e.g. Resend), maps (e.g. Google Maps Platform), secure file storage (e.g. Cloudflare R2), photo text checks (e.g. Google Cloud Vision) and Sleek riders for deliveries. [Final provider list].
 - Your guarantor is contacted to confirm they vouch for you.
 - Authorities, when the law requires it or to protect someone’s safety.

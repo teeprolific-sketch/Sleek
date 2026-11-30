@@ -6,8 +6,8 @@ import { CATEGORIES, category } from '../../data/categories';
 import { identityVerified } from '../../domain/trust';
 import type { SkillVerification } from '../../domain/types';
 import { nextIdentityStep, SKILL_STATUS_LABEL } from '../../domain/verification';
-import { useMyArtisan, useMySeller, useStore } from '../../store';
-import { allDone, artisanSteps, sellerSteps, type Step } from '../../domain/activation';
+import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
+import { allDone, artisanSteps, courierSteps, sellerSteps, type Step } from '../../domain/activation';
 import { showMessage } from '../../components/domain';
 import { space, useTheme } from '../../theme';
 
@@ -26,6 +26,7 @@ export default function VerifyHub() {
   const { workerId } = useLocalSearchParams<{ workerId?: string }>();
   const me = useMyArtisan();
   const seller = useMySeller();
+  const courier = useMyCourier();
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
   const worker = me?.workers.find((w) => w.id === workerId);
@@ -33,6 +34,7 @@ export default function VerifyHub() {
   const skills = worker?.skills ?? me?.skills ?? [];
   const list = useMemo(() => CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id) && x.name.toLowerCase().includes(q.toLowerCase())), [skills, q]);
   if (seller) return <SellerVerify />;
+  if (courier) return <RiderVerify />;
   if (!me || !identity) return null;
   const liveSkills = [...me.skills, ...me.workers.flatMap((w) => w.skills)].filter((k) => k.status === 'approved').length;
   const step = nextIdentityStep(identity);
@@ -195,13 +197,13 @@ function SellerVerify() {
 }
 
 /** The onboarding checklist and the button that opens the account once everything has passed. */
-function Checklist({ steps, active, kind }: { steps: Step[]; active: boolean; kind: 'artisan' | 'seller' }) {
+function Checklist({ steps, active, kind }: { steps: Step[]; active: boolean; kind: 'artisan' | 'seller' | 'rider' }) {
   const { c } = useTheme();
   const activate = useStore((s) => s.activateAccount);
   const ready = allDone(steps);
   return (
     <Card style={{ marginBottom: space.md, borderColor: active ? c.success : ready ? c.primary : c.border, borderWidth: 1.5 }}>
-      <Txt v="bodyStrong">{active ? (kind === 'artisan' ? 'Your account is open' : 'Your store is open') : `Before your ${kind === 'artisan' ? 'account' : 'store'} opens`}</Txt>
+      <Txt v="bodyStrong">{active ? (kind === 'seller' ? 'Your store is open' : 'Your account is open') : `Before your ${kind === 'seller' ? 'store' : 'account'} opens`}</Txt>
       <View style={{ marginTop: space.sm, gap: 6 }}>
         {steps.map((st) => (
           <Row key={st.key} gap={8}>
@@ -220,14 +222,14 @@ function Checklist({ steps, active, kind }: { steps: Step[]; active: boolean; ki
       {!active ? (
         <Button
           style={{ marginTop: space.md }}
-          title={ready ? (kind === 'artisan' ? 'Open my account' : 'Open my store') : 'Finish the steps below'}
+          title={ready ? (kind === 'seller' ? 'Open my store' : 'Open my account') : 'Finish the steps below'}
           icon={ready ? 'rocket-outline' : undefined}
           disabled={!ready}
           onPress={() => {
             const r = activate();
             if (!r.ok) return showMessage('Not yet', r.error);
             showMessage('You’re verified', 'Every check passed. We’ve emailed you a confirmation.');
-            router.replace(kind === 'artisan' ? '/dashboard' : '/seller');
+            router.replace(kind === 'artisan' ? '/dashboard' : kind === 'seller' ? '/seller' : '/rider');
           }}
         />
       ) : null}
@@ -272,5 +274,46 @@ function SellerCac() {
         <Button small style={{ marginTop: space.sm }} variant={saved ? 'ghost' : 'primary'} title={saved ? 'Update' : 'Save'} onPress={() => { const r = setReg({ cacNumber: cac, notRegistered: none }); setError(r.ok ? null : r.error); if (r.ok) showMessage('Saved', none ? 'Flagged for review: add your CAC number when you have it.' : 'CAC number checked.'); }} />
       </Card>
     </Section>
+  );
+}
+
+/** Delivery partners: identity, guarantor and vehicle, then the account opens. */
+function RiderVerify() {
+  const me = useMyCourier()!;
+  const setVehicle = useStore((s) => s.setVehicle);
+  const [type, setType] = useState<'motorbike' | 'car' | 'van' | 'bicycle'>(me.vehicle?.type ?? 'motorbike');
+  const [plate, setPlate] = useState(me.vehicle?.plate ?? '');
+  const [licence, setLicence] = useState(me.vehicle?.licence ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const identity = me.identity;
+  const step = nextIdentityStep(identity);
+  const verified = identityVerified(identity);
+  return (
+    <Screen title="Verification" subtitle="Every check must pass before you can deliver" back={!!me.activatedAt}>
+      <Checklist steps={courierSteps(me)} active={!!me.activatedAt} kind="rider" />
+      <Section title="1. Identity">
+        <Card>
+          <Steps current={{ nin: 0, liveness: 1, face_match: 1, done: 3 }[step]} steps={['NIN check with NIMC', 'Face liveness (random movements)', 'Face match with NIN photo']} />
+          {verified ? <View style={{ marginTop: space.md }}><Banner tone="success" icon="checkmark-circle" title="Identity verified" body={`NIN ending ${identity.ninLast4}.`} /></View> : <Button style={{ marginTop: space.md }} title={step === 'nin' ? 'Verify NIN' : 'Start face check'} icon={step === 'nin' ? 'id-card-outline' : 'scan-outline'} onPress={() => router.push(step === 'nin' ? '/verify/nin' : '/verify/liveness')} />}
+        </Card>
+      </Section>
+      <GuarantorSection guarantor={me.guarantor} n={2} />
+      <Section title="3. Vehicle">
+        <Card>
+          <Row wrap gap={8} style={{ marginBottom: space.sm }}>
+            {(['motorbike', 'car', 'van', 'bicycle'] as const).map((t) => (
+              <Chip key={t} label={t[0].toUpperCase() + t.slice(1)} selected={type === t} onPress={() => setType(t)} />
+            ))}
+          </Row>
+          {type !== 'bicycle' ? (
+            <>
+              <Field label="Plate number" value={plate} onChangeText={setPlate} placeholder="e.g. LSR 412 KJ" autoCapitalize="characters" />
+              <Field label="Driver’s licence number" value={licence} onChangeText={setLicence} autoCapitalize="characters" error={error} />
+            </>
+          ) : null}
+          <Button small title={me.vehicle ? 'Update vehicle' : 'Save vehicle'} onPress={() => { const r = setVehicle({ type, plate: type === 'bicycle' ? 'BICYCLE' : plate, licence: type === 'bicycle' ? 'N/A' : licence }); setError(r.ok ? null : r.error); if (r.ok) showMessage('Saved', 'Vehicle details checked.'); }} />
+        </Card>
+      </Section>
+    </Screen>
   );
 }

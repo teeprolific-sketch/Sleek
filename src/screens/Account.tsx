@@ -19,11 +19,14 @@ export default function Account({ children }: { children?: React.ReactNode }) {
   const lang = useStore((s) => s.settings.language ?? 'en');
   if (!user) return null;
   const display = user.role === 'artisan' ? user.businessName ?? user.name : user.role === 'seller' ? user.businessName : user.name;
+  const isRider = user.role === 'rider';
   const sub =
     user.role === 'artisan'
       ? `${user.accountType === 'individual' ? 'Artisan' : user.accountType === 'team' ? 'Team account' : 'Agency / enterprise'} · ${user.area}, ${user.city}`
       : user.role === 'seller'
         ? `Sleek Services seller · ${user.area}, ${user.city}`
+        : isRider
+        ? `Sleek Services delivery · ${user.area}, ${user.city}`
         : user.role === 'customer'
           ? `${user.area}, ${user.city}`
           : '';
@@ -33,7 +36,7 @@ export default function Account({ children }: { children?: React.ReactNode }) {
     <Screen title="Profile" back={false}>
       <Card>
         <Row gap={space.md}>
-          <Avatar name={display} color={user.role === 'artisan' || user.role === 'seller' ? user.avatarColor : undefined} size={60} />
+          <Avatar name={display} color={user.role === 'artisan' || user.role === 'seller' || user.role === 'rider' ? user.avatarColor : undefined} size={60} />
           <View style={{ flex: 1 }}>
             <Txt v="h2">{display}</Txt>
             <Txt v="small" muted>
@@ -64,7 +67,7 @@ export default function Account({ children }: { children?: React.ReactNode }) {
         {user.role === 'customer' ? <ListItem icon="sparkles-outline" title="Ugent assistant" subtitle="Let Me AI’s agent book for you, with your confirmation" onPress={() => router.push('/ugent')} /> : null}
         <ListItem icon="pulse-outline" title="Connected providers (demo)" subtitle="Payments, identity, SMS, email, maps, storage" onPress={() => router.push('/providers')} />
         <ListItem icon="settings-outline" title="Settings & privacy" onPress={() => router.push('/settings')} />
-        <ListItem icon="document-text-outline" title="Policies & rules" subtitle="Privacy, fees, Sleek Hold and penalties" onPress={() => router.push('/policies')} />
+        <ListItem icon="document-text-outline" title="Policies & rules" subtitle="Privacy, fees, Sleek Protect Pay and penalties" onPress={() => router.push('/policies')} />
         <ListItem icon="shield-checkmark-outline" title="Help & Safety Centre" subtitle="Safety tools, rules, trusted contact" onPress={() => router.push('/trust-safety')} />
         <ListItem icon="help-circle-outline" title="Help & Support" onPress={() => router.push('/help')} />
         <ListItem

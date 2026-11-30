@@ -13,7 +13,7 @@ export default function Splash() {
   const { c, isDark } = useTheme();
   const { suspended } = useIsSuspended();
   const customerVerified = useStore((s) => s.customers.find((c) => c.id === s.session.userId)?.identity?.nin === 'passed');
-  const proActive = useStore((s) => !!(s.artisans.find((a) => a.id === s.session.userId) ?? s.sellers.find((x) => x.id === s.session.userId))?.activatedAt);
+  const proActive = useStore((s) => !!(s.artisans.find((a) => a.id === s.session.userId) ?? s.sellers.find((x) => x.id === s.session.userId) ?? s.couriers.find((x) => x.id === s.session.userId))?.activatedAt);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setReady(true), 900);
@@ -27,6 +27,7 @@ export default function Splash() {
     if (session.role === 'customer') return <Redirect href={customerVerified ? '/home' : '/verify-customer'} />;
     if (session.role === 'artisan') return <Redirect href={proActive ? '/dashboard' : '/verify'} />;
     if (session.role === 'seller') return <Redirect href={proActive ? '/seller' : '/verify'} />;
+    if (session.role === 'rider') return <Redirect href={proActive ? '/rider' : '/verify'} />;
     return <Redirect href="/auth/sign-in" />;
   }
   return (

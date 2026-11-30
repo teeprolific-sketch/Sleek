@@ -1,5 +1,6 @@
 import { emptyPool } from '../domain/pricePool';
 import type {
+  Courier,
   Rider,
   Seller,
   Admin,
@@ -240,7 +241,7 @@ export const SEED_ADMIN: Admin = { id: DEMO_ADMIN_ID, role: 'admin', name: 'Slee
 const REVIEW_TEXT = [
   'Came on time and explained the problem clearly. Fixed it properly.',
   'Very neat work. I will book again.',
-  'Professional and polite. Sleek Hold made me feel safe.',
+  'Professional and polite. Sleek Protect Pay made me feel safe.',
   'Good job, a little late but kept me informed in the chat.',
   'Excellent! Exactly what I asked for.',
   'Fair price and quality work.',
@@ -295,7 +296,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     origin: 'app',
   };
   const messages: ChatMessage[] = [
-    { id: 'msg_d1', jobId: ac.id, from: 'system', kind: 'system', text: 'Chat is protected by Sleek. Phone numbers, emails and off-app contact are blocked. Your address is shared only after you pay into Sleek Hold.', at: iso(now - 4 * 3_600_000) },
+    { id: 'msg_d1', jobId: ac.id, from: 'system', kind: 'system', text: 'Chat is protected by Sleek. Phone numbers, emails and off-app contact are blocked. Your address is shared only after you pay into Sleek Protect Pay.', at: iso(now - 4 * 3_600_000) },
     { id: 'msg_d2', jobId: ac.id, from: 'customer', kind: 'text', text: 'Good afternoon. My bedroom AC is blowing warm air. Can you come on the date I picked?', at: iso(now - 4 * 3_600_000 + 60_000) },
     { id: 'msg_d3', jobId: ac.id, from: 'artisan', kind: 'text', text: 'Good afternoon ma. Yes I can. It is likely low gas or a dirty coil. I will service it and check the gas.', at: iso(now - 3_700_000) },
     { id: 'msg_d4', jobId: ac.id, from: 'artisan', kind: 'price', text: 'Proposed ₦18,000', at: iso(now - 3_600_000), offerId: 'off_demo_1' },
@@ -357,7 +358,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     startedAt: undefined,
     proof: undefined,
   };
-  messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Hold: ₦25,000 is held safely by Sleek. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
+  messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦25,000 is held safely by Sleek. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
   return { jobs: [ac, upcoming, ...history], messages };
 }
 
@@ -475,8 +476,41 @@ export function seedProducts(): ServiceItem[] {
   return SERVICE_ITEMS.map((i) => ({ ...i, sellerId: sellerIdFor(i.vendor), status: 'live' as const }));
 }
 
+export const DEMO_RIDER_ID = 'rd_musa';
+
 export const RIDERS: Rider[] = [
   { id: 'rd_musa', name: 'Musa Abdullahi', phone: '+2348000000201', bike: 'Bajaj Boxer', plate: 'LSR 412 KJ', rating: 4.9 },
   { id: 'rd_kunle', name: 'Kunle Adebayo', phone: '+2348000000202', bike: 'TVS HLX', plate: 'KJA 228 EP', rating: 4.8 },
   { id: 'rd_ifeanyi', name: 'Ifeanyi Okoro', phone: '+2348000000203', bike: 'Honda Ace', plate: 'APP 905 XY', rating: 4.7 },
 ];
+
+/** Delivery partner accounts behind the riders (already verified). */
+export function seedCouriers(): Courier[] {
+  const t = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const vehicles: Courier['vehicle'][] = [
+    { type: 'motorbike', plate: 'LSR 412 KJ', licence: 'LAG-DL-48213' },
+    { type: 'motorbike', plate: 'KJA 228 EP', licence: 'LAG-DL-55120' },
+    { type: 'van', plate: 'APP 905 XY', licence: 'LAG-DL-60984' },
+  ];
+  return RIDERS.map((r, i) => ({
+    id: r.id,
+    role: 'rider',
+    name: r.name,
+    phone: r.phone,
+    email: `${r.name.split(' ')[0].toLowerCase()}.rider@example.com`,
+    area: ['Yaba', 'Surulere', 'Ikeja'][i],
+    city: 'Lagos',
+    joinedAt: t(80 - i * 10),
+    identity: { nin: 'passed', ninLast4: String(5100 + i * 37).slice(-4), liveness: 'passed', faceMatch: 'passed', faceMatchScore: 0.93, verifiedAt: t(79 - i * 10), postReview: 'confirmed' },
+    guarantor: { name: 'Alhaji Sule Bello', phone: `+23481300000${i}0`, relationship: 'Former employer', occupation: 'Transport union chairman', status: 'confirmed', confirmedAt: t(78 - i * 10) },
+    vehicle: vehicles[i],
+    online: i !== 2,
+    activatedAt: t(78 - i * 10),
+    payoutAccount: { bankName: ['Opay', 'Moniepoint', 'GTBank'][i], accountNumberLast4: String(2200 + i * 41).slice(-4), accountName: r.name.toUpperCase(), verified: true },
+    avatarColor: ['#0284C7', '#0B3D91', '#0EA5E9'][i],
+    rating: r.rating,
+    deliveries: [412, 268, 133][i],
+    phoneVerified: true,
+    emailVerified: true,
+  }));
+}

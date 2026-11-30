@@ -14,8 +14,8 @@ export function Finance() {
   const held = s.jobs.filter((j) => j.escrow.state === 'held' || j.escrow.state === 'frozen');
   const released = s.jobs.filter((j) => j.escrow.releasedToArtisan);
   const commission = s.jobs.reduce((t, j) => t + (j.escrow.commission ?? 0), 0);
-  const feeCommission = s.jobs.reduce((t, j) => t + (j.fee?.commission ?? 0), 0);
-  const feesHeld = s.jobs.filter((j) => j.fee?.status === 'held').reduce((t, j) => t + (j.fee?.amount ?? 0), 0);
+  const feeCommission = s.jobs.reduce((t, j) => t + (j.fees ?? []).reduce((a, f) => a + (f.commission ?? 0), 0), 0);
+  const feesHeld = s.jobs.reduce((t, j) => t + (j.fees ?? []).filter((f) => f.status === 'held').reduce((a, f) => a + f.amount, 0), 0);
   const refunded = s.jobs.reduce((t, j) => t + (j.escrow.refundedToCustomer ?? 0), 0);
   const ordersRev = s.orders.filter((o) => o.status !== 'cancelled').reduce((t, o) => t + o.total, 0);
   const servicesFee = Math.round(s.orders.filter((o) => o.status === 'delivered').reduce((t, o) => t + o.subtotal, 0) * rate);
@@ -24,10 +24,10 @@ export function Finance() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="grid kpis">
-        <Kpi label="Held in Sleek Hold" value={naira(held.reduce((t, j) => t + j.escrow.amount, 0))} sub={`${held.length} jobs`} />
+        <Kpi label="Held in Sleek Protect Pay" value={naira(held.reduce((t, j) => t + j.escrow.amount, 0))} sub={`${held.length} jobs`} />
         <Kpi label="Job commission earned" value={naira(commission)} sub={`${Math.round(rate * 100)}% of released jobs`} />
         <Kpi label="Sleek Services commission" value={naira(servicesFee)} sub={`From ${naira(ordersRev)} of orders`} />
-        <Kpi label="Upfront fee commission" value={naira(feeCommission)} sub={`${naira(feesHeld)} of fees in Sleek Hold now`} />
+        <Kpi label="Fee commission (booking, inspection, consultancy)" value={naira(feeCommission)} sub={`${naira(feesHeld)} of fees in Sleek Protect Pay now`} />
         <Kpi label="Refunded to customers" value={naira(refunded)} />
         <Kpi label="Paid out to artisans" value={naira(payouts)} sub={`${s.payouts.length} payouts`} />
       </div>

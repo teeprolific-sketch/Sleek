@@ -88,7 +88,7 @@ export default function Match() {
       return;
     }
     setPhase('matched');
-    setTimeout(() => router.replace({ pathname: '/fee/[id]', params: { id: r.value } }), 1800);
+    setTimeout(() => router.replace({ pathname: '/chat/[id]', params: { id: r.value } }), 1800);
   };
 
   const offer = (cands: Candidate[], i: number) => {
@@ -161,7 +161,7 @@ export default function Match() {
             </Row>
           ))}
         </Section>
-        {phase === 'matched' && cur ? <Banner tone="success" icon="checkmark-circle" title={`Matched with ${cur.artisan.businessName ?? cur.artisan.name}`} body="Next: pay their upfront fee, then agree the price in chat." /> : null}
+        {phase === 'matched' && cur ? <Banner tone="success" icon="checkmark-circle" title={`Matched with ${cur.artisan.businessName ?? cur.artisan.name}`} body="Opening your chat. Any booking fee is paid first, then you agree fees and the price in the chat." /> : null}
       </Screen>
     );
   }
@@ -188,7 +188,7 @@ export default function Match() {
         </Row>
       </Section>
       <Spacer />
-      <Banner tone="primary" icon="shield-checkmark-outline" body={`Only artisans verified for ${cat.name} are asked. You agree the price before paying, and your money stays in Sleek Hold until you approve the work.`} />
+      <Banner tone="primary" icon="shield-checkmark-outline" body={`Only artisans verified for ${cat.name} are asked. You agree the price before paying, and your money stays in Sleek Protect Pay until you approve the work.`} />
       {cat ? (
         <Txt v="tiny" muted style={{ marginTop: space.sm }}>
           Typical starting price: {naira(Math.min(...artisans.map((a) => a.startingPrices[catId]).filter(Boolean)) || 5000)}+

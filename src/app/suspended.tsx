@@ -10,7 +10,7 @@ export default function Suspended() {
     <Screen title="Account suspended" back={false}>
       <Banner tone="danger" icon="ban-outline" title="Your account is suspended" body={reason ?? 'Sleek’s Trust team suspended this account.'} />
       <Spacer />
-      <Txt muted>Any money held in Sleek Hold for you is safe. Talk to Sleek Support to understand what happened and how to fix it.</Txt>
+      <Txt muted>Any money held in Sleek Protect Pay for you is safe. Talk to Sleek Support to understand what happened and how to fix it.</Txt>
       <Spacer />
       <Button title="Talk to Sleek Support" icon="chatbubbles-outline" onPress={() => router.push('/support')} />
       <Spacer />

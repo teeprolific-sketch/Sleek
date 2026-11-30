@@ -19,7 +19,7 @@ export interface ProviderInfo {
 }
 
 export const PROVIDERS: ProviderInfo[] = [
-  { key: 'payments', name: 'Paystack', alternatives: ['Flutterwave', 'Monnify'], purpose: 'Card, bank transfer and USSD payments, holding money in Sleek Hold, refunds and payouts', usedFor: ['Paying into Sleek Hold', 'Paying for Sleek Services orders', 'Tips', 'Refunds', 'Artisan and seller payouts'] },
+  { key: 'payments', name: 'Paystack', alternatives: ['Flutterwave', 'Monnify'], purpose: 'Card, bank transfer and USSD payments, holding money in Sleek Protect Pay, refunds and payouts', usedFor: ['Paying into Sleek Protect Pay', 'Paying for Sleek Services orders', 'Tips', 'Refunds', 'Artisan and seller payouts'] },
   { key: 'identity', name: 'Smile ID', alternatives: ['Dojah', 'Prembly', 'Youverify'], purpose: 'NIN lookup, liveness, face match and duplicate-face search', usedFor: ['Artisan, worker and seller identity checks', 'Face match on every skill video'] },
   { key: 'sms', name: 'Termii', alternatives: ["Africa's Talking", 'Twilio'], purpose: 'Sign-in codes and SMS fallback for urgent alerts', usedFor: ['Sign-in codes', 'Job and delivery alerts when push fails'] },
   { key: 'email', name: 'Resend', alternatives: ['SendGrid', 'Amazon SES'], purpose: 'Transactional email', usedFor: ['Email confirmation codes', 'Verification results', 'Receipts and account notices'] },

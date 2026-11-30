@@ -1,6 +1,6 @@
 # Agency & Enterprise Terms
 
-_Version 2026-11-28 · DRAFT for review. Items in [square brackets] need Sleek’s details; have a Nigerian lawyer review before launch._
+_Version 2026-11-30 · DRAFT for review. Items in [square brackets] need Sleek’s details; have a Nigerian lawyer review before launch._
 
 For agencies and companies with many workers across trades: business verification, staff responsibility and penalties.
 

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Banner, Button, Chip, Field, Row, Screen, Section, Txt } from '../components/ui';
-import { useMyArtisan, useMySeller, useStore } from '../store';
+import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../store';
 import { space } from '../theme';
 
 const BANKS = ['Access', 'GTBank', 'First Bank', 'UBA', 'Zenith', 'Wema', 'Kuda', 'Moniepoint', 'OPay', 'Fidelity', 'Stanbic IBTC', 'Sterling'];
@@ -10,11 +10,12 @@ const BANKS = ['Access', 'GTBank', 'First Bank', 'UBA', 'Zenith', 'Wema', 'Kuda'
 export default function PayoutAccount() {
   const artisan = useMyArtisan();
   const seller = useMySeller();
-  const me = artisan ?? seller;
+  const courier = useMyCourier();
+  const me = artisan ?? seller ?? courier;
   const setArtisanAccount = useStore((s) => s.setPayoutAccount);
   const setSellerAccount = useStore((s) => s.setSellerPayoutAccount);
   const logProvider = useStore((s) => s.logProvider);
-  const setPayoutAccount = seller ? setSellerAccount : setArtisanAccount;
+  const setPayoutAccount = seller || courier ? setSellerAccount : setArtisanAccount;
   const [bank, setBank] = useState(me?.payoutAccount?.bankName ?? 'GTBank');
   const [acct, setAcct] = useState('');
   const [loading, setLoading] = useState(false);

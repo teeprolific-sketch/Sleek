@@ -22,7 +22,7 @@ export function Disputes() {
                   <th>Opened by</th>
                   <th>Reason</th>
                   <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>In Sleek Hold</th>
+                  <th style={{ textAlign: 'right' }}>In Sleek Protect Pay</th>
                 </tr>
               </thead>
               <tbody>
@@ -114,7 +114,7 @@ function DisputeDrawer({ id, name, onClose }: { id: string; name: (id: string) =
   const gross = Math.round(j.escrow.amount * (outcome === 'release_to_artisan' ? 1 : outcome === 'refund_customer' ? 0 : share / 100));
   return (
     <Drawer title={`Dispute: ${j.title}`} sub={`${name(j.customerId)} vs ${name(j.artisanId)}`} onClose={onClose}>
-      <KV rows={[['Reason', d.reason.replace(/_/g, ' ')], ['Opened by', `${d.openedBy} · ${when(d.openedAt)}`], ['Their account', d.details], ['Artisan’s reply', d.artisanResponse ?? 'No reply yet'], ['Evidence photos', String(d.evidence.length)], ['In Sleek Hold', naira(j.escrow.amount)], ...(d.resolution ? ([['Decision', `${d.resolution.outcome.replace(/_/g, ' ')} · ${d.resolution.note}`]] as [string, React.ReactNode][]) : [])]} />
+      <KV rows={[['Reason', d.reason.replace(/_/g, ' ')], ['Opened by', `${d.openedBy} · ${when(d.openedAt)}`], ['Their account', d.details], ['Artisan’s reply', d.artisanResponse ?? 'No reply yet'], ['Evidence photos', String(d.evidence.length)], ['In Sleek Protect Pay', naira(j.escrow.amount)], ...(d.resolution ? ([['Decision', `${d.resolution.outcome.replace(/_/g, ' ')} · ${d.resolution.note}`]] as [string, React.ReactNode][]) : [])]} />
       <div>
         <h3>Chat history</h3>
         <div className="chat" style={{ marginTop: 8 }}>

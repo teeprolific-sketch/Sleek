@@ -91,7 +91,7 @@ Read `docs/CURRENT_STATE.md` first. This plan extends the existing Expo + Fastif
 ### 1.5 Payments v2: booking fee, held funds, bank transfer, reconciliation (L) ⛔ D1
 
 - **Provider interface:** `PaymentProvider` covering collections (card, transfer, USSD), a virtual-account transfer flow, hold/release or split, refunds, payouts and card-BIN country. The current Paystack adapter is refactored onto it, and a second provider slot is added.
-- **Checkout:** one checkout covers the **job amount, held**, plus the **₦500 booking fee**, which goes to Sleek as revenue. The fee comes from config, never from the client.
+- **Checkout:** the agreed job price is paid into Sleek Protect Pay. Upfront fees (booking, inspection, consultancy) are set by the artisan per trade, never a fixed platform fee. Sleek's 20% commission comes from config, never from the client.
 - **Records:**
   - `escrow_holds` (payment, amount held, status, release_at).
   - `refunds` (with approver).
@@ -407,7 +407,7 @@ Approve the defaults proposed there:
 ## 7. Assumptions (applied unless you say otherwise)
 
 - Default amounts, all from config:
-  - booking fee ₦500;
+  - upfront fees set by each artisan (no fixed booking fee);
   - guarantee reserve 20% of commission;
   - commission 10%;
   - auto-confirm 24/48/72h by job size;

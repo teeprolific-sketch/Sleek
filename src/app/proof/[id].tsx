@@ -3,7 +3,6 @@ import React from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { confirmAction, showMessage } from '../../components/domain';
 import { Banner, Button, Card, EmptyState, KeyValue, Screen, Section, Txt } from '../../components/ui';
-import { commissionFor } from '../../domain/escrow';
 import { useJob, useStore } from '../../store';
 import { radius, space } from '../../theme';
 import { countdown, day, naira, time } from '../../utils/format';
@@ -64,10 +63,9 @@ export default function ProofReview() {
           ) : null}
           <Section title="Payment">
             <Card>
-              <KeyValue k="Held in Sleek Hold" v={naira(amount)} />
-              <KeyValue k="Artisan receives" v={naira(commissionFor(amount, false).payout) + '+'} />
+              <KeyValue k="Protected in Sleek Protect Pay" v={naira(amount)} />
               <Txt v="small" muted style={{ marginTop: 6 }}>
-                Sleek’s commission comes out of the artisan’s side. You pay nothing extra.
+                Your payment is protected. It goes to the artisan only when you approve the work.
               </Txt>
             </Card>
           </Section>

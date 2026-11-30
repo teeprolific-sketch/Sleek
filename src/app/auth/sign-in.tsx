@@ -42,7 +42,7 @@ export default function SignIn() {
   /** Signs an existing person in, or sends a new person to account setup. */
   const finish = (provider: AuthProvider, by: { phone?: string; email?: string; name?: string }) => {
     const st = useStore.getState();
-    const people = [...st.customers, ...st.artisans, ...st.sellers];
+    const people = [...st.customers, ...st.artisans, ...st.sellers, ...st.couriers];
     const found = by.phone ? people.find((u) => u.phone.replace(/\D/g, '').slice(-10) === by.phone!.slice(-10)) : people.find((u) => 'email' in u && u.email?.toLowerCase() === by.email!.toLowerCase());
     if (found) {
       useStore.setState({ session: { userId: found.id, role: found.role, phone: found.phone, token: `tok_${Date.now()}` }, onboarded: true });
@@ -173,6 +173,7 @@ export default function SignIn() {
             ['team', 'people-outline', 'Team account', 'BrightClean Team · 4 workers'],
             ['agency', 'business-outline', 'Agency account', 'BuildPro Services · 5 workers'],
             ['seller', 'storefront-outline', 'Sleek Services seller', 'Ladipo Spares · car parts'],
+            ['rider', 'bicycle-outline', 'Sleek Services delivery', 'Musa · motorbike rider'],
           ] as const
         ).map(([k, icon, title, sub]) => (
           <ListItem

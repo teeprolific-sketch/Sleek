@@ -5,7 +5,7 @@ import { runOp } from '../ops';
 import { Badge, Btn, done, Empty, Gate, Panel, ReasonModal, Tabs, when } from '../ui';
 
 const OT: Record<string, 'good' | 'warn' | 'bad' | 'info' | 'neutral'> = { placed: 'warn', confirmed: 'info', dispatched: 'info', delivered: 'good', cancelled: 'bad', returned: 'neutral' };
-const OL: Record<string, string> = { placed: 'Paid · to pack', confirmed: 'Packed · rider coming', dispatched: 'Rider on the way', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned' };
+const OL: Record<string, string> = { placed: 'Paid · to pack', confirmed: 'Packed · waiting for rider', dispatched: 'Rider on the way', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Returned' };
 
 export function Services() {
   const s = useStore();

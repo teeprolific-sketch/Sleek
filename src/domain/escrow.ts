@@ -87,7 +87,7 @@ export function canFund(job: Job): boolean {
 }
 
 export function fundEscrow(job: Job, paymentRef: string, at: string): Escrow {
-  if (!canFund(job)) throw new EscrowRuleError('Agree a price in the Price Pool before paying into Sleek Hold.');
+  if (!canFund(job)) throw new EscrowRuleError('Agree a price in the Price Pool before paying into Sleek Protect Pay.');
   return { state: 'held', amount: job.pricePool.locked!.amount, fundedAt: at, paymentRef };
 }
 

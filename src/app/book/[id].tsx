@@ -1,54 +1,62 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Banner, Button, Card, Chip, EmptyState, Field, Icon, Row, Screen, Section, Txt } from '../../components/ui';
+import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
+import { Avatar, Button, Chip, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
+import { tradeFees } from '../../domain/fees';
 import { moderateMessage } from '../../domain/moderation';
-import { FEE_HELP, FEE_LABEL, feeFor } from '../../domain/fees';
-import { naira } from '../../utils/format';
-import type { CapturedMedia, TimeWindow } from '../../domain/types';
+import { bayesianRating } from '../../domain/trust';
+import type { Artisan, CapturedMedia, Job, TimeWindow } from '../../domain/types';
 import { useMyCustomer, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { requestCapture } from '../../utils/captureBus';
-import { day, time } from '../../utils/format';
+import { day, naira, time } from '../../utils/format';
 
-const DURATIONS = [
-  { min: 60, label: '1 hr' },
-  { min: 120, label: '2 hrs' },
-  { min: 240, label: 'Half day' },
-  { min: 480, label: 'Full day' },
-];
+const WHEN = [
+  { k: 0, label: 'As soon as possible' },
+  { k: 1, label: 'Tomorrow' },
+  { k: 2, label: 'This week' },
+  { k: 7, label: 'Next week' },
+] as const;
 
+/** Earliest free 2-hour slot from `fromDay`, looking up to 7 days ahead. */
+function earliest(jobs: Job[], a: Artisan, categoryId: string, fromDay: number): TimeWindow | undefined {
+  for (let k = 0; k < 7; k++) {
+    const d = new Date();
+    d.setDate(d.getDate() + fromDay + k);
+    const s = suggestSlots(jobs, a, categoryId, d, 120, Date.now())[0];
+    if (s) return s;
+  }
+  return undefined;
+}
+
+/**
+ * Booking in two questions: what you need (type it, or say it in a voice note)
+ * and when. The artisan accepts, then the chat opens: fees and the price are
+ * agreed there.
+ */
 export default function Book() {
   const { c } = useTheme();
-  const { id, categoryId, title: preTitle, description: preDesc, rebook } = useLocalSearchParams<{ id: string; categoryId: string; title?: string; description?: string; rebook?: string }>();
+  const { id, categoryId, description: preDesc, rebook } = useLocalSearchParams<{ id: string; categoryId: string; description?: string; rebook?: string }>();
   const artisan = useStore((s) => s.artisans.find((a) => a.id === id));
   const jobs = useStore((s) => s.jobs);
   const createJob = useStore((s) => s.createJob);
   const logCapture = useStore((s) => s.logCapture);
   const me = useMyCustomer();
-  const [title, setTitle] = useState(preTitle ?? '');
   const [desc, setDesc] = useState(preDesc ?? '');
-  const [dayOffset, setDayOffset] = useState(0);
-  const [duration, setDuration] = useState(120);
-  const [slot, setSlot] = useState<TimeWindow | null>(null);
-  const [addressIndex, setAddressIndex] = useState(0);
+  const [voice, setVoice] = useState<VoiceClip | null>(null);
   const [photos, setPhotos] = useState<CapturedMedia[]>([]);
+  const [when, setWhen] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const cat = category(categoryId);
-  const tradeFeeTypes = useStore((s) => s.platformConfig?.tradeFeeTypes);
-  const fee = feeFor(artisan ?? { fees: undefined }, categoryId, tradeFeeTypes);
-
-  const slots = useMemo(() => {
-    if (!artisan) return [];
-    const d = new Date();
-    d.setDate(d.getDate() + dayOffset);
-    return suggestSlots(jobs, artisan, categoryId, d, duration, Date.now());
-  }, [artisan, jobs, categoryId, dayOffset, duration]);
+  const slot = useMemo(() => (artisan ? earliest(jobs, artisan, categoryId, when) : undefined), [artisan, jobs, categoryId, when]);
 
   if (!artisan || !me) return <Screen title="Book">{<Txt>Not found.</Txt>}</Screen>;
+  const name = artisan.businessName ?? artisan.name.split(' ')[0];
+  const booking = tradeFees(artisan, categoryId).booking;
 
   const addPhoto = () =>
     requestCapture('issue_photo', (uri) => {
@@ -57,88 +65,102 @@ export default function Book() {
     });
 
   const submit = () => {
-    if (!slot) return setError('Pick a date and time for the job.');
-    if (desc.trim().length < 10) return setError('Describe what you need in a sentence or two.');
-    const mod = moderateMessage(`${title} ${desc}`);
-    if (!mod.allowed) return setError(mod.warning!);
-    const res = createJob({ artisanId: artisan.id, categoryId, title, description: desc, window: slot, addressIndex, issuePhotos: photos });
-    if (!res.ok) return showMessage('Could not send request', res.error);
-    router.replace({ pathname: '/fee/[id]', params: { id: res.value } });
+    if (!voice && desc.trim().length < 8) return setError('Tell the artisan what you need: type a sentence or record a voice note.');
+    if (desc.trim()) {
+      const mod = moderateMessage(desc);
+      if (!mod.allowed) return setError(mod.warning!);
+    }
+    if (!slot) return setError(`${name} has no free time then. Try a later option.`);
+    const description = desc.trim() || 'Voice note: see the recording.';
+    const res = createJob({ artisanId: artisan.id, categoryId, title: description.split(/[.!?\n]/)[0].slice(0, 48) || cat.name, description, window: slot, addressIndex: 0, issuePhotos: photos, voiceNote: voice ?? undefined });
+    if (!res.ok) return showMessage('Could not send', res.error);
+    router.replace({ pathname: '/chat/[id]', params: { id: res.value } });
   };
 
   return (
-    <Screen title={`Request ${cat.name}`} subtitle={artisan.businessName ?? artisan.name} footer={<Button title={`Continue · ${FEE_LABEL[fee.type].toLowerCase()} ${naira(fee.amount)}`} icon="arrow-forward" onPress={submit} />}>
-      <Banner tone="primary" icon="cash-outline" title={`${FEE_LABEL[fee.type]}: ${naira(fee.amount)}`} body={`${FEE_HELP[fee.type]} You pay it before ${artisan.businessName ?? artisan.name.split(' ')[0]} engages. It waits in Sleek Hold and comes back to you if they decline or don’t reply.`} />
-      <View style={{ height: space.md }} />
-      {rebook ? (
-        <View style={{ marginBottom: space.md }}>
-          <Banner tone="success" icon="repeat-outline" title={`Booking ${artisan.businessName ?? artisan.name.split(' ')[0]} again`} body="We’ve copied the details from your last job. Change anything you need, then pick a time." />
+    <Screen
+      title={rebook ? `Book ${name} again` : `Book ${name}`}
+      footer={
+        <View style={{ gap: 6 }}>
+          <Button title="Send request" icon="paper-plane" onPress={submit} />
+          <Txt v="tiny" muted center>
+            {booking > 0 ? `${name} charges a ${naira(booking)} booking fee, paid after they accept.` : 'No booking fee. Fees and price are agreed in the chat.'}
+          </Txt>
         </View>
-      ) : null}
-      <Field label="Job title" placeholder={`e.g. ${cat.id === 'mechanic' ? 'Car brakes squeaking' : cat.name + ' needed'}`} value={title} onChangeText={setTitle} />
-      <Field label="What do you need?" placeholder="Describe the job, size, and anything the artisan should know." value={desc} onChangeText={setDesc} multiline hint="Don’t include phone numbers or addresses — Sleek shares your address after you pay into Sleek Hold." />
+      }
+    >
+      <Row gap={space.md} style={{ alignItems: 'center' }}>
+        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} />
+        <View style={{ flex: 1 }}>
+          <Txt v="bodyStrong">{artisan.businessName ?? artisan.name}</Txt>
+          <Txt v="small" muted>
+            {cat.name} · ★ {bayesianRating(artisan.stats.ratingSum, artisan.stats.ratingCount).toFixed(1)} · {artisan.area}
+          </Txt>
+        </View>
+        <Icon name="shield-checkmark" color={c.success} />
+      </Row>
 
-      <Section title="Photo of the issue (optional)" style={{ marginTop: 4 }}>
-        <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
-          {photos.map((p) => (
-            <Image key={p.id} source={{ uri: p.uri }} style={{ width: 84, height: 84, borderRadius: radius.md }} />
-          ))}
-          <Pressable onPress={addPhoto} accessibilityRole="button" accessibilityLabel="Take photo of the issue" style={{ width: 84, height: 84, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="camera-outline" color={c.primary} />
-            <Txt v="tiny" color={c.primary}>
-              Take photo
-            </Txt>
-          </Pressable>
-        </ScrollView>
-      </Section>
-
-      <Section title="When?">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {Array.from({ length: 14 }, (_, o) => (
-            <Chip key={o} label={day(new Date(Date.now() + o * 86_400_000))} selected={dayOffset === o} onPress={() => { setDayOffset(o); setSlot(null); }} />
-          ))}
-        </ScrollView>
-        <Row wrap gap={8} style={{ marginTop: space.sm }}>
-          {DURATIONS.map((d) => (
-            <Chip key={d.min} label={d.label} icon="hourglass-outline" selected={duration === d.min} onPress={() => { setDuration(d.min); setSlot(null); }} />
-          ))}
-        </Row>
-        <Txt v="small" muted style={{ marginTop: space.md, marginBottom: 6 }}>
-          Free start times{cat.multiJobFriendly ? ' · this trade often takes several short jobs a day' : ''}
-        </Txt>
-        {slots.length ? (
-          <Row wrap gap={8}>
-            {slots.map((s) => (
-              <Chip key={s.start} label={`${time(s.start)} – ${time(s.end)}`} selected={slot?.start === s.start} onPress={() => setSlot(s)} />
+      <Txt v="h2" style={{ marginTop: space.xl }}>
+        What do you need?
+      </Txt>
+      <View style={{ marginTop: space.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md }}>
+        <TextInput
+          value={desc}
+          onChangeText={(t) => {
+            setDesc(t);
+            setError(null);
+          }}
+          placeholder={cat.id === 'mechanic' ? 'e.g. My car won’t start, it makes a clicking noise' : 'Describe the problem in your own words'}
+          placeholderTextColor={c.textMuted}
+          multiline
+          style={{ minHeight: 96, color: c.text, fontSize: 16, textAlignVertical: 'top' }}
+          accessibilityLabel="Describe the problem"
+        />
+        {voice ? (
+          <View style={{ marginTop: space.sm }}>
+            <VoiceChip clip={voice} onRemove={() => setVoice(null)} />
+          </View>
+        ) : null}
+        {photos.length ? (
+          <ScrollView horizontal contentContainerStyle={{ gap: 8, marginTop: space.sm }}>
+            {photos.map((p) => (
+              <Image key={p.id} source={{ uri: p.uri }} style={{ width: 64, height: 64, borderRadius: radius.md }} />
             ))}
-          </Row>
-        ) : (
-          <EmptyState icon="calendar-outline" title="No free times this day" body="This artisan is booked or not working then. Try another day or a shorter duration." />
-        )}
-      </Section>
+          </ScrollView>
+        ) : null}
+      </View>
+      <Row gap={space.sm} style={{ marginTop: space.sm }}>
+        {!voice ? <VoiceRecorder onDone={setVoice} /> : null}
+        <Pressable onPress={addPhoto} accessibilityRole="button" style={{ flex: voice ? 1 : 0, minWidth: 120, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: radius.md, backgroundColor: c.primarySoft }}>
+          <Icon name="camera" size={20} color={c.primary} />
+          <Txt v="bodyStrong" color={c.primary}>
+            Photo
+          </Txt>
+        </Pressable>
+      </Row>
 
-      <Section title="Where?">
-        {me.addresses.map((a, i) => (
-          <Card key={a.label} onPress={() => setAddressIndex(i)} style={{ marginBottom: space.sm, borderColor: addressIndex === i ? c.primary : c.border, borderWidth: addressIndex === i ? 2 : 1 }}>
-            <Row gap={space.md}>
-              <Icon name="location-outline" color={c.primary} />
-              <View style={{ flex: 1 }}>
-                <Txt v="bodyStrong">{a.label}</Txt>
-                <Txt v="small" muted>
-                  {a.line1}, {a.area}
-                </Txt>
-              </View>
-              {addressIndex === i ? <Icon name="checkmark-circle" color={c.primary} /> : null}
-            </Row>
-          </Card>
+      <Txt v="h2" style={{ marginTop: space.xl }}>
+        When?
+      </Txt>
+      <Row wrap gap={8} style={{ marginTop: space.sm }}>
+        {WHEN.map((w) => (
+          <Chip key={w.k} label={w.label} selected={when === w.k} onPress={() => setWhen(w.k)} />
         ))}
-        <Banner tone="primary" icon="eye-off-outline" body={`The artisan only sees “${me.addresses[addressIndex]?.area ?? me.area}” until you pay into Sleek Hold. Then the full address is unlocked.`} />
-      </Section>
+      </Row>
+      <Row gap={6} style={{ marginTop: space.md, alignItems: 'center' }}>
+        <Icon name={slot ? 'calendar' : 'alert-circle-outline'} size={16} color={slot ? c.primary : c.warning} />
+        <Txt v="small" color={slot ? c.text : c.warning}>
+          {slot ? `Earliest: ${day(slot.start)}, ${time(slot.start)}. You can agree the exact time in chat.` : `${name} has no free time in that week.`}
+        </Txt>
+      </Row>
       {error ? (
-        <View style={{ marginTop: space.lg }}>
-          <Banner tone="danger" body={error} />
-        </View>
+        <Txt v="small" color={c.danger} style={{ marginTop: space.md }}>
+          {error}
+        </Txt>
       ) : null}
+      <Txt v="tiny" muted style={{ marginTop: space.lg }}>
+        Your address and number stay private until a payment is protected in Sleek Protect Pay.
+      </Txt>
     </Screen>
   );
 }

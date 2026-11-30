@@ -1,12 +1,12 @@
 # Team Account Terms
 
-_Version 2026-11-28 · DRAFT for review. Items in [square brackets] need Sleek’s details; have a Nigerian lawyer review before launch._
+_Version 2026-11-30 · DRAFT for review. Items in [square brackets] need Sleek’s details; have a Nigerian lawyer review before launch._
 
 Everything in the Artisan Terms, plus your responsibilities for the workers on your team.
 
 ## Includes the Artisan Terms
 
-- All Artisan Terms & Rules apply to the team account and to every worker on it, including verification, fees, Sleek Hold, punctuality and penalties.
+- All Artisan Terms & Rules apply to the team account and to every worker on it, including verification, fees, Sleek Protect Pay, punctuality and penalties.
 
 ## Verification
 

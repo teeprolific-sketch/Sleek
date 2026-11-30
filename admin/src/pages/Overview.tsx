@@ -14,7 +14,7 @@ export function Overview({ go }: { go: (p: string) => void }) {
 
   const funded = s.jobs.filter((j) => j.escrow.fundedAt);
   const gmv = funded.reduce((t, j) => t + j.escrow.amount, 0) + s.orders.filter((o) => o.status !== 'cancelled').reduce((t, o) => t + o.subtotal, 0);
-  const commission = s.jobs.reduce((t, j) => t + (j.escrow.commission ?? 0) + (j.fee?.commission ?? 0), 0);
+  const commission = s.jobs.reduce((t, j) => t + (j.escrow.commission ?? 0) + (j.fees ?? []).reduce((a, f) => a + (f.commission ?? 0), 0), 0);
   const servicesFee = Math.round(s.orders.filter((o) => o.status === 'delivered').reduce((t, o) => t + o.subtotal, 0) * rate);
   const held = s.jobs.filter((j) => j.escrow.state === 'held' || j.escrow.state === 'frozen').reduce((t, j) => t + j.escrow.amount, 0);
   const active = s.jobs.filter((j) => ['funded', 'in_progress', 'proof_submitted'].includes(j.status)).length;
@@ -41,9 +41,9 @@ export function Overview({ go }: { go: (p: string) => void }) {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="grid kpis">
-        <Kpi label="Booking value (GMV)" value={naira(gmv)} sub="Jobs paid into Sleek Hold + Services orders" />
+        <Kpi label="Booking value (GMV)" value={naira(gmv)} sub="Jobs paid into Sleek Protect Pay + Services orders" />
         <Kpi label="Sleek revenue" value={naira(commission + servicesFee)} sub={`${Math.round(rate * 100)}% commission, not GMV`} />
-        <Kpi label="Held in Sleek Hold now" value={naira(held)} sub="Released on approval or auto-release" />
+        <Kpi label="Held in Sleek Protect Pay now" value={naira(held)} sub="Released on approval or auto-release" />
         <Kpi label="Active jobs" value={String(active)} sub={`${s.jobs.length} jobs in total`} />
         <Kpi label="People on Sleek" value={String(people)} sub={`${s.artisans.length} artisans · ${s.sellers.length} sellers · ${suspended} suspended`} />
       </div>

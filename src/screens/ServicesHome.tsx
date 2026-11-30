@@ -37,6 +37,18 @@ export default function ServicesHome() {
       ) : (
         <Banner tone="primary" icon="pricetag-outline" body="Verified sellers, protected payment, and a Sleek rider delivers to you or your artisan." />
       )}
+      <Card onPress={() => router.push({ pathname: '/assistant', params: params.jobId ? { jobId: params.jobId } : {} })} style={{ marginTop: space.sm }}>
+        <Row gap={space.md}>
+          <Icon name="sparkles" color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Txt v="bodyStrong">Have a list? Let the live agent order it</Txt>
+            <Txt v="small" muted>
+              Paste what you need. Sleek finds it, you pay once, a rider delivers.
+            </Txt>
+          </View>
+          <Icon name="chevron-forward" color={c.textMuted} />
+        </Row>
+      </Card>
       <Spacer />
       <Segmented value={kind} onChange={(k) => { setKind(k); setGroup(null); }} options={[{ value: 'product', label: 'Shop tools & materials' }, { value: 'rental', label: 'Rentals' }]} />
       <Spacer />

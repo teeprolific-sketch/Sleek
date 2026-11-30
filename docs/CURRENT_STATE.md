@@ -156,7 +156,7 @@ Grouped by section. A ✱ marks items where the current behaviour **conflicts** 
   - The badge levels differ: today they are Identity Verified, per-skill Verified, Trusted and Team/Agency.
 - **§5.3 Booking:**
   - ✱ The customer picks an artisan directly (`artisan_id` is required).
-  - There is no ₦500 booking fee, no Go Live voice assistant and no landmark field.
+  - There is no upfront fee, no Go Live voice assistant and no landmark field.
   - Price ranges are only artisans' "starting prices".
 - **§5.3a Screening:**
   - Text screening is strong.

@@ -95,7 +95,7 @@ export default function CustomerHome() {
       </Row>
 
       {isNew ? (
-        <CoachTip id="tip_first_booking" title="New here? How Sleek keeps you safe" body="1. Pick a verified artisan. 2. Agree the price in chat. 3. Pay into Sleek Hold — the artisan only gets paid after you approve the work." icon="school-outline" />
+        <CoachTip id="tip_first_booking" title="New here? How Sleek keeps you safe" body="1. Pick a verified artisan. 2. Agree the price in chat. 3. Pay into Sleek Protect Pay — the artisan only gets paid after you approve the work." icon="school-outline" />
       ) : null}
 
       <Card onPress={() => router.push('/ugent')} style={{ marginTop: space.md }}>

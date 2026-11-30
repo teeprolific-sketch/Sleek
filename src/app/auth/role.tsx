@@ -8,14 +8,14 @@ import { POLICY_VERSION, policiesFor, policy } from '../../legal/policies';
 import { useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 
-type Choice = 'customer' | ArtisanAccountType | 'seller';
+type Choice = 'customer' | ArtisanAccountType | 'seller' | 'rider';
 
 const OPTIONS: { value: Choice; icon: string; title: string; body: string }[] = [
-  { value: 'customer', icon: 'person-outline', title: 'Customer', body: 'Book verified artisans and pay safely through Sleek Hold.' },
-  { value: 'individual', icon: 'construct-outline', title: 'Individual artisan', body: 'Offer your verified skills and get paid through Sleek Hold.' },
+  { value: 'customer', icon: 'person-outline', title: 'Customer', body: 'Book verified artisans and pay safely through Sleek Protect Pay.' },
+  { value: 'individual', icon: 'construct-outline', title: 'Individual artisan', body: 'Offer your verified skills and get paid through Sleek Protect Pay.' },
   { value: 'team', icon: 'people-outline', title: 'Team account', body: 'A small crew. Every worker is verified and has their own schedule.' },
   { value: 'agency', icon: 'business-outline', title: 'Agency / enterprise account', body: 'Many workers across trades. Assign jobs and manage calendars.' },
-  { value: 'seller', icon: 'storefront-outline', title: 'Sleek Services seller', body: 'Sell or rent tools, parts and materials. Sleek riders deliver.' },
+  { value: 'seller', icon: 'storefront-outline', title: 'Sleek Services', body: 'Sell or rent tools and materials, or deliver orders as a Sleek rider.' },
 ];
 
 const CHECKS: Record<Choice, string> = {
@@ -24,6 +24,7 @@ const CHECKS: Record<Choice, string> = {
   team: 'Before your account opens: your NIN and face check, a guarantor, your CAC registration (if you have one), and verified workers with live skill videos.',
   agency: 'Before your account opens: a director’s NIN and face check, a guarantor, your CAC registration, and verified workers with live skill videos.',
   seller: 'Before your store opens: NIN, liveness and face match, a guarantor and your CAC registration (if you have one).',
+  rider: 'Before you can deliver: NIN, liveness and face match, a guarantor and your vehicle, plate and driver’s licence.',
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -46,7 +47,7 @@ export default function RoleSelect() {
   const [referral, setReferral] = useState('');
   const [agreed, setAgreed] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
-  const [stage, setStage] = useState<'details' | 'phone_code' | 'email_code'>('details');
+  const [stage, setStage] = useState<'type' | 'details' | 'phone_code' | 'email_code'>('type');
   const [sent, setSent] = useState('');
   const [code, setCode] = useState('');
 
@@ -72,8 +73,8 @@ export default function RoleSelect() {
     const res = register({
       phone: digits,
       name: name.trim(),
-      role: choice === 'customer' ? 'customer' : choice === 'seller' ? 'seller' : 'artisan',
-      accountType: choice === 'customer' || choice === 'seller' ? undefined : choice,
+      role: choice === 'customer' ? 'customer' : choice === 'seller' ? 'seller' : choice === 'rider' ? 'rider' : 'artisan',
+      accountType: choice === 'customer' || choice === 'seller' || choice === 'rider' ? undefined : choice,
       businessName: business.trim() || undefined,
       email: email.trim() || undefined,
       city,
@@ -108,6 +109,41 @@ export default function RoleSelect() {
     next('details');
   };
 
+  if (stage === 'type') {
+    const services = choice === 'seller' || choice === 'rider';
+    return (
+      <Screen title="Create your account" subtitle={provider === 'phone' ? undefined : `Signed in with ${provider === 'google' ? 'Google' : provider === 'apple' ? 'Apple' : 'email'}`} footer={<Button title="Continue" onPress={() => setStage('details')} />}>
+        <Txt v="h1">How will you use Sleek?</Txt>
+        <Spacer />
+        {OPTIONS.map((o) => {
+          const active = o.value === 'seller' ? services : choice === o.value;
+          return (
+            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: active }} onPress={() => setChoice(o.value === 'seller' ? (services ? choice : 'seller') : o.value)} style={{ borderWidth: 1.5, borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primarySoft : c.card, borderRadius: radius.lg, padding: space.md, marginBottom: space.sm }}>
+              <Row gap={space.md}>
+                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: active ? c.card : c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={o.icon} size={22} color={c.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Txt v="bodyStrong">{o.title}</Txt>
+                  <Txt v="small" muted>
+                    {o.body}
+                  </Txt>
+                </View>
+                <Icon name={active ? 'radio-button-on' : 'ellipse-outline'} size={20} color={active ? c.primary : c.textMuted} />
+              </Row>
+              {o.value === 'seller' && services ? (
+                <Row gap={8} style={{ marginTop: space.md }}>
+                  <Chip label="I’m a seller" icon="storefront-outline" selected={choice === 'seller'} onPress={() => setChoice('seller')} />
+                  <Chip label="I deliver" icon="bicycle-outline" selected={choice === 'rider'} onPress={() => setChoice('rider')} />
+                </Row>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </Screen>
+    );
+  }
+
   if (stage !== 'details') {
     const isPhone = stage === 'phone_code';
     return (
@@ -122,29 +158,9 @@ export default function RoleSelect() {
   }
 
   return (
-    <Screen title="Create your account" subtitle={provider === 'phone' ? undefined : `Signed in with ${provider === 'google' ? 'Google' : provider === 'apple' ? 'Apple' : 'email'}`} footer={<Button title="Continue" onPress={submit} />}>
-      <Txt v="h2">Choose your account type</Txt>
-      <Spacer />
-      {OPTIONS.map((o) => {
-        const active = choice === o.value;
-        return (
-          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: active }} onPress={() => setChoice(o.value)} style={{ borderWidth: 1.5, borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primarySoft : c.card, borderRadius: radius.lg, padding: space.md, marginBottom: space.sm }}>
-            <Row gap={space.md}>
-              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: active ? c.card : c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name={o.icon} size={20} color={c.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt v="bodyStrong">{o.title}</Txt>
-                <Txt v="small" muted>
-                  {o.body}
-                </Txt>
-              </View>
-              <Icon name={active ? 'radio-button-on' : 'ellipse-outline'} size={20} color={active ? c.primary : c.textMuted} />
-            </Row>
-          </Pressable>
-        );
-      })}
+    <Screen title="Your details" subtitle={OPTIONS.find((o) => o.value === choice)?.title ?? (choice === 'rider' ? 'Sleek Services delivery' : '')} footer={<Button title="Continue" onPress={submit} />}>
       <Banner tone="primary" icon="shield-checkmark-outline" body={CHECKS[choice]} />
+      <Button small variant="ghost" title="Change account type" onPress={() => setStage('type')} />
       <Spacer />
       <Field label="Full name (exactly as on your NIN)" value={name} onChangeText={setName} placeholder="e.g. Amaka Johnson" autoCapitalize="words" />
       {needsBusiness ? <Field label={choice === 'seller' ? 'Shop or business name' : choice === 'team' ? 'Team name' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'seller' ? 'e.g. Ladipo Spares' : 'e.g. BrightClean Team'} /> : null}
@@ -165,7 +181,7 @@ export default function RoleSelect() {
         Policies
       </Txt>
       <Txt v="small" muted style={{ marginBottom: space.sm }}>
-        Read each one. They cover your data, Sleek Hold, fees and the penalties for lateness, no-shows and breaking the rules.
+        Read each one. They cover your data, Sleek Protect Pay, fees and the penalties for lateness, no-shows and breaking the rules.
       </Txt>
       {required.map((id) => {
         const on = !!agreed[id];

@@ -55,14 +55,49 @@ export interface MaterialLine {
   note?: string;
 }
 
-/** Someone who vouches for an artisan, team, agency or seller. They confirm by SMS code. */
+/**
+ * Someone who vouches for an artisan, team, agency, seller or rider.
+ * Phase 1: they read back an SMS code (the person can carry on with onboarding).
+ * Phase 2: a private live link (valid 48 hours) where, on camera, they say their
+ * full name, their occupation and answer one random question, then photograph
+ * their physical ID. The Sleek team reviews it. No jobs, sales or deliveries
+ * until the guarantor is verified.
+ */
+export type GuarantorCheck = 'not_sent' | 'link_sent' | 'submitted' | 'verified' | 'rejected';
+
+export interface GuarantorSubmission {
+  statedName: string;
+  statedOccupation: string;
+  question: string;
+  answer: string;
+  videoSec: number;
+  /** Liveness and face match between the live video and the ID photo. */
+  livenessPassed: boolean;
+  faceMatchScore: number;
+  idType: string;
+  idLast4: string;
+  /** Photo of the physical ID (hard copy), taken with the Sleek camera. */
+  idPhotoUri?: string;
+  idPhotoOk: boolean;
+  submittedAt: ISODate;
+}
+
 export interface Guarantor {
   name: string;
   phone: string;
   relationship: string;
   occupation: string;
+  /** Phase 1 (SMS code). */
   status: 'pending' | 'confirmed';
   confirmedAt?: ISODate;
+  /** Phase 2 (live link + ID). Missing on old records = not sent. */
+  check?: GuarantorCheck;
+  link?: { token: string; sentAt: ISODate; expiresAt: ISODate; openedAt?: ISODate };
+  question?: string;
+  submission?: GuarantorSubmission;
+  reviewedAt?: ISODate;
+  reviewedBy?: string;
+  reviewNote?: string;
 }
 
 /** A policy the person agreed to, and which version. */
@@ -94,7 +129,14 @@ export interface Category {
 export type CheckStatus = 'not_started' | 'pending' | 'passed' | 'failed';
 
 export interface IdentityVerification {
+  /** Document check with the issuing authority (named `nin` for history: it covers every ID type). */
   nin: CheckStatus;
+  /** Which document was used. Missing on older records = NIN. */
+  idType?: string;
+  idCountry?: string;
+  /** Photo of the physical document (hard copy), taken in the Sleek camera. */
+  docPhotoUri?: string;
+  docPhotoOk?: boolean;
   ninLast4?: string; // never store the full NIN on device
   liveness: CheckStatus;
   faceMatch: CheckStatus;
@@ -145,8 +187,11 @@ export interface SkillVerification {
   certificateProvided?: boolean;
   /** Photo of the trade certificate/licence, captured in-app (high-risk trades). */
   certificate?: CapturedMedia;
-  /** Approved instantly by the automated checks, then audited by the Trust team. */
+  /** Older records: approved instantly, then audited. New videos are reviewed before approval. */
   postReview?: PostReview;
+  /** The Sleek team reviews every skill video within 24 hours of submission. */
+  reviewDueAt?: ISODate;
+  reviewedBy?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -519,7 +564,8 @@ export type UploadPurpose =
   | 'proof_of_work' // artisan: after finishing
   | 'dispute_evidence'
   | 'delivery_confirmation'
-  | 'certificate';
+  | 'certificate'
+  | 'id_document'; // the physical ID card / passport (hard copy), for anyone verifying
 
 export interface JobTimelineEvent {
   at: ISODate;

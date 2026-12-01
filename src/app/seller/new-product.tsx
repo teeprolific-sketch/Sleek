@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useState } from 'react';
-import { Banner, Button, Chip, Field, Row, Screen, Segmented, Txt } from '../../components/ui';
+import { Banner, Button, Field, Row, Screen } from '../../components/ui';
 import { useStore } from '../../store';
 import { space } from '../../theme';
 
@@ -26,16 +27,9 @@ export default function NewProduct() {
 
   return (
     <Screen title="New listing" footer={<Button title="Publish to Sleek Services" icon="cloud-upload-outline" onPress={save} />}>
-      <Segmented options={[{ value: 'product', label: 'Product' }, { value: 'rental', label: 'Rental' }]} value={kind} onChange={(k) => { setKind(k); setGroup(GROUPS[k][0]); }} />
+      <Select options={[{ value: 'product', label: 'Product' }, { value: 'rental', label: 'Rental' }]} value={kind} onChange={(k) => { setKind(k); setGroup(GROUPS[k][0]); }} />
       <Field label="Name" value={name} onChangeText={setName} placeholder={kind === 'rental' ? 'e.g. 10kVA generator' : 'e.g. Toyota brake pads'} style={{ marginTop: space.md }} />
-      <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
-        Category
-      </Txt>
-      <Row wrap gap={8} style={{ marginBottom: space.md }}>
-        {GROUPS[kind].map((g) => (
-          <Chip key={g} label={g} selected={group === g} onPress={() => setGroup(g)} />
-        ))}
-      </Row>
+      <Select label="Category" options={GROUPS[kind]} value={group} onChange={setGroup} />
       <Row gap={space.sm}>
         <Field label={kind === 'rental' ? 'Price per day (₦)' : 'Price (₦)'} value={price} onChangeText={setPrice} keyboardType="number-pad" style={{ flex: 1 }} />
         <Field label="Unit" value={unit} onChangeText={setUnit} placeholder={kind === 'rental' ? 'day' : 'each'} style={{ flex: 1 }} />

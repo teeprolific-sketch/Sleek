@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Chip, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
+import { Banner, Button, Card, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
 import { isLocationDisclosed } from '../domain/escrow';
 import type { CartLine, ServiceItem } from '../domain/types';
 import { cartTotals, useMyCustomer, useStore } from '../store';
@@ -121,13 +122,9 @@ export default function LiveAgent() {
               </Row>
             </Card>
           ))}
-          <Txt v="small" style={{ fontWeight: '600', marginTop: space.sm, marginBottom: 6 }}>
-            Deliver to
-          </Txt>
-          <Row wrap gap={8}>
-            <Chip label="Me" selected={deliverTo === 'customer'} onPress={() => setDeliverTo('customer')} />
-            <Chip label="My artisan" selected={deliverTo === 'artisan'} onPress={() => (canArtisan ? setDeliverTo('artisan') : showMessage('Not yet', 'Delivery to your artisan is available once the job price is protected in Sleek Protect Pay.'))} />
-          </Row>
+          <View style={{ marginTop: space.sm }}>
+            <Select label="Deliver to" options={[{ value: 'customer', label: 'Me' }, { value: 'artisan', label: 'My artisan', hint: canArtisan ? undefined : 'Available once the job price is in Sleek Protect Pay' }]} value={deliverTo} onChange={(v) => (v === 'artisan' && !canArtisan ? showMessage('Not yet', 'Delivery to your artisan is available once the job price is protected in Sleek Protect Pay.') : setDeliverTo(v))} />
+          </View>
           <Card tone="soft" style={{ marginTop: space.md }}>
             <KeyValue k="Items" v={naira(totals.subtotal)} />
             <KeyValue k="Delivery by a Sleek rider" v={naira(totals.deliveryFee)} />

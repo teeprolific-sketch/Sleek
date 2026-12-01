@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { confirmAction, showMessage } from '../../components/domain';
-import { Avatar, Button, Card, Field, KeyValue, Pill, Row, Screen, Section, Segmented, Stat, Toggle, Txt } from '../../components/ui';
+import { Avatar, Button, Card, Field, KeyValue, Pill, Row, Screen, Section, Stat, Toggle, Txt } from '../../components/ui';
 import { categoryName } from '../../data/categories';
 import { BLOCKING_STATUSES } from '../../domain/escrow';
 import { identityVerified } from '../../domain/trust';
@@ -51,7 +52,7 @@ export default function WorkerDetail() {
       </Row>
 
       <Section title="Role & permissions">
-        <Segmented value={w.role ?? 'member'} onChange={(v) => updateWorker(w.id, { role: v })} options={[{ value: 'member', label: 'Member' }, { value: 'supervisor', label: 'Supervisor' }]} />
+        <Select value={w.role ?? 'member'} onChange={(v) => updateWorker(w.id, { role: v })} options={[{ value: 'member', label: 'Member' }, { value: 'supervisor', label: 'Supervisor' }]} />
         <Txt v="small" muted style={{ marginTop: 6 }}>
           {w.role === 'supervisor' ? 'Supervisors can accept requests, assign jobs and manage the shared calendar. Payouts always go to the account owner.' : 'Members see and do the jobs assigned to them. They can’t change prices or payouts.'}
         </Txt>

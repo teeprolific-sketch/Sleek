@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Select, TRADE_LIST } from '../components/Select';
+import { readyForWork } from '../domain/activation';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Avatar, Banner, Button, Card, Chip, Field, Icon, Pill, Row, Screen, Section, Spacer, Steps, Txt } from '../components/ui';
+import { Avatar, Banner, Button, Card, Field, Icon, Pill, Row, Screen, Section, Spacer, Steps, Txt } from '../components/ui';
 import { CATEGORIES, category, POPULAR_CATEGORY_IDS } from '../data/categories';
 import { suggestSlots } from '../domain/availability';
 import { areaDistanceKm } from '../domain/geo';
@@ -36,7 +38,6 @@ export default function Match() {
   const jobs = useStore((s) => s.jobs);
   const createJob = useStore((s) => s.createJob);
   const [catId, setCatId] = useState<string>(POPULAR_CATEGORY_IDS[0]);
-  const [q, setQ] = useState('');
   const [desc, setDesc] = useState('');
   const [when, setWhen] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,6 @@ export default function Match() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const cat = category(catId);
 
-  const found = useMemo(() => (q.trim() ? CATEGORIES.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : POPULAR_CATEGORY_IDS.map(category)), [q]);
 
   useEffect(() => () => {
     if (timer.current) clearInterval(timer.current);
@@ -69,7 +69,7 @@ export default function Match() {
   const rank = (): Candidate[] => {
     return artisans
       .filter((a) => !a.suspended && a.identity.faceMatch === 'passed' && a.identity.postReview !== 'revoked')
-      .filter((a) => [...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.categoryId === catId && k.status === 'approved'))
+      .filter((a) => readyForWork(a) && [...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.categoryId === catId && k.status === 'approved'))
       .map((a) => {
         const slot = firstSlot(a);
         return slot ? { artisan: a, slot, score: rankScore(a, catId, Date.now()).total, km: areaDistanceKm(me, a) } : null;
@@ -170,22 +170,13 @@ export default function Match() {
     <Screen title="Find me someone" subtitle="We pick the best available verified artisan for you" footer={<Button title="Find me someone" icon="flash-outline" onPress={start} />}>
       {phase === 'none' ? <Banner tone="warning" icon="time-outline" title="Nobody free yet" body={`No verified ${cat.name.toLowerCase()} is free in the next 7 days. Try another trade, or browse artisans yourself.`} action="Browse artisans" onAction={() => router.push({ pathname: '/search', params: { categoryId: catId } })} /> : null}
       <Section title="What do you need?" style={{ marginTop: 0 }}>
-        <Field placeholder="Search 100 trades" value={q} onChangeText={setQ} />
-        <Row wrap gap={8}>
-          {found.map((x) => (
-            <Chip key={x.id} label={x.name} icon={x.icon} selected={catId === x.id} onPress={() => setCatId(x.id)} />
-          ))}
-        </Row>
+        <Select title="Choose a trade" placeholder={`Choose from ${CATEGORIES.length} trades`} options={TRADE_LIST} value={catId} searchable onChange={setCatId} />
       </Section>
       <Section title="Describe the problem">
         <Field multiline value={desc} onChangeText={setDesc} placeholder={`e.g. ${catId === 'mechanic' ? 'Car won’t start, clicking noise from the engine' : catId === 'cleaner' ? '3-bedroom flat, deep clean of kitchen and bathrooms' : 'What needs doing, and where'}`} error={error} />
       </Section>
       <Section title="When do you need it?">
-        <Row wrap gap={8}>
-          {WHEN.map((w) => (
-            <Chip key={w.value} label={w.label} selected={when === w.value} onPress={() => setWhen(w.value)} />
-          ))}
-        </Row>
+        <Select options={WHEN.map((w) => ({ value: String(w.value), label: w.label }))} value={String(when)} onChange={(v) => setWhen(Number(v) as typeof when)} />
       </Section>
       <Spacer />
       <Banner tone="primary" icon="shield-checkmark-outline" body={`Only artisans verified for ${cat.name} are asked. You agree the price before paying, and your money stays in Sleek Protect Pay until you approve the work.`} />

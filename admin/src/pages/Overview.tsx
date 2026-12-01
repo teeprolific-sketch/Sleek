@@ -19,8 +19,9 @@ export function Overview({ go }: { go: (p: string) => void }) {
   const held = s.jobs.filter((j) => j.escrow.state === 'held' || j.escrow.state === 'frozen').reduce((t, j) => t + j.escrow.amount, 0);
   const active = s.jobs.filter((j) => ['funded', 'in_progress', 'proof_submitted'].includes(j.status)).length;
   const pendingAudits =
-    s.artisans.reduce((t, a) => t + (a.identity.postReview === 'pending' ? 1 : 0) + [...a.skills, ...a.workers.flatMap((w) => w.skills)].filter((k) => k.postReview === 'pending').length, 0) +
-    s.sellers.filter((x) => x.identity.postReview === 'pending').length;
+    s.artisans.reduce((t, a) => t + (a.identity.postReview === 'pending' ? 1 : 0) + [...a.skills, ...a.workers.flatMap((w) => w.skills)].filter((k) => k.postReview === 'pending' || k.status === 'in_review' || k.status === 'submitted').length + (a.guarantor?.check === 'submitted' ? 1 : 0), 0) +
+    s.sellers.filter((x) => x.identity.postReview === 'pending' || x.guarantor?.check === 'submitted').length +
+    s.couriers.filter((x) => x.guarantor?.check === 'submitted').length;
   const openDisputes = s.disputes.filter((d) => d.status !== 'resolved').length;
   const openTickets = s.tickets.filter((t) => t.status === 'open').length;
   const openSafety = s.safetyAlerts.filter((a) => a.status === 'open').length;
@@ -31,7 +32,7 @@ export function Overview({ go }: { go: (p: string) => void }) {
 
   const needs: { label: string; n: number; page: string; perm: Parameters<typeof can>[1] }[] = [
     { label: 'Safety alerts open', n: openSafety, page: 'safety', perm: 'safety.view' },
-    { label: 'Verifications to audit', n: pendingAudits, page: 'verification', perm: 'verify.view' },
+    { label: 'Verifications to review (24h)', n: pendingAudits, page: 'verification', perm: 'verify.view' },
     { label: 'Disputes waiting', n: openDisputes, page: 'disputes', perm: 'disputes.view' },
     { label: 'Support tickets open', n: openTickets, page: 'support', perm: 'support.view' },
     { label: 'Blocked messages to review', n: unreviewed, page: 'screening', perm: 'screening.review' },

@@ -1,39 +1,40 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Banner, Button, Field, Screen, Spacer, Txt } from '../../components/ui';
-import { isValidNIN } from '../../domain/verification';
+import { emptyIdForm, IdForm, idFormProblem } from '../../components/IdForm';
+import { Banner, Button, Screen, Spacer, Txt } from '../../components/ui';
 import { useStore, useVerifiable } from '../../store';
 
-export default function NinStep() {
+/** Step 1 of identity: any accepted ID (NIN, passport, driver's licence, voter's card...) plus a photo of the physical document. */
+export default function IdStep() {
   const { workerId } = useLocalSearchParams<{ workerId?: string }>();
   const who = useVerifiable(workerId);
-  const verifyNIN = useStore((s) => s.verifyNIN);
+  const verifyId = useStore((s) => s.verifyId);
   const worker = who?.kind === 'worker' ? who : undefined;
-  const [nin, setNin] = useState('');
-  const [name, setName] = useState(who?.name ?? '');
+  const [form, setForm] = useState(() => emptyIdForm(who?.name ?? ''));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
-    if (!isValidNIN(nin)) return setError('Your NIN has 11 digits. Dial *346# to retrieve it.');
+    const p = idFormProblem(form);
+    if (p) return setError(p);
     setError(null);
     setLoading(true);
-    const r = await verifyNIN(nin.replace(/\s/g, ''), name, workerId);
+    const r = await verifyId({ ...form, capturedInApp: true }, workerId);
     setLoading(false);
     if (!r.ok) return setError(r.error);
     router.replace({ pathname: '/verify/liveness', params: workerId ? { workerId } : {} });
   };
 
   return (
-    <Screen title="Verify NIN" subtitle={worker ? `For ${worker.name}` : undefined} footer={<Button title="Check NIN" loading={loading} onPress={submit} />}>
-      <Txt v="h2">National Identification Number</Txt>
+    <Screen title="Verify your ID" subtitle={worker ? `For ${worker.name}` : undefined} footer={<Button title="Check ID" loading={loading} onPress={submit} />}>
+      <Txt v="h2">Your identity document</Txt>
       <Txt muted style={{ marginTop: 6 }}>
-        We check this with NIMC through our verification partner. The name on the NIN must match {worker ? 'the worker’s name' : 'your account name'} exactly, and one NIN can only be used for one Sleek account.
+        Use any ID accepted in your country. In Nigeria: NIN, international passport, driver’s licence or voter’s card. We check it with the issuing authority. The name must match {worker ? 'the worker’s name' : 'your account name'}, and one ID can only be used for one Sleek account.
       </Txt>
-      <Spacer h={24} />
-      <Field label="Full name on NIN" value={name} onChangeText={setName} autoCapitalize="words" />
-      <Field label="NIN (11 digits)" value={nin} onChangeText={(t) => setNin(t.replace(/\D/g, '').slice(0, 11))} keyboardType="number-pad" placeholder="•••••••••••" error={error} secureTextEntry />
-      <Banner tone="primary" icon="lock-closed" body="We never store your full NIN on this phone — only the last 4 digits and the check result." />
+      <Spacer h={20} />
+      <IdForm value={form} onChange={setForm} error={error} />
+      <Spacer />
+      <Banner tone="primary" icon="lock-closed" body="We never keep your full ID number on this phone: only the last 4 characters and the result. Next: a quick liveness check so we can match your face to the ID." />
     </Screen>
   );
 }

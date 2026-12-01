@@ -22,7 +22,7 @@ interface OpDef {
 const S = () => useStore.getState();
 const nameOf = (id: string) => {
   const s = S();
-  const u = s.customers.find((c) => c.id === id) ?? s.artisans.find((a) => a.id === id) ?? s.sellers.find((x) => x.id === id);
+  const u = s.customers.find((c) => c.id === id) ?? s.artisans.find((a) => a.id === id) ?? s.sellers.find((x) => x.id === id) ?? s.couriers.find((x) => x.id === id);
   return u ? ('businessName' in u && u.businessName ? `${u.businessName}` : u.name) : id;
 };
 const res = (r: { ok: boolean; error?: string }) => (r.ok ? null : ({ ok: false, error: r.error ?? 'Not possible.' } as R));
@@ -73,6 +73,33 @@ export const OPS: Record<string, OpDef> = {
           summary: `${a.review === 'confirmed' ? 'Confirmed' : a.review === 'revoked' ? 'Revoked' : 'Reset'} ${category(a.categoryId).name} for ${nameOf(a.artisanId)}`,
           target: a.artisanId,
           undo: { op: 'skill.review', args: { artisanId: a.artisanId, workerId: a.workerId, categoryId: a.categoryId, review: prev, reason: 'Undo' }, label: `Set back to ${prev}` },
+        }
+      );
+    },
+  },
+  'skill.decide': {
+    perm: 'verify.decide',
+    run: (a) => {
+      if (a.decision !== 'approved' && (!a.reason || a.reason.trim().length < 5)) return { ok: false, error: 'Give a reason. The artisan is emailed it.' };
+      return (
+        res(S().reviewSkill({ artisanId: a.artisanId, workerId: a.workerId, categoryId: a.categoryId, decision: a.decision, quality: a.quality, note: a.reason ?? 'Approved after review' })) ?? {
+          ok: true,
+          summary: `${a.decision === 'approved' ? 'Approved' : a.decision === 'rejected' ? 'Rejected' : 'Asked for a new video:'} ${category(a.categoryId).name} for ${nameOf(a.artisanId)}`,
+          target: a.artisanId,
+        }
+      );
+    },
+  },
+  'guarantor.review': {
+    perm: 'verify.decide',
+    run: (a) => {
+      const s = S();
+      const owner = s.artisans.find((x) => x.id === a.userId) ?? s.sellers.find((x) => x.id === a.userId) ?? s.couriers.find((x) => x.id === a.userId);
+      return (
+        res(s.adminReviewGuarantor(a.userId, a.decision, a.reason ?? '')) ?? {
+          ok: true,
+          summary: `${a.decision === 'verified' ? 'Verified' : 'Rejected'} guarantor ${owner?.guarantor?.name ?? ''} for ${nameOf(a.userId)}`,
+          target: a.userId,
         }
       );
     },

@@ -71,6 +71,9 @@ export default function Capture() {
                 onPress={() => setShot(demoPhoto(purpose ?? 'photo'))}
               />
             ) : null}
+            {DEMO_CAPTURE && purpose === 'id_document' ? (
+              <Button title="Demo: photo of a phone screen (gets refused)" variant="ghost" style={{ marginTop: space.xs }} onPress={() => setShot(demoPhoto('screen'))} />
+            ) : null}
           </View>
         )}
       </View>

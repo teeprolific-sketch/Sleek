@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { confirmAction, JobStatusPill, showMessage } from '../../components/domain';
 import { AutoReleaseCountdown, CoachTip, EscrowBadge } from '../../components/feedback';
 import { JobTimeline, rebook, SafetyButton } from '../../components/jobParts';
-import { Avatar, Banner, Button, Card, Chip, Divider, Field, Icon, KeyValue, Row, Screen, Section, Stars, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Card, Divider, Field, Icon, KeyValue, Row, Screen, Section, Stars, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
 import { freeWorkersFor } from '../../domain/availability';
 import { customerBadge, customerScore } from '../../domain/customerRating';
@@ -141,11 +142,9 @@ export default function JobDetail() {
         showExt ? (
           <Card style={{ marginTop: space.md }}>
             <Txt v="bodyStrong">Ask the customer for more time</Txt>
-            <Row wrap gap={8} style={{ marginVertical: space.sm }}>
-              {EXTENSION_OPTIONS_MIN.map((m) => (
-                <Chip key={m} label={m < 60 ? `+${m} min` : `+${m / 60} hr`} selected={extMin === m} onPress={() => setExtMin(m)} />
-              ))}
-            </Row>
+            <View style={{ marginTop: space.sm }}>
+              <Select label="Extra time" options={EXTENSION_OPTIONS_MIN.map((m) => ({ value: String(m), label: m < 60 ? `+${m} min` : `+${m / 60} hr` }))} value={String(extMin)} onChange={(v) => setExtMin(Number(v))} />
+            </View>
             <Field placeholder="Why do you need more time?" value={extReason} onChangeText={setExtReason} />
             <Button
               title="Send request"

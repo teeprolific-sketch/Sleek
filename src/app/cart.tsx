@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { PAY_OPTIONS, Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Chip, Divider, EmptyState, Field, Icon, KeyValue, Row, Screen, Section, Segmented, Txt } from '../components/ui';
+import { Banner, Button, Card, Divider, EmptyState, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
 import { isLocationDisclosed } from '../domain/escrow';
 import type { DeliveryTarget } from '../domain/types';
 import type { PaymentMethod } from '../services/payments';
@@ -84,7 +85,7 @@ export default function Cart() {
 
       {user?.role === 'customer' ? (
         <Section title="Deliver to">
-          <Segmented value={deliverTo} onChange={setDeliverTo} options={[{ value: 'customer', label: 'Me' }, { value: 'artisan', label: 'My artisan' }]} />
+          <Select value={deliverTo} onChange={setDeliverTo} options={[{ value: 'customer', label: 'Me' }, { value: 'artisan', label: 'My artisan' }]} />
           {deliverTo === 'artisan' ? (
             <View style={{ marginTop: space.md }}>
               {linkable.length ? (
@@ -92,11 +93,7 @@ export default function Cart() {
                   <Txt v="small" muted style={{ marginBottom: 6 }}>
                     Link to a funded job:
                   </Txt>
-                  <Row wrap gap={8}>
-                    {linkable.map((j) => (
-                      <Chip key={j.id} label={j.title} selected={jobId === j.id} onPress={() => setJobId(j.id)} />
-                    ))}
-                  </Row>
+                  <Select placeholder="Choose a job" options={linkable.map((j) => ({ value: j.id, label: j.title }))} value={jobId ?? ''} onChange={setJobId} />
                 </>
               ) : (
                 <Banner tone="warning" body="You need a funded job before materials can go to an artisan." />
@@ -120,11 +117,7 @@ export default function Cart() {
       )}
 
       <Section title="Pay with">
-        <Row wrap gap={8}>
-          <Chip label="Card" icon="card-outline" selected={method === 'card'} onPress={() => setMethod('card')} />
-          <Chip label="Transfer" icon="swap-horizontal-outline" selected={method === 'transfer'} onPress={() => setMethod('transfer')} />
-          <Chip label="USSD" icon="keypad-outline" selected={method === 'ussd'} onPress={() => setMethod('ussd')} />
-        </Row>
+        <Select options={PAY_OPTIONS} value={method} onChange={setMethod} />
       </Section>
 
       <Section title="Summary">

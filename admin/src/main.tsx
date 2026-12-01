@@ -32,7 +32,7 @@ const PAGES: Page[] = [
   { key: 'people', label: 'People', perm: 'users.view', el: () => <People /> },
   {
     key: 'verification',
-    label: 'Verification audit',
+    label: 'Verification',
     perm: 'verify.view',
     el: () => <Verification />,
     hot: true,
@@ -55,7 +55,7 @@ const SUBTITLE: Record<string, string> = {
   overview: 'What’s happening on Sleek right now',
   jobs: 'Every booking, its Sleek Protect Pay and its chat',
   people: 'Customers, artisans, teams, agencies and sellers',
-  verification: 'Audit instant identity and skill checks',
+  verification: 'Skill videos and guarantor live checks to decide within 24 hours, plus the identity audit',
   services: 'Orders, Sleek riders and seller listings',
   disputes: 'Decide disputes and Sleek Protection claims',
   support: 'Conversations from the in-app help desk',
@@ -64,7 +64,7 @@ const SUBTITLE: Record<string, string> = {
   finance: 'Sleek Protect Pay, revenue, refunds and approvals',
   integrations: 'Payments, identity, SMS, email, maps, storage, photo checks',
   settings: 'Commission, release timers, protection, limits',
-  fees: 'The 100 trades and the upfront fee type for each',
+  fees: 'The 400 trades and the upfront fee type for each',
   team: 'Staff accounts, roles and sign-in locks',
   audit: 'Every staff action. Reversible ones can be undone',
 };

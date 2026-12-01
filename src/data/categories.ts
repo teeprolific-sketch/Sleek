@@ -1,4 +1,6 @@
 import type { Category, FeeType } from '../domain/types';
+import { CITY_NAMES } from './locations';
+import { GROUPS, MORE_TRADES } from './moreTrades';
 
 const c = (
   id: string,
@@ -17,8 +19,8 @@ const c = (
   videoBrief: opts.videoBrief ?? `Show yourself doing real ${name.toLowerCase()} work from start to finish. Keep your face visible at the start and end.`,
 });
 
-/** 100 trades. `high` risk trades get priority in the Trust team's audit. */
-export const CATEGORIES: Category[] = [
+/** The original 100 trades. `high` risk trades get priority in the Trust team's review. */
+const CORE: Category[] = [
   // Home repairs
   c('electrician', 'Electrician', 'Home Repairs', 'flash-outline', { risk: 'high', videoBrief: 'Show safe isolation (breaker off), testing with a meter, and a full socket or fitting installation.' }),
   c('plumber', 'Plumber', 'Home Repairs', 'water-outline', { videoBrief: 'Show a leak fix or pipe fitting, including testing for leaks afterwards.' }),
@@ -134,6 +136,25 @@ export const CATEGORIES: Category[] = [
   c('home_nurse', 'Home Nurse', 'Lessons & Wellness', 'medkit-outline', { risk: 'high', defaultSize: 'large' }),
 ];
 
+const MORE_INSPECTION = new Set<string>();
+const MORE_CONSULTANCY = new Set<string>();
+const MORE: Category[] = MORE_TRADES.trim()
+  .split('\n')
+  .map((line) => {
+    const [id, name, g, icon, flags = ''] = line.split('|');
+    const group = GROUPS[g];
+    if (flags.includes('i')) MORE_INSPECTION.add(id);
+    if (flags.includes('c')) MORE_CONSULTANCY.add(id);
+    return c(id, name, group.name, icon || group.icon, {
+      risk: flags.includes('h') ? 'high' : 'standard',
+      defaultSize: flags.includes('s') ? 'short' : flags.includes('l') ? 'large' : 'normal',
+      multiJobFriendly: flags.includes('m') || undefined,
+    });
+  });
+
+/** 400 trades: the core 100 plus 300 more everyday Nigerian trades. */
+export const CATEGORIES: Category[] = [...CORE, ...MORE];
+
 // ---------------------------------------------------------------------------
 // Upfront fees: every booking starts with one fee, paid before the artisan engages.
 // Sleek sets the default type per trade; each artisan can change the type and amount.
@@ -146,7 +167,7 @@ const CONSULTANCY = new Set(['interior_designer', 'event_planner', 'decorator', 
 
 
 export function defaultFeeType(categoryId: string): FeeType {
-  return INSPECTION.has(categoryId) ? 'inspection' : CONSULTANCY.has(categoryId) ? 'consultancy' : 'booking';
+  return INSPECTION.has(categoryId) || MORE_INSPECTION.has(categoryId) ? 'inspection' : CONSULTANCY.has(categoryId) || MORE_CONSULTANCY.has(categoryId) ? 'consultancy' : 'booking';
 }
 
 const byId = new Map(CATEGORIES.map((x) => [x.id, x]));
@@ -162,4 +183,5 @@ export const CATEGORY_GROUPS = [...new Set(CATEGORIES.map((x) => x.group))];
 /** Shown on the customer home screen. */
 export const POPULAR_CATEGORY_IDS = ['mechanic', 'cleaner', 'electrician', 'plumber', 'tailor', 'photographer', 'carpenter', 'ac_tech'];
 
-export const CITIES = ['Lagos', 'Abuja', 'Port Harcourt', 'Ibadan', 'Kano', 'Enugu', 'Benin City'];
+/** Every city on Sleek, Lagos and Abuja first. See data/locations.ts for states and areas. */
+export const CITIES = CITY_NAMES;

@@ -1,0 +1,133 @@
+import { NIGERIAN_BANKS } from '../../data/banks';
+import { CATEGORIES } from '../../data/categories';
+import { directoryArtisans } from '../../data/directory';
+import { areasIn, citiesIn, cityInfo, STATES, stateOf } from '../../data/locations';
+import { accountKindOf, POLICIES, policiesFor } from '../../legal/policies';
+import { artisanSteps, allDone, readyForWork, workBlockers } from '../activation';
+import { checkGuarantorSubmission, GUARANTOR_LINK_HOURS, guarantorStage, linkExpired, linkExpiresAt, pickQuestion } from '../guarantor';
+import { checkDocPhoto, idTypesFor, validateIdNumber } from '../idDocuments';
+import type { Artisan, Guarantor } from '../types';
+import { checkSkillVideo, MAX_SKILL_VIDEO_SEC, reviewDueAt, reviewHoursLeft } from '../verification';
+
+describe('locations, banks and trades', () => {
+  it('covers all 36 states and the FCT, with Lagos and Abuja areas', () => {
+    expect(STATES).toHaveLength(37);
+    expect(STATES).toContain('FCT');
+    expect(areasIn('Lagos').length).toBeGreaterThan(60);
+    expect(areasIn('Abuja').length).toBeGreaterThan(30);
+    for (const st of STATES) expect(citiesIn(st).length).toBeGreaterThan(0);
+    expect(stateOf('Port Harcourt')).toBe('Rivers');
+    expect(cityInfo('abuja')?.state).toBe('FCT');
+  });
+  it('lists every kind of Nigerian bank', () => {
+    const names = NIGERIAN_BANKS.map((b) => b.name);
+    expect(names.length).toBeGreaterThan(50);
+    expect(new Set(names).size).toBe(names.length);
+    for (const b of ['Access Bank', 'Guaranty Trust Bank (GTBank)', 'Zenith Bank', 'OPay', 'Moniepoint Microfinance Bank', 'Jaiz Bank']) expect(names).toContain(b);
+  });
+  it('seeds 2 verified artisans for every trade, in a real city', () => {
+    const d = directoryArtisans();
+    expect(d).toHaveLength(CATEGORIES.length * 2);
+    for (const c of CATEGORIES) expect(d.filter((a) => a.skills[0].categoryId === c.id)).toHaveLength(2);
+    for (const a of d) {
+      expect(cityInfo(a.city)).toBeDefined();
+      expect(readyForWork(a)).toBe(true);
+    }
+    expect(d.find((a) => a.skills[0].categoryId === 'aso_oke')?.city).toBe('Iseyin');
+  });
+});
+
+describe('any accepted ID, photographed as a hard copy', () => {
+  it('offers NIN, passport, driver’s licence and voter’s card in Nigeria', () => {
+    expect(idTypesFor('Nigeria').map((t) => t.id)).toEqual(expect.arrayContaining(['ng_nin', 'ng_passport', 'ng_drivers_licence', 'ng_voters_card']));
+  });
+  it('validates each document number format', () => {
+    expect(validateIdNumber('ng_nin', '12345678901')).toBeNull();
+    expect(validateIdNumber('ng_nin', '1234')).not.toBeNull();
+    expect(validateIdNumber('ng_passport', 'a12345678')).toBeNull();
+    expect(validateIdNumber('ng_passport', '12345678')).not.toBeNull();
+    expect(validateIdNumber('ng_drivers_licence', 'ABC12345AA12')).toBeNull();
+    expect(validateIdNumber('ng_voters_card', '90F5B0407E295679183')).toBeNull();
+  });
+  it('refuses photos of screens, photocopies and gallery uploads', () => {
+    const good = { capturedInApp: true, screenDetected: false, photocopyDetected: false, cornersVisible: true, readable: true };
+    expect(checkDocPhoto(good).ok).toBe(true);
+    expect(checkDocPhoto({ ...good, screenDetected: true }).problems.join()).toMatch(/screen/);
+    expect(checkDocPhoto({ ...good, photocopyDetected: true }).ok).toBe(false);
+    expect(checkDocPhoto({ ...good, capturedInApp: false }).ok).toBe(false);
+  });
+});
+
+describe('guarantor live link (phase 2)', () => {
+  const sentAt = new Date(Date.UTC(2026, 11, 1, 8)).toISOString();
+  const g: Guarantor = { name: 'Adebayo Ogunleye', phone: '08031234567', relationship: 'Former employer', occupation: 'Engineer', status: 'confirmed', check: 'link_sent', link: { token: 't1', sentAt, expiresAt: linkExpiresAt(sentAt) }, question: 'What did you eat for breakfast today?' };
+  const sub = { statedName: 'Adebayo Ogunleye', statedOccupation: 'Engineer', question: g.question!, answer: 'Bread and tea', videoSec: 30, livenessPassed: true, faceMatchScore: 0.9, idType: 'ng_nin', idLast4: '1234', idPhotoOk: true };
+  it('expires after 48 hours', () => {
+    expect(GUARANTOR_LINK_HOURS).toBe(48);
+    expect(linkExpired(g, new Date(sentAt).getTime() + 47 * 3_600_000)).toBe(false);
+    expect(linkExpired(g, new Date(sentAt).getTime() + 48 * 3_600_000)).toBe(true);
+    expect(checkGuarantorSubmission(g, sub, new Date(sentAt).getTime() + 49 * 3_600_000).join()).toMatch(/expired/);
+  });
+  it('needs the registered full name, an occupation, an answer, a live face that matches the ID and an ID photo', () => {
+    const t = new Date(sentAt).getTime() + 3_600_000;
+    expect(checkGuarantorSubmission(g, sub, t)).toEqual([]);
+    expect(checkGuarantorSubmission(g, { ...sub, statedName: 'Someone Else' }, t).join()).toMatch(/full name/);
+    expect(checkGuarantorSubmission(g, { ...sub, answer: 'x' }, t).join()).toMatch(/Answer/);
+    expect(checkGuarantorSubmission(g, { ...sub, faceMatchScore: 0.5 }, t).join()).toMatch(/face/);
+    expect(checkGuarantorSubmission(g, { ...sub, idPhotoOk: false }, t).join()).toMatch(/ID/);
+  });
+  it('asks a random question and reports the stage in plain words', () => {
+    expect(pickQuestion('abc', 'Tunde Bakare')).toBe(pickQuestion('abc', 'Tunde Bakare'));
+    expect(guarantorStage({ ...g, check: 'submitted' }).label).toMatch(/24 hours/);
+    expect(guarantorStage({ ...g, check: 'verified' }).label).toBe('Verified');
+  });
+});
+
+describe('no work until the Sleek team has verified the guarantor and a skill', () => {
+  const base = directoryArtisans()[0];
+  it('blocks work while the guarantor or skill is in review, but lets the account open', () => {
+    const waiting: Artisan = { ...base, guarantor: { ...base.guarantor!, check: 'submitted' }, skills: [{ ...base.skills[0], status: 'in_review' }] };
+    expect(readyForWork(waiting)).toBe(false);
+    expect(workBlockers(waiting).join(' ')).toMatch(/Guarantor/);
+    expect(workBlockers(waiting).join(' ')).toMatch(/review/);
+    expect(allDone(artisanSteps(waiting))).toBe(true);
+  });
+  it('allows skill videos up to 10 minutes, reviewed within 24 hours', () => {
+    expect(MAX_SKILL_VIDEO_SEC).toBe(600);
+    const v = { id: 'v', uri: 'x', durationSec: 590, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.9, recordedAt: 'x', captureHash: 'h' };
+    expect(checkSkillVideo(v).ok).toBe(true);
+    expect(checkSkillVideo({ ...v, durationSec: 601 }).ok).toBe(false);
+    const at = new Date(Date.UTC(2026, 11, 1, 8)).toISOString();
+    expect(new Date(reviewDueAt(at)).getTime() - new Date(at).getTime()).toBe(24 * 3_600_000);
+    expect(reviewHoursLeft(at, new Date(at).getTime() + 20 * 3_600_000)).toBe(4);
+  });
+  it('does not need CAC for teams', () => {
+    const team: Artisan = { ...base, accountType: 'team', business: { serviceAreas: ['Yaba'], teamSize: 3, completedOnboarding: true } };
+    const step = artisanSteps(team).find((x) => x.key === 'business')!;
+    expect(step.label).toMatch(/CAC not needed/);
+    expect(step.done).toBe(true);
+  });
+});
+
+describe('policies: every account sees only its own', () => {
+  it('gives each account the privacy policy plus its own terms', () => {
+    expect(policiesFor('customer')).toEqual(['privacy', 'customer']);
+    expect(policiesFor('team')).toEqual(['privacy', 'team']);
+    expect(policiesFor('rider')).toEqual(['privacy', 'rider']);
+    expect(accountKindOf({ role: 'artisan', accountType: 'agency' })).toBe('agency');
+  });
+  it('explains refunds, splits and disputes, with unknowns in brackets', () => {
+    for (const id of ['customer', 'artisan', 'team', 'agency'] as const) {
+      const p = POLICIES.find((x) => x.id === id)!;
+      const headings = p.sections.map((s) => s.heading).join(' | ');
+      expect(headings).toMatch(/Refunds/);
+      expect(headings).toMatch(/Splits/);
+      expect(headings).toMatch(/Disputes/);
+      expect(headings).toMatch(/Other situations/);
+    }
+    const customer = JSON.stringify(POLICIES.find((x) => x.id === 'customer'));
+    expect(customer).not.toMatch(/20%/);
+    expect(JSON.stringify(POLICIES.find((x) => x.id === 'artisan'))).toMatch(/20%/);
+    expect(customer).toMatch(/\[/);
+  });
+});

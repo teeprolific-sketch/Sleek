@@ -244,3 +244,15 @@ These are not bugs. The current beta made a choice the prompt changes. The plan 
 | 9 | Money held in Sleek's Paystack balance | Licensed partner's hold, escrow or split | Needs a provider and legal decision (see the plan, decision D1). |
 
 The full list of choices, including which providers to use, is in section 6 of `docs/IMPLEMENTATION_PLAN.md`.
+
+## Update, 1 December 2026: verification, locations and policies
+
+- **Any accepted ID.** Everyone (customers, artisans, workers, sellers, riders and guarantors) can verify with any ID accepted in their country: NIN, international passport, driver’s licence (FRSC), voter’s card (PVC), or a residence permit for foreign nationals (Ghana and “other country” passports also listed). A photo of the physical card or passport is required, taken with the Sleek camera; screens, scans and photocopies are refused. Rules: `src/domain/idDocuments.ts`.
+- **Guarantor, two phases.** Phase 1 is the SMS code. Phase 2 is a private live link (`/g/[token]`, valid 48 hours) where the guarantor says their full name and occupation, answers one random question on video, and photographs their own ID. The Sleek team reviews it. Rules: `src/domain/guarantor.ts`; server: `server/src/services/guarantor.ts` and the `/v1/verification/guarantor*`, `/v1/guarantor/:token*` and `/v1/admin/guarantors*` routes.
+- **No work until reviewed.** Accounts open once onboarding checks are done, but nobody receives jobs, sells or delivers until the Sleek team has verified the guarantor and (for artisans) approved a skill video. `readyForWork()` / `workBlockers()` in `src/domain/activation.ts` gate search, booking, going online and rider dispatch.
+- **Skill videos.** Skill videos are 30 seconds to 10 minutes long. Every video is reviewed by the Sleek team before approval, with a 24-hour target. The admin console has a “Review before work” queue with deadlines.
+- **Teams don’t need CAC.** Teams are never flagged for not having CAC; agencies still need CAC.
+- **Locations and banks.** All 36 states and the FCT, their main cities, and many areas in Lagos and Abuja (`src/data/locations.ts`). There are 58 Nigerian banks and money accounts (`src/data/banks.ts`).
+- **Trades and directory.** There are 400 trades: the 100 core trades plus 300 more in `src/data/moreTrades.ts`. The directory has 2 verified artisans per trade, placed in fitting cities with names from that region (`src/data/directory.ts`). This demo data is generated on load and is not saved, so the stored demo data stays small (about 100 KB).
+- **Dropdowns.** Every choice is a dropdown (`src/components/Select.tsx`, including `LocationSelect` for State → City → Area).
+- **Policies.** Policies were rewritten in full, about 32,000 words. Each account sees and agrees to only the Privacy Policy and its own terms. Each set of terms covers refunds, splits, disputes and other situations from that side’s point of view, with unknowns in [brackets]. Source: `src/legal/policies.ts`; generated copies are in `docs/policies/`.

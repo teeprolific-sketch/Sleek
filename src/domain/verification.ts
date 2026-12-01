@@ -3,8 +3,9 @@ import type { Category, IdentityVerification, SkillVerification, SkillVideo } fr
 /**
  * Verification rules — designed to be hard to fake.
  *
- * Identity: NIN lookup + active liveness challenge + face match between the
- * live selfie and the NIN record photo.
+ * Identity: ID document check with the issuing authority (NIN, passport,
+ * driver's licence, voter's card, ...) + a photo of the physical document +
+ * active liveness challenge + face match with the document photo.
  *
  * Skills: every skill needs its own in-app recorded proof-of-work video showing
  * live work AND the person's face, which must match the verified identity.
@@ -15,7 +16,20 @@ import type { Category, IdentityVerification, SkillVerification, SkillVideo } fr
 export const FACE_MATCH_THRESHOLD = 0.85;
 export const SKILL_VIDEO_FACE_THRESHOLD = 0.8;
 export const MIN_SKILL_VIDEO_SEC = 30;
-export const MAX_SKILL_VIDEO_SEC = 180;
+/** Skill videos can be up to 10 minutes long. */
+export const MAX_SKILL_VIDEO_SEC = 600;
+
+/** The Sleek team decides every verification (skill videos, guarantor live checks, flagged IDs) within 24 hours. */
+export const REVIEW_SLA_HOURS = 24;
+
+export function reviewDueAt(submittedAt: string): string {
+  return new Date(new Date(submittedAt).getTime() + REVIEW_SLA_HOURS * 3_600_000).toISOString();
+}
+
+/** Hours left before the review is overdue (negative = overdue). */
+export function reviewHoursLeft(submittedAt: string, now = Date.now()): number {
+  return Math.round((new Date(reviewDueAt(submittedAt)).getTime() - now) / 3_600_000);
+}
 
 export function isValidNIN(nin: string): boolean {
   return /^\d{11}$/.test(nin.replace(/\s/g, ''));
@@ -65,7 +79,7 @@ export function checkSkillVideo(video: SkillVideo): VideoCheck {
   const problems: string[] = [];
   if (!video.recordedInApp) problems.push('Videos must be recorded inside Sleek.');
   if (video.durationSec < MIN_SKILL_VIDEO_SEC) problems.push(`Record at least ${MIN_SKILL_VIDEO_SEC} seconds of live work.`);
-  if (video.durationSec > MAX_SKILL_VIDEO_SEC) problems.push(`Keep the video under ${MAX_SKILL_VIDEO_SEC / 60} minutes.`);
+  if (video.durationSec > MAX_SKILL_VIDEO_SEC) problems.push(`Keep the video to ${MAX_SKILL_VIDEO_SEC / 60} minutes or less.`);
   if (!video.livenessPassed) problems.push('We could not confirm a live person in the video.');
   if (video.faceMatchScore < SKILL_VIDEO_FACE_THRESHOLD) problems.push('Your face must be clearly visible and match your verified identity.');
   return { ok: problems.length === 0, problems };
@@ -73,13 +87,14 @@ export function checkSkillVideo(video: SkillVideo): VideoCheck {
 
 /**
  * Status after automated checks. A video that passes every automated check
- * (recorded live in the app, 30–180s, liveness, face match with the verified
- * identity) is approved immediately so the artisan can start taking jobs.
- * The Trust team audits it afterwards (postReview) and can revoke it.
+ * (recorded live in the app, 30 seconds to 10 minutes, liveness, face match
+ * with the verified identity) goes to the Sleek team, who watch it and approve
+ * or reject it within 24 hours. The skill shows on the platform, and the
+ * artisan can receive jobs for it, only after that approval.
  */
 export function statusAfterAutoCheck(_category: Category, check: VideoCheck): SkillVerification['status'] {
   if (!check.ok) return 'rejected';
-  return 'approved';
+  return 'in_review';
 }
 
 /** Failed attempts allowed before self-service verification locks for a Trust review. */
@@ -103,7 +118,7 @@ export function namesMatch(accountName: string, recordName: string): boolean {
 }
 
 export function canSubmitSkill(identity: IdentityVerification, current?: SkillVerification): string | null {
-  if (identity.faceMatch !== 'passed') return 'Finish identity verification (NIN, liveness and face match) first.';
+  if (identity.faceMatch !== 'passed') return 'Finish identity verification (ID, liveness and face match) first.';
   if (current && (current.status === 'approved')) return 'This skill is already verified.';
   if (current && (current.status === 'submitted' || current.status === 'in_review')) return 'This skill is already being reviewed.';
   return null;
@@ -112,7 +127,7 @@ export function canSubmitSkill(identity: IdentityVerification, current?: SkillVe
 export const SKILL_STATUS_LABEL: Record<SkillVerification['status'], string> = {
   not_started: 'Not started',
   submitted: 'Checking video',
-  in_review: 'In review',
+  in_review: 'Sleek team reviewing (within 24h)',
   approved: 'Verified',
   rejected: 'Rejected',
   needs_more: 'More proof needed',

@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Banner, Button, Chip, Field, Icon, Row, Screen, Spacer, Steps, Txt } from '../../components/ui';
-import { CITIES } from '../../data/categories';
+import { Banner, Button, Field, Icon, Row, Screen, Spacer, Steps, Txt } from '../../components/ui';
+import { LocationSelect, Select } from '../../components/Select';
 import type { ArtisanAccountType, AuthProvider } from '../../domain/types';
 import { POLICY_VERSION, policiesFor, policy } from '../../legal/policies';
 import { useStore } from '../../store';
@@ -19,12 +19,12 @@ const OPTIONS: { value: Choice; icon: string; title: string; body: string }[] = 
 ];
 
 const CHECKS: Record<Choice, string> = {
-  customer: 'Next: a quick NIN check (name must match). Then you can book.',
-  individual: 'Before your account opens: NIN, liveness and face match, a guarantor, and a live skill video for each trade. Results are confirmed by email.',
-  team: 'Before your account opens: your NIN and face check, a guarantor, your CAC registration (if you have one), and verified workers with live skill videos.',
-  agency: 'Before your account opens: a director’s NIN and face check, a guarantor, your CAC registration, and verified workers with live skill videos.',
-  seller: 'Before your store opens: NIN, liveness and face match, a guarantor and your CAC registration (if you have one).',
-  rider: 'Before you can deliver: NIN, liveness and face match, a guarantor and your vehicle, plate and driver’s licence.',
+  customer: 'Next: a quick ID check (NIN, passport, driver’s licence or voter’s card; name must match). Then you can book.',
+  individual: 'Before you can receive jobs: your ID (any accepted type) with a photo of the card, liveness and face match, a guarantor (SMS code, then a live video and their ID), and a live skill video for each trade. The Sleek team reviews within 24 hours.',
+  team: 'Before your team can receive jobs: your ID and face check, a guarantor (SMS code, then a live video and their ID), and verified workers with live skill videos reviewed by the Sleek team. CAC registration is not needed for teams.',
+  agency: 'Before you can receive jobs: a director’s ID and face check, a guarantor (SMS code, then a live video and their ID), your CAC registration, and verified workers with live skill videos reviewed by the Sleek team.',
+  seller: 'Before you can sell: your ID and face check, a guarantor (SMS code, then a live video and their ID) and your CAC registration (if you have one). The Sleek team reviews within 24 hours.',
+  rider: 'Before you can deliver: your ID and face check, a guarantor (SMS code, then a live video and their ID) and your vehicle, plate and driver’s licence. The Sleek team reviews within 24 hours.',
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -59,11 +59,12 @@ export default function RoleSelect() {
   const digits = phone.replace(/\D/g, '');
 
   const validate = () => {
-    if (name.trim().split(/\s+/).length < 2) return 'Enter your first and last name exactly as on your NIN.';
+    if (name.trim().split(/\s+/).length < 2) return 'Enter your first and last name exactly as on your ID.';
     if (needsBusiness && business.trim().length < 2) return choice === 'seller' ? 'Enter your shop or business name.' : 'Enter your team, agency or company name.';
     if (!PHONE_RE.test(digits)) return 'Enter a valid Nigerian mobile number. It’s needed for job alerts and for the other side to reach you after payment.';
     if ((pro || email.trim()) && !EMAIL_RE.test(email.trim())) return pro ? 'Enter a valid email. Your verification results are sent there.' : 'Check your email address, or leave it empty.';
-    if (area.trim().length < 2) return 'Enter your area, e.g. Yaba.';
+    if (!city) return 'Choose your state and city.';
+    if (area.trim().length < 2) return 'Choose your area (or type it if it isn’t listed).';
     if (!required.every((id) => agreed[id])) return 'Read and agree to each policy to continue.';
     return null;
   };
@@ -132,10 +133,9 @@ export default function RoleSelect() {
                 <Icon name={active ? 'radio-button-on' : 'ellipse-outline'} size={20} color={active ? c.primary : c.textMuted} />
               </Row>
               {o.value === 'seller' && services ? (
-                <Row gap={8} style={{ marginTop: space.md }}>
-                  <Chip label="I’m a seller" icon="storefront-outline" selected={choice === 'seller'} onPress={() => setChoice('seller')} />
-                  <Chip label="I deliver" icon="bicycle-outline" selected={choice === 'rider'} onPress={() => setChoice('rider')} />
-                </Row>
+                <View style={{ marginTop: space.md }}>
+                  <Select label="What will you do?" options={[{ value: 'seller', label: 'Sell or rent tools and materials', icon: 'storefront-outline' }, { value: 'rider', label: 'Deliver orders (rider or driver)', icon: 'bicycle-outline' }]} value={choice} onChange={(v) => setChoice(v as Choice)} />
+                </View>
               ) : null}
             </Pressable>
           );
@@ -162,19 +162,11 @@ export default function RoleSelect() {
       <Banner tone="primary" icon="shield-checkmark-outline" body={CHECKS[choice]} />
       <Button small variant="ghost" title="Change account type" onPress={() => setStage('type')} />
       <Spacer />
-      <Field label="Full name (exactly as on your NIN)" value={name} onChangeText={setName} placeholder="e.g. Amaka Johnson" autoCapitalize="words" />
+      <Field label="Full name (exactly as on your ID)" value={name} onChangeText={setName} placeholder="e.g. Amaka Johnson" autoCapitalize="words" />
       {needsBusiness ? <Field label={choice === 'seller' ? 'Shop or business name' : choice === 'team' ? 'Team name' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'seller' ? 'e.g. Ladipo Spares' : 'e.g. BrightClean Team'} /> : null}
       {!phoneKnown ? <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="0803 123 4567" keyboardType="phone-pad" hint="We send a code to confirm it." /> : null}
       {!emailKnown ? <Field label={pro ? 'Email' : 'Email (optional)'} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /> : null}
-      <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
-        City
-      </Txt>
-      <Row wrap gap={8} style={{ marginBottom: space.md }}>
-        {CITIES.map((x) => (
-          <Chip key={x} label={x} selected={city === x} onPress={() => setCity(x)} />
-        ))}
-      </Row>
-      <Field label="Area" value={area} onChangeText={setArea} placeholder="e.g. Yaba" />
+      <LocationSelect city={city} area={area} onChange={(v) => { setCity(v.city); setArea(v.area); }} />
       <Field label="Referral code (optional)" value={referral} onChangeText={(t) => setReferral(t.toUpperCase())} placeholder="e.g. AMAKA1234" autoCapitalize="characters" />
 
       <Txt v="h3" style={{ marginTop: space.sm }}>

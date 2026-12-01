@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
+import { Select } from '../components/Select';
+import { View } from 'react-native';
 import React, { useState } from 'react';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Chip, ListItem, Pill, Row, Screen, Section, Segmented, Txt } from '../components/ui';
+import { Banner, Button, Card, ListItem, Pill, Screen, Section, Txt } from '../components/ui';
 import { DEFAULT_SCHEDULE, describeSchedule, MIN_PAYOUT } from '../domain/payouts';
 import type { PayoutSchedule } from '../domain/types';
 import { useMyArtisan, useStore } from '../store';
@@ -46,7 +48,7 @@ export default function PayoutSettings() {
       </Section>
 
       <Section title="Payout schedule">
-        <Segmented<PayoutSchedule['mode']>
+        <Select<PayoutSchedule['mode']>
           value={sched.mode}
           onChange={(mode) => setSched({ ...sched, mode, weekday: mode === 'weekly' ? sched.weekday ?? 5 : undefined })}
           options={[
@@ -56,22 +58,15 @@ export default function PayoutSettings() {
           ]}
         />
         {sched.mode === 'weekly' ? (
-          <Row wrap gap={8} style={{ marginTop: space.md }}>
-            {DAYS.map((d, i) => (
-              <Chip key={d} label={d} selected={sched.weekday === i} onPress={() => setSched({ ...sched, weekday: i })} />
-            ))}
-          </Row>
+          <View style={{ marginTop: space.md }}>
+            <Select label="Pay me every" options={DAYS.map((d, i) => ({ value: String(i), label: d }))} value={String(sched.weekday)} onChange={(v) => setSched({ ...sched, weekday: Number(v) })} />
+          </View>
         ) : null}
         {sched.mode !== 'manual' ? (
           <>
-            <Txt v="small" style={{ fontWeight: '600', marginTop: space.md, marginBottom: 6 }}>
-              Only pay out when my balance is at least
-            </Txt>
-            <Row wrap gap={8}>
-              {MINIMUMS.map((m) => (
-                <Chip key={m} label={naira(m)} selected={sched.minimum === m} onPress={() => setSched({ ...sched, minimum: m })} />
-              ))}
-            </Row>
+            <View style={{ marginTop: space.md }}>
+              <Select label="Only pay out when my balance is at least" options={MINIMUMS.map((m) => ({ value: String(m), label: naira(m) }))} value={String(sched.minimum)} onChange={(v) => setSched({ ...sched, minimum: Number(v) })} />
+            </View>
           </>
         ) : null}
         <Banner tone="info" body={describeSchedule(sched)} />

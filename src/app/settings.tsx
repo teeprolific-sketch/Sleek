@@ -3,7 +3,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { confirmAction } from '../components/domain';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Field, KeyValue, ListItem, Pill, Row, Screen, Section, Segmented, Toggle, Txt } from '../components/ui';
+import { Banner, Button, Card, Field, KeyValue, ListItem, Pill, Row, Screen, Section, Toggle, Txt } from '../components/ui';
 import { LANGUAGES, useT } from '../i18n';
 import { ThemePicker } from '../components/ThemePicker';
 import { useCurrentUser, useStore } from '../store';

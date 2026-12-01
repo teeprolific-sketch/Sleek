@@ -9,6 +9,7 @@ import { MockGateway } from './providers/payments';
 import * as admin from './services/admin';
 import * as agent from './services/agent';
 import * as artisans from './services/artisans';
+import * as guarantor from './services/guarantor';
 import * as feat from './services/features';
 import * as jobs from './services/jobs';
 import * as misc from './services/misc';
@@ -156,6 +157,21 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.post('/v1/verification/skills', A, async (req) => {
     const b = P(z.object({ categoryId: z.string(), mediaId: id, durationSec: z.number().int().min(1).max(600), workerId: id.optional() }), req.body);
     return artisans.submitSkillVideo(deps, sess(req), b);
+  });
+  // ---- guarantor (phase 1: SMS code, phase 2: live link) ---------------------------
+  const PRO = { preHandler: auth(['artisan']) }; // the API serves customers and artisans; sellers and riders use the same rules in the app
+  app.post('/v1/verification/guarantor', PRO, async (req) => guarantor.setGuarantor(deps, sess(req), P(z.object({ name: z.string().min(3).max(80), phone: z.string().min(10).max(16), relationship: z.string().min(3).max(80), occupation: z.string().min(3).max(80) }), req.body)));
+  app.post('/v1/verification/guarantor/confirm', PRO, async (req) => guarantor.confirmGuarantor(deps, sess(req), P(z.object({ code: z.string().min(4).max(8) }), req.body).code));
+  app.post('/v1/verification/guarantor/link', PRO, async (req) => guarantor.resendLink(deps, sess(req)));
+  // Public: the guarantor's own page (no Sleek account). The token is the credential and expires after 48 hours.
+  app.get('/v1/guarantor/:token', async (req) => guarantor.linkInfo(deps, P(z.object({ token: id }), req.params).token));
+  app.post('/v1/guarantor/:token/media', async (req) => {
+    const b = P(z.object({ purpose: z.enum(['guarantor_video', 'id_document']), contentType: z.string() }), req.body);
+    return guarantor.linkUpload(deps, P(z.object({ token: id }), req.params).token, b.purpose, b.contentType);
+  });
+  app.post('/v1/guarantor/:token', async (req) => {
+    const b = P(z.object({ statedName: z.string().min(3).max(80), statedOccupation: z.string().min(2).max(80), answer: z.string().min(2).max(300), videoMediaId: id, videoSec: z.number().int().min(1).max(600), idType: z.enum(['ng_nin', 'ng_passport', 'ng_drivers_licence', 'ng_voters_card', 'ng_residence_permit', 'gh_card', 'gh_passport', 'gh_drivers_licence', 'passport']), idNumber: z.string().min(5).max(24), idPhotoMediaId: id }), req.body);
+    return guarantor.submitLink(deps, P(z.object({ token: id }), req.params).token, b);
   });
   app.post('/v1/team/workers', A, async (req) => artisans.addWorker(deps, sess(req), P(z.object({ name: z.string() }), req.body).name));
   app.patch('/v1/team/workers/:id', A, async (req) => {
@@ -331,6 +347,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     const b = P(z.object({ artisanId: id, workerId: id.optional(), categoryId: z.string(), decision: z.enum(['approved', 'rejected', 'needs_more']), quality: z.number().min(1).max(5).optional(), note: z.string().max(500).default(''), certificateChecked: z.boolean().optional() }), req.body);
     return admin.reviewSkill(deps, sess(req), b);
   });
+  app.get('/v1/admin/guarantors', ADM, async (req) => guarantor.guarantorQueue(deps, sess(req)));
+  app.post('/v1/admin/guarantors/decision', ADM, async (req) => guarantor.reviewGuarantor(deps, sess(req), P(z.object({ userId: id, decision: z.enum(['verified', 'rejected']), note: z.string().max(500).default('') }), req.body)));
   app.get('/v1/admin/disputes', ADM, async (req) => admin.disputes(deps, sess(req)));
   app.get('/v1/admin/safety', ADM, async (req) => feat.listSafety(deps, sess(req)));
   app.post('/v1/admin/safety/:id', ADM, async (req) => {

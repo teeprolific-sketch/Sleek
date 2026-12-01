@@ -1,39 +1,42 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Banner, Button, Field, Screen, Spacer, Steps, Txt } from '../components/ui';
+import { emptyIdForm, IdForm, idFormProblem } from '../components/IdForm';
+import { Banner, Button, Screen, Spacer, Steps, Txt } from '../components/ui';
+import { idSummary } from '../domain/idDocuments';
 import { useMyCustomer, useStore } from '../store';
 
-/** Customers do a simple check: NIN with a matching name. Then they can book. */
+/** Customers do a simple check: any accepted ID with a matching name, plus a photo of the card. Then they can book. */
 export default function VerifyCustomer() {
   const me = useMyCustomer();
   const verifyCustomer = useStore((s) => s.verifyCustomer);
   const signOut = useStore((s) => s.signOut);
-  const [nin, setNin] = useState('');
-  const [name, setName] = useState(me?.name ?? '');
+  const [form, setForm] = useState(() => emptyIdForm(me?.name ?? ''));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!me) return null;
   const done = me.identity?.nin === 'passed';
   const submit = async () => {
+    const p = idFormProblem(form);
+    if (p) return setError(p);
     setLoading(true);
-    const r = await verifyCustomer(nin, name);
+    const r = await verifyCustomer({ ...form, capturedInApp: true });
     setLoading(false);
     if (!r.ok) return setError(r.error);
     router.replace('/home');
   };
   return (
-    <Screen title="Verify your account" back={false} footer={done ? <Button title="Start booking" onPress={() => router.replace('/home')} /> : <Button title="Check my NIN" loading={loading} onPress={submit} />}>
-      <Steps current={done ? 2 : 1} steps={['Phone confirmed', 'NIN check', 'Ready to book']} />
+    <Screen title="Verify your account" back={false} footer={done ? <Button title="Start booking" onPress={() => router.replace('/home')} /> : <Button title="Check my ID" loading={loading} onPress={submit} />}>
+      <Steps current={done ? 2 : 1} steps={['Phone confirmed', 'ID check', 'Ready to book']} />
       <Spacer />
       {done ? (
-        <Banner tone="success" icon="checkmark-circle" title="You’re verified" body={`NIN ending ${me.identity?.ninLast4}. You can now book verified artisans.`} />
+        <Banner tone="success" icon="checkmark-circle" title="You’re verified" body={`${idSummary(me.identity?.idType, me.identity?.ninLast4)}. You can now book verified artisans.`} />
       ) : (
         <>
-          <Txt muted>Every Sleek account is verified, so artisans know who they are working for. It takes about a minute.</Txt>
+          <Txt muted>Every Sleek account is verified, so artisans know who they are working for. Use any accepted ID: NIN, international passport, driver’s licence or voter’s card. It takes about a minute.</Txt>
           <Spacer />
-          <Field label="Full name on your NIN" value={name} onChangeText={setName} autoCapitalize="words" />
-          <Field label="NIN (11 digits)" value={nin} onChangeText={(t) => setNin(t.replace(/\D/g, '').slice(0, 11))} keyboardType="number-pad" secureTextEntry placeholder="•••••••••••" error={error} hint="Dial *346# to get your NIN." />
-          <Banner tone="primary" icon="lock-closed" body="We check it with NIMC through our licensed partner and keep only the last 4 digits. One NIN can only be used for one customer account." />
+          <IdForm value={form} onChange={setForm} error={error} />
+          <Spacer />
+          <Banner tone="primary" icon="lock-closed" body="We check it with the issuing authority through our licensed partner and keep only the last 4 characters. One ID can only be used for one customer account." />
           <Button variant="ghost" title="Sign out" onPress={() => { signOut(); router.replace('/auth/sign-in'); }} />
         </>
       )}

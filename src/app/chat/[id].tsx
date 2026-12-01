@@ -6,7 +6,7 @@ import { confirmAction, JobStatusPill, showMessage } from '../../components/doma
 import { AutoReleaseCountdown, EscrowBadge, NetworkBanner } from '../../components/feedback';
 import { SafetyButton } from '../../components/jobParts';
 import { useT } from '../../i18n';
-import { Banner, Button, Chip, Field, Icon, Row, Txt, toneColors } from '../../components/ui';
+import { Banner, Button, Field, Icon, Row, Txt, toneColors } from '../../components/ui';
 import { category } from '../../data/categories';
 import { isLocationDisclosed } from '../../domain/escrow';
 import { moderateMessage } from '../../domain/moderation';

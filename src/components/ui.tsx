@@ -238,6 +238,7 @@ export function Field({ label, hint, error, style, ...props }: TextInputProps & 
       ) : null}
       <TextInput
         placeholderTextColor={c.textMuted}
+        accessibilityLabel={label}
         {...props}
         style={[
           styles.input,

@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Banner, Button, Card, Chip, Field, Icon, ListItem, Pill, Row, Screen, Section, Stat, Txt } from '../../components/ui';
+import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Stat, Txt } from '../../components/ui';
 import { COMMISSION_RATE, TRUSTED_COMMISSION_RATE } from '../../domain/escrow';
 import { describeSchedule } from '../../domain/payouts';
 import { isTrusted } from '../../domain/trust';
@@ -114,11 +115,7 @@ export default function Earnings() {
       </Section>
 
       <Section title="Transactions">
-        <Row gap={8} style={{ marginBottom: space.sm }}>
-          <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
-          <Chip label="Money in" selected={filter === 'in'} onPress={() => setFilter('in')} />
-          <Chip label="Payouts" selected={filter === 'out'} onPress={() => setFilter('out')} />
-        </Row>
+        <Select label="Show" options={[{ value: 'all', label: 'All transactions' }, { value: 'in', label: 'Money in' }, { value: 'out', label: 'Payouts' }]} value={filter} onChange={(v) => setFilter(v as typeof filter)} />
         {shown.length ? (
           shown.map((l) => (
             <ListItem

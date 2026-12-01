@@ -102,7 +102,7 @@ describe('availability', () => {
 });
 
 describe('ranking & trust', () => {
-  const artisans = seedArtisans();
+  const artisans = seedArtisans().map(asVerified);
 
   it('never returns offline artisans', () => {
     const res = searchAvailable(artisans, [], {}, base + 2 * H);
@@ -159,3 +159,8 @@ describe('verification', () => {
     expect(checkSkillVideo({ ...v, livenessPassed: false }).ok).toBe(false);
   });
 });
+
+/** Seeded artisans as the app stores them: onboarded, guarantor verified by the Sleek team. */
+function asVerified<T extends { joinedAt: string; identity: { faceMatch: string } }>(a: T): T {
+  return a.identity.faceMatch === 'passed' ? { ...a, activatedAt: a.joinedAt, guarantor: { name: 'G One', phone: '0803', relationship: 'x', occupation: 'y', status: 'confirmed', check: 'verified' } } : a;
+}

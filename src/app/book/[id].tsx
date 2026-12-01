@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
-import { Avatar, Button, Chip, Icon, Row, Screen, Txt } from '../../components/ui';
+import { Avatar, Button, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
 import { tradeFees } from '../../domain/fees';
@@ -142,11 +143,9 @@ export default function Book() {
       <Txt v="h2" style={{ marginTop: space.xl }}>
         When?
       </Txt>
-      <Row wrap gap={8} style={{ marginTop: space.sm }}>
-        {WHEN.map((w) => (
-          <Chip key={w.k} label={w.label} selected={when === w.k} onPress={() => setWhen(w.k)} />
-        ))}
-      </Row>
+      <View style={{ marginTop: space.sm }}>
+        <Select options={WHEN.map((w) => ({ value: String(w.k), label: w.label }))} value={String(when)} onChange={(v) => setWhen(Number(v) as typeof when)} />
+      </View>
       <Row gap={6} style={{ marginTop: space.md, alignItems: 'center' }}>
         <Icon name={slot ? 'calendar' : 'alert-circle-outline'} size={16} color={slot ? c.primary : c.warning} />
         <Txt v="small" color={slot ? c.text : c.warning}>

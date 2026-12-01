@@ -1,3 +1,4 @@
+import { readyForWork } from './activation';
 import { availabilityNow, bookableFor } from './availability';
 import { approvedSkills, bayesianRating, identityVerified, recentViolation } from './trust';
 import type { Artisan, Job, TimeWindow } from './types';
@@ -62,6 +63,8 @@ export function searchAvailable(artisans: Artisan[], jobs: Job[], q: SearchQuery
   const text = q.text?.trim().toLowerCase();
   return artisans
     .filter((a) => {
+      // Only artisans the Sleek team has finished verifying (guarantor live check + an approved skill) are shown.
+      if (!readyForWork(a)) return false;
       if (q.city && a.city !== q.city) return false;
       const hasSkill = (cid: string) =>
         a.skills.some((s) => s.categoryId === cid && s.status === 'approved') ||

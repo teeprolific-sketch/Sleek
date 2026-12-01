@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { Banner, Button, Card, Chip, Icon, KeyValue, Pill, Row, Screen, Section, Txt } from '../../components/ui';
+import { Banner, Button, Card, Icon, KeyValue, Pill, Row, Screen, Section, Txt } from '../../components/ui';
 import { categoryName } from '../../data/categories';
 import { useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -66,18 +67,10 @@ export default function ItemDetail() {
       {rental ? (
         <>
           <Section title="Start date">
-            <Row wrap gap={8}>
-              {[1, 2, 3, 4, 5, 6, 7].map((o) => (
-                <Chip key={o} label={day(new Date(Date.now() + o * 86_400_000))} selected={startOffset === o} onPress={() => setStartOffset(o)} />
-              ))}
-            </Row>
+            <Select options={[1, 2, 3, 4, 5, 6, 7].map((o) => ({ value: String(o), label: day(new Date(Date.now() + o * 86_400_000)) }))} value={String(startOffset)} onChange={(v) => setStartOffset(Number(v))} />
           </Section>
           <Section title="Rental days">
-            <Row wrap gap={8}>
-              {[1, 2, 3, 5, 7].map((d) => (
-                <Chip key={d} label={`${d} day${d > 1 ? 's' : ''}`} selected={days === d} onPress={() => setDays(d)} />
-              ))}
-            </Row>
+            <Select options={[1, 2, 3, 5, 7, 14, 30].map((d) => ({ value: String(d), label: `${d} day${d > 1 ? 's' : ''}` }))} value={String(days)} onChange={(v) => setDays(Number(v))} />
           </Section>
           <View style={{ marginTop: space.lg }}>
             <Banner tone="info" body="The deposit is refunded within 24 hours of the item being returned in good condition." />

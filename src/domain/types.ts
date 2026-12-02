@@ -339,6 +339,32 @@ export interface Artisan {
   consents?: PolicyConsent[];
   phoneVerified?: boolean;
   emailVerified?: boolean;
+  /** Profile photo, cover, colour theme, tagline and a portfolio of work (photos and videos). */
+  shop?: ShopProfile;
+}
+
+/** The artisan's online shop window: how their profile looks to customers. */
+export type ShopTheme = 'sky' | 'ocean' | 'royal' | 'teal' | 'forest' | 'sunset' | 'rose' | 'violet' | 'gold' | 'midnight';
+
+export interface PortfolioItem {
+  id: ID;
+  kind: 'photo' | 'video';
+  /** Taken with the Sleek camera, or proof-of-work from a Sleek job. */
+  uri: string;
+  caption: string;
+  categoryId?: ID;
+  durationSec?: number;
+  at: ISODate;
+  /** Came from the proof of work of a completed Sleek job. */
+  fromJobId?: ID;
+}
+
+export interface ShopProfile {
+  photoUri?: string;
+  coverUri?: string;
+  theme?: ShopTheme;
+  tagline?: string;
+  portfolio: PortfolioItem[];
 }
 
 export interface TimeOff {
@@ -579,7 +605,10 @@ export type UploadPurpose =
   | 'dispute_evidence'
   | 'delivery_confirmation'
   | 'certificate'
-  | 'id_document'; // the physical ID card / passport (hard copy), for anyone verifying
+  | 'id_document' // the physical ID card / passport (hard copy), for anyone verifying
+  | 'portfolio' // a photo of work for the shop page
+  | 'profile_photo'
+  | 'cover_photo';
 
 export interface JobTimelineEvent {
   at: ISODate;

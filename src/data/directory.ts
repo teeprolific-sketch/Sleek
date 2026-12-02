@@ -4,6 +4,7 @@ import { defaultFeeType } from './categories';
 import { CATEGORIES } from './categories';
 import { ALL_CITIES, cityInfo, type CityInfo } from './locations';
 import { BANK_NAMES } from './banks';
+import { demoShop } from './shop';
 
 /**
  * Demo directory: two verified artisans for every trade, placed in cities that
@@ -152,6 +153,7 @@ export function directoryArtisans(): Artisan[] {
       });
     }
   });
+  for (let i = 0; i < out.length; i++) out[i] = { ...out[i], shop: demoShop(out[i]) };
   out.forEach((a) => PRISTINE.add(a));
   cache = out;
   return out;

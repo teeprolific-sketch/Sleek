@@ -1,8 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { AvailabilityPill, BadgeRow } from '../../components/domain';
 import { FavouriteButton } from '../../components/jobParts';
+import { ShopAvatar, ShopCover, WorkSlideshow, WorkViewer } from '../../components/shop';
+import { shopTheme } from '../../data/shop';
 import { areaDistanceKm } from '../../domain/geo';
 import { Avatar, Banner, Button, Card, Divider, Icon, KeyValue, Pill, Row, Screen, Section, Stars, Stat, Txt } from '../../components/ui';
 import { category, categoryName } from '../../data/categories';
@@ -24,6 +26,7 @@ export default function ArtisanProfile() {
   const role = useStore((s) => s.session.role);
   const me = useStore((s) => s.customers.find((c) => c.id === s.session.userId));
   const reviews = useMemo(() => allReviews.filter((r) => r.artisanId === id), [allReviews, id]);
+  const [viewing, setViewing] = useState<number | null>(null);
 
   if (!artisan) return <Screen title="Artisan">{<Txt>Not found.</Txt>}</Screen>;
   const now = Date.now();
@@ -35,8 +38,11 @@ export default function ArtisanProfile() {
   const bookable = [...new Set([...approved.map((s) => s.categoryId), ...teamSkills])];
   const primaryCat = categoryId && bookable.includes(categoryId) ? categoryId : bookable[0];
 
+  const theme = shopTheme(artisan);
+  const work = artisan.shop?.portfolio ?? [];
   return (
     <Screen
+      padded={false}
       title={artisan.businessName ?? artisan.name}
       right={<FavouriteButton artisanId={artisan.id} size={26} />}
       footer={
@@ -50,33 +56,54 @@ export default function ArtisanProfile() {
         ) : undefined
       }
     >
-      <Row gap={space.lg} style={{ alignItems: 'flex-start' }}>
-        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} size={72} />
-        <View style={{ flex: 1, gap: 6 }}>
-          <Txt v="h2">{artisan.businessName ?? artisan.name}</Txt>
-          {artisan.businessName ? (
-            <Txt v="small" muted>
-              Led by {artisan.name}
-            </Txt>
-          ) : null}
-          <Row gap={6}>
-            <Stars value={rating} />
-            <Txt v="small" muted>
-              {rating.toFixed(1)} ({artisan.stats.ratingCount} reviews)
-            </Txt>
-          </Row>
-          <Row gap={6}>
-            <AvailabilityPill state={state} />
-            <Txt v="small" muted>
-              {artisan.area}, {artisan.city}
-              {me && areaDistanceKm(me, artisan) != null ? ` · ~${areaDistanceKm(me, artisan)} km` : ''}
-            </Txt>
-          </Row>
+      <ShopCover artisan={artisan} height={170} />
+      <View style={{ paddingHorizontal: space.lg }}>
+      <View style={{ marginTop: -52, flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+        <ShopAvatar artisan={artisan} size={104} />
+        <View style={{ flex: 1, paddingBottom: 6 }}>
+          <AvailabilityPill state={state} />
         </View>
-      </Row>
+      </View>
+      <View style={{ marginTop: space.sm, gap: 6 }}>
+        <Txt v="h1">{artisan.businessName ?? artisan.name}</Txt>
+        {artisan.businessName ? (
+          <Txt v="small" muted>
+            Led by {artisan.name}
+          </Txt>
+        ) : null}
+        {artisan.shop?.tagline ? (
+          <Txt color={theme.to} style={{ fontWeight: '600' }}>
+            {artisan.shop.tagline}
+          </Txt>
+        ) : null}
+        <Row gap={6}>
+          <Stars value={rating} />
+          <Txt v="small" muted>
+            {rating.toFixed(1)} ({artisan.stats.ratingCount} reviews) · {artisan.stats.completedJobs} jobs
+          </Txt>
+        </Row>
+        <Row gap={6}>
+          <Icon name="location-outline" size={14} color={c.textMuted} />
+          <Txt v="small" muted>
+            {artisan.area}, {artisan.city}
+            {me && areaDistanceKm(me, artisan) != null ? ` · ~${areaDistanceKm(me, artisan)} km` : ''}
+          </Txt>
+        </Row>
+      </View>
       <View style={{ marginTop: space.md }}>
         <BadgeRow artisan={artisan} />
       </View>
+      <Section title={`Work (${work.length} ${work.length === 1 ? 'piece' : 'photos & videos'})`}>
+        {work.length ? (
+          <WorkSlideshow artisan={artisan} onOpen={setViewing} />
+        ) : (
+          <Card tone="soft">
+            <Txt muted>No work photos yet.</Txt>
+          </Card>
+        )}
+      </Section>
+      <WorkViewer artisan={artisan} start={viewing} onClose={() => setViewing(null)} />
+
       <Row gap={space.sm} style={{ marginTop: space.lg }}>
         <Stat label="Sleek Protect Pay jobs done" value={String(artisan.stats.completedJobs)} icon="checkmark-done-outline" />
         <Stat label="Trust score" value={`${trustScore(artisan, now)}`} icon="shield-checkmark-outline" />
@@ -152,7 +179,7 @@ export default function ArtisanProfile() {
 
       <Section title="Verification">
         <Card>
-          <KeyValue k="NIN check" v={artisan.identity.nin === 'passed' ? 'Passed' : 'Pending'} />
+          <KeyValue k="ID check" v={artisan.identity.nin === 'passed' ? 'Passed' : 'Pending'} />
           <KeyValue k="Face liveness" v={artisan.identity.liveness === 'passed' ? 'Passed' : 'Pending'} />
           <KeyValue k="Face match" v={artisan.identity.faceMatchScore ? `${Math.round(artisan.identity.faceMatchScore * 100)}% match` : 'Pending'} />
           <Divider />
@@ -180,6 +207,7 @@ export default function ArtisanProfile() {
       </Section>
       <View style={{ marginTop: space.lg }}>
         <Banner tone="primary" icon="lock-closed" body="Contact details are never shown. Chat, agree a price and pay through Sleek to stay protected." />
+      </View>
       </View>
     </Screen>
   );

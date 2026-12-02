@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { category, categoryName, defaultFeeType } from '../data/categories';
 import { directoryArtisans, directoryReviews, PRISTINE } from '../data/directory';
+import { demoShop, MAX_PORTFOLIO, MAX_PORTFOLIO_VIDEO_SEC } from '../data/shop';
 import { stateOf } from '../data/locations';
 import { checkGuarantorSubmission, linkExpiresAt, pickQuestion } from '../domain/guarantor';
 import { checkDocPhoto, cleanIdNumber, idSummary, idType as idTypeInfo, validateIdNumber, type IdTypeId } from '../domain/idDocuments';
@@ -44,6 +45,7 @@ import { isTrusted } from '../domain/trust';
 import type {
   Admin,
   Guarantor,
+  ShopProfile,
   AdminNote,
   AppNotification,
   BusinessDetails,
@@ -294,6 +296,11 @@ export interface Actions {
   // Artisan
   setOnline(online: boolean): Result;
   setWorkingHours(day: number, hours: { start: number; end: number } | null): void;
+  /** Shop page: profile photo, cover, colour theme and tagline. */
+  updateShop(p: Partial<Pick<ShopProfile, 'photoUri' | 'coverUri' | 'theme' | 'tagline'>>): Result;
+  addPortfolioItem(item: { kind: 'photo' | 'video'; uri: string; caption: string; categoryId?: ID; durationSec?: number; fromJobId?: ID }): Result<ID>;
+  removePortfolioItem(id: ID): void;
+  movePortfolioItemFirst(id: ID): void;
   updateArtisanProfile(p: Partial<Pick<Artisan, 'bio' | 'area' | 'city' | 'yearsExperience' | 'businessName' | 'startingPrices' | 'calendarMode'>>): void;
   verifyId(input: IdInput, workerId?: ID): Promise<Result>;
   completeLiveness(frames: string[], challenges: string[], workerId?: ID): Promise<Result>;
@@ -461,7 +468,7 @@ function withFees(list: Artisan[]): Artisan[] {
 }
 
 function initialData(): Data {
-  const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(seedArtisans()))), ...directoryArtisans()]);
+  const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(seedArtisans()))).map((a) => (a.identity.faceMatch === 'passed' ? { ...a, shop: demoShop(a) } : a)), ...directoryArtisans()]);
   const customers = seedCustomers();
   const seeded = seedJobs(customers[0]);
   const jobs = seeded.jobs.map((j) => ({ ...j, acceptedAt: j.acceptedAt ?? j.createdAt }));
@@ -1120,7 +1127,8 @@ export const useStore = create<State>()(
           if (artisanById(input.artisanId) && !readyForWork(artisanById(input.artisanId)!)) return fail('This artisan is still being verified by Sleek and can’t take bookings yet.');
           if (isMinor(artisanById(input.artisanId))) {
             const hrs = minorHoursProblem(new Date(input.window.start), new Date(input.window.end));
-            if (hrs) return fail(hrs.replace('Choose a time', 'This professional is under 18. Choose a time'));
+            // Never reveal that the professional is under 18: customers just see their working hours.
+            if (hrs) return fail('This professional works between 7am and 7pm. Choose a time in that window.');
           }
           const cust0 = get().customers.find((c) => c.id === s.userId);
           if (cust0?.identity?.nin !== 'passed') return fail('Verify your account first (ID check, about a minute). Go to Profile → Verify my account.');
@@ -1507,6 +1515,39 @@ export const useStore = create<State>()(
         setWorkingHours: (dayIdx, hours) =>
           // Under-18s work only between 7am and 7pm: their hours are kept inside that window.
           patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours && isMinor(a) ? { start: Math.max(7, hours.start), end: Math.min(19, Math.max(Math.max(7, hours.start) + 1, hours.end)) } : hours } })),
+        updateShop: (p) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan, team and agency accounts only.');
+          if (p.tagline !== undefined) {
+            if (p.tagline.length > 90) return fail('Keep your tagline under 90 characters.');
+            if (!moderateMessage(p.tagline).allowed) return fail('Your tagline can’t include phone numbers, emails, links or social handles.');
+          }
+          if (p.photoUri || p.coverUri) logProvider('vision', 'scan', `${providerInfo('vision').name}: ${p.photoUri ? 'profile' : 'cover'} photo scanned for phone numbers and contact details, none found`);
+          patchArtisan(a.id, (x) => ({ shop: { portfolio: [], ...x.shop, ...p, tagline: p.tagline !== undefined ? p.tagline.trim() || undefined : x.shop?.tagline } }));
+          return ok(undefined);
+        },
+        addPortfolioItem: (item) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan, team and agency accounts only.');
+          const list = a.shop?.portfolio ?? [];
+          if (list.length >= MAX_PORTFOLIO) return fail(`You can show up to ${MAX_PORTFOLIO} photos and videos. Remove one first.`);
+          if (item.caption.trim().length < 2) return fail('Add a short caption, e.g. “Kitchen tiling in Lekki”.');
+          if (item.caption.length > 80) return fail('Keep the caption under 80 characters.');
+          if (!moderateMessage(item.caption).allowed) return fail('Captions can’t include phone numbers, emails, links or social handles.');
+          if (item.kind === 'video' && (item.durationSec ?? 0) > MAX_PORTFOLIO_VIDEO_SEC) return fail(`Keep work videos to ${MAX_PORTFOLIO_VIDEO_SEC} seconds or less.`);
+          if (list.some((x) => x.uri === item.uri)) return fail('That one is already on your page.');
+          const id = uid('pf');
+          logProvider('vision', 'scan', `${providerInfo('vision').name}: portfolio ${item.kind} scanned for phone numbers and contact details, none found`);
+          patchArtisan(a.id, (x) => ({ shop: { ...x.shop, portfolio: [{ id, kind: item.kind, uri: item.uri, caption: item.caption.trim(), categoryId: item.categoryId, durationSec: item.durationSec, fromJobId: item.fromJobId, at: nowIso() }, ...(x.shop?.portfolio ?? [])] } }));
+          return ok(id);
+        },
+        removePortfolioItem: (id) => patchArtisan(me().userId ?? '', (x) => ({ shop: { ...x.shop, portfolio: (x.shop?.portfolio ?? []).filter((p) => p.id !== id) } })),
+        movePortfolioItemFirst: (id) =>
+          patchArtisan(me().userId ?? '', (x) => {
+            const list = x.shop?.portfolio ?? [];
+            const it = list.find((p) => p.id === id);
+            return { shop: { ...x.shop, portfolio: it ? [it, ...list.filter((p) => p.id !== id)] : list } };
+          }),
         updateArtisanProfile: (p) => {
           if (p.bio) {
             const m = moderateMessage(p.bio);
@@ -2276,7 +2317,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 8,
+      version: 9,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2300,7 +2341,7 @@ export const useStore = create<State>()(
         const oldMode = prev.settings?.themeMode as string | undefined;
         const themeMode = oldMode === 'light' ? 'blue' : oldMode === 'dark' ? 'black' : oldMode === 'white' || oldMode === 'black' || oldMode === 'blue' ? oldMode : 'white';
         // v6 → v7 (400 trades, 36 states, guarantor live checks, Sleek team reviews): fresh demo data, same settings.
-        if (version < 8) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
+        if (version < 9) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
         // v3 → v4: Sleek Services sellers, support tickets, provider log, platform settings. Admins sign in to the console, not the app.
         const fresh = initialData();
         const session = prev.session?.role === 'admin' ? {} : prev.session;

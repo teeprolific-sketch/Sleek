@@ -167,3 +167,22 @@ describe('age rules: nobody under 16, extra protection for 16–17', () => {
     expect(sellerSteps(s).some((x) => x.key === 'business')).toBe(false);
   });
 });
+
+import { demoShop, mediaSrc, shopTheme } from '../../data/shop';
+
+describe('shop pages', () => {
+  const a = directoryArtisans()[3];
+  it('gives every seeded artisan a colourful shop with photos and a video', () => {
+    expect(a.shop?.portfolio.length).toBeGreaterThanOrEqual(4);
+    expect(a.shop?.portfolio.some((p) => p.kind === 'video')).toBe(true);
+    expect(a.shop?.tagline).toBeTruthy();
+    expect(shopTheme(a).key).toBe(a.shop!.theme);
+    expect(demoShop(a)).toEqual(demoShop(a));
+  });
+  it('draws demo work photos as labelled sample pictures', () => {
+    const photo = a.shop!.portfolio.find((p) => p.kind === 'photo')!;
+    const src = mediaSrc(photo, shopTheme(a).key)!;
+    expect(src.startsWith('data:image/svg+xml;base64,')).toBe(true);
+    expect(decodeURIComponent(escape(atob(src.split(',')[1])))).toContain('Sample photo');
+  });
+});

@@ -277,7 +277,6 @@ function refundsAndSplits(who: Who): PolicySection[] {
     ];
   }
   const you = who === 'customer';
-  const other = you ? 'the artisan' : 'the customer';
   return [
     {
       heading: 'Refunds',

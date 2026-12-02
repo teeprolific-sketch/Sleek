@@ -1,6 +1,6 @@
 # Agency & Enterprise Terms
 
-_Version 2026-12-01 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For agencies and companies: CAC and director verification, staff verification, larger contracts, fees and Sleek’s 20%, refunds, splits, disputes and penalties.
 
@@ -8,7 +8,8 @@ For agencies and companies: CAC and director verification, staff verification, l
 
 - These are the Agency & Enterprise Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as an agency or enterprise account. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
 - By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.
-- You must be at least 18 years old and legally able to enter a contract in Nigeria. Business accounts must be opened by someone with authority to bind the business.
+- Agency and enterprise accounts must be opened by an adult (18 or over) with authority to bind the business, such as a director or owner.
+- You must use Sleek in your own name, or in the name of a business you are allowed to act for.
 - Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.
 - Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).
 - If any part of these terms is found to be invalid, the rest still applies. If Sleek does not enforce a rule straight away, it can still enforce it later.
@@ -16,7 +17,7 @@ For agencies and companies: CAC and director verification, staff verification, l
 ## Words we use
 
 - “Customer”: someone who books an artisan or orders from Sleek Services. “Artisan”: a verified professional offering a trade on Sleek, working alone (individual), as a team, or through an agency. “Worker”: a verified person working under a team or agency account.
-- “Seller”: a verified business or person selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.
+- “Seller”: a verified person or business (a registered business is not needed) selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.
 - “Job”: work booked through Sleek. “Order”: a Sleek Services purchase or rental.
 - “Booking fee”: an optional fee the artisan sets for a trade, paid after the artisan accepts and before the chat opens. “Inspection fee”: a fee for the artisan to come and see the problem before quoting. “Consultancy fee”: a fee for advice or planning before the work is priced.
 - “Price pool”: the place in the job chat where both sides propose, counter and accept a price. Once both accept, the price is locked.

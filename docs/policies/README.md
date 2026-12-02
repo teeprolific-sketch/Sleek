@@ -1,4 +1,4 @@
-# Sleek policies (version 2026-12-01)
+# Sleek policies (version 2026-12-02)
 
 DRAFT for founder and legal review. Generated from `src/legal/policies.ts`, which is also what the app shows and records consent to. Edit that file, then regenerate. Anything Sleek still has to decide or supply is in [square brackets].
 

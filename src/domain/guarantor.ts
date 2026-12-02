@@ -80,8 +80,10 @@ export function guarantorStage(g?: Guarantor, now = Date.now()): { label: string
 }
 
 /** Automated checks on what the guarantor sends, before the Sleek team reviews it. */
-export function checkGuarantorSubmission(g: Guarantor, s: Omit<GuarantorSubmission, 'submittedAt'>, now = Date.now()): string[] {
+/** `forMinor`: the person vouched for is under 18, so the guarantor is their parent or guardian and must consent. */
+export function checkGuarantorSubmission(g: Guarantor, s: Omit<GuarantorSubmission, 'submittedAt'>, now = Date.now(), forMinor = false): string[] {
   const problems: string[] = [];
+  if (forMinor && !s.guardianConsent) problems.push('As their parent or guardian, confirm that you consent to them offering services on Sleek.');
   if (!g.link || g.check !== 'link_sent') problems.push('This link is no longer active.');
   else if (linkExpired(g, now)) problems.push(`This link expired. Links last ${GUARANTOR_LINK_HOURS} hours: ask for a new one.`);
   if (!namesMatch(g.name, s.statedName)) problems.push(`The full name you say must match the name you were registered with (${g.name}).`);

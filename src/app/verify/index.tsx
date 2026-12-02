@@ -10,6 +10,7 @@ import { DEMO_CAPTURE } from '../../utils/demo';
 import { CATEGORIES, category } from '../../data/categories';
 import { identityVerified } from '../../domain/trust';
 import type { SkillVerification } from '../../domain/types';
+import { isMinor } from '../../domain/age';
 import { MAX_SKILL_VIDEO_SEC, nextIdentityStep, reviewHoursLeft, SKILL_STATUS_LABEL } from '../../domain/verification';
 import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
 import { allDone, artisanSteps, courierSteps, readyForWork, sellerSteps, workBlockers, type Step } from '../../domain/activation';
@@ -36,7 +37,8 @@ export default function VerifyHub() {
   const worker = me?.workers.find((w) => w.id === workerId);
   const identity = worker?.identity ?? me?.identity;
   const skills = worker?.skills ?? me?.skills ?? [];
-  const tradeOptions = useMemo(() => CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id)).map((x) => ({ value: x.id, label: x.name, group: x.group, icon: x.icon, hint: x.risk === 'high' ? 'High-risk: certificate may be needed' : undefined })).sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)), [skills]);
+  const minor = !worker && isMinor(me);
+  const tradeOptions = useMemo(() => CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id) && !(minor && x.risk === 'high')).map((x) => ({ value: x.id, label: x.name, group: x.group, icon: x.icon, hint: x.risk === 'high' ? 'High-risk: certificate may be needed' : undefined })).sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)), [skills, minor]);
   if (seller) return <SellerVerify />;
   if (courier) return <RiderVerify />;
   if (!me || !identity) return null;
@@ -136,7 +138,8 @@ export default function VerifyHub() {
         )}
         {verified ? (
           <View style={{ marginTop: space.sm }}>
-            <Select label="Add a skill" placeholder={`Choose a trade (${CATEGORIES.length} available)`} title="Choose a trade" options={tradeOptions} value="" searchable onChange={(id) => router.push({ pathname: '/verify/skill', params: { categoryId: id, ...wq } })} />
+            {minor ? <Banner tone="info" icon="information-circle-outline" body="You’re under 18, so high-risk trades (for example electrical, gas, roofing, security and driving) aren’t available yet. You can work between 7am and 7pm." /> : null}
+            <Select label="Add a skill" placeholder={`Choose a trade (${tradeOptions.length} available)`} title="Choose a trade" options={tradeOptions} value="" searchable onChange={(id) => router.push({ pathname: '/verify/skill', params: { categoryId: id, ...wq } })} />
           </View>
         ) : (
           <Banner tone="neutral" body="Finish identity verification to add skills." />
@@ -316,16 +319,15 @@ function SellerCac() {
   const seller = useMySeller()!;
   const setReg = useStore((s) => s.setBusinessRegistration);
   const [cac, setCac] = useState(seller.cacNumber ?? '');
-  const [none, setNone] = useState(!!seller.cacPending);
   const [error, setError] = useState<string | null>(null);
-  const saved = !!seller.cacNumber || !!seller.cacPending;
   return (
-    <Section title="3. Business registration (CAC)">
+    <Section title="Business registration (optional)">
       <Card>
-        <Select label="Registered with CAC?" options={[{ value: 'yes', label: 'Yes, I have a CAC number' }, { value: 'no', label: 'Not registered yet' }]} value={none ? 'no' : 'yes'} onChange={(v) => setNone(v === 'no')} />
-        {!none ? <Field label="CAC number" value={cac} onChangeText={setCac} placeholder="e.g. RC 1234567 or BN 1234567" autoCapitalize="characters" error={error} /> : null}
-        {none ? <Txt v="small" muted>You can still open your store. It’s flagged for review until you add your CAC number.</Txt> : null}
-        <Button small style={{ marginTop: space.sm }} variant={saved ? 'ghost' : 'primary'} title={saved ? 'Update' : 'Save'} onPress={() => { const r = setReg({ cacNumber: cac, notRegistered: none }); setError(r.ok ? null : r.error); if (r.ok) showMessage('Saved', none ? 'Flagged for review: add your CAC number when you have it.' : 'CAC number checked.'); }} />
+        <Txt v="small" muted style={{ marginBottom: space.sm }}>
+          You don’t need a registered business to sell on Sleek, and your store isn’t flagged without one. If you have a CAC number, you can add it.
+        </Txt>
+        <Field label="CAC number (optional)" value={cac} onChangeText={setCac} placeholder="e.g. RC 1234567 or BN 1234567" autoCapitalize="characters" error={error} />
+        {cac.trim() ? <Button small variant="ghost" title={seller.cacNumber ? 'Update' : 'Save'} onPress={() => { const r = setReg({ cacNumber: cac, notRegistered: false }); setError(r.ok ? null : r.error); if (r.ok) showMessage('Saved', 'CAC number checked.'); }} /> : null}
       </Card>
     </Section>
   );

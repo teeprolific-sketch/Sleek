@@ -8,6 +8,7 @@ import { checkGuarantorSubmission, linkExpiresAt, pickQuestion } from '../domain
 import { checkDocPhoto, cleanIdNumber, idSummary, idType as idTypeInfo, validateIdNumber, type IdTypeId } from '../domain/idDocuments';
 import { readyForWork, workBlockers } from '../domain/activation';
 import { reviewDueAt } from '../domain/verification';
+import { ageProblem, GUARDIAN_RELATIONSHIP, isMinor, minorHoursProblem, tradeAllowedFor } from '../domain/age';
 import {
   DEMO_ADMIN_ID,
   DEMO_ARTISAN_ID,
@@ -234,6 +235,8 @@ export interface GuarantorCheckInput {
   idNumber: string;
   idPhotoUri: string;
   capturedInApp: boolean;
+  /** Parent or guardian of an under-18 professional: consents to them working on Sleek. */
+  guardianConsent?: boolean;
 }
 
 /** The professional who named this guarantor, found by the link token. */
@@ -244,7 +247,7 @@ export function findByGuarantorToken(s: { artisans: Artisan[]; sellers: Seller[]
 export interface Actions {
   completeOnboarding(): void;
   signInDemo(kind: 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider'): void;
-  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[] }): Result;
+  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; dateOfBirth?: string; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[] }): Result;
   /** Guarantor for professional accounts; they confirm with an SMS code. Returns the (simulated) code sent to them. */
   setGuarantor(g: { name: string; phone: string; relationship: string; occupation: string }): Result<string>;
   confirmGuarantor(code: string): Result;
@@ -787,30 +790,32 @@ export const useStore = create<State>()(
           sendEmail(email.trim(), 'Your Sleek confirmation code', `Your code is ${code}. It expires in 10 minutes. Sleek staff will never ask you for it.`);
           return code;
         },
-        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents }) => {
+        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents, dateOfBirth }) => {
+          const tooYoung = ageProblem(role === 'customer' ? 'customer' : role === 'seller' ? 'seller' : role === 'rider' ? 'rider' : accountType ?? 'individual', dateOfBirth);
+          if (tooYoung) return fail(tooYoung);
           const digits = rawPhone.replace(/\D/g, '');
           const phone = digits ? (digits.startsWith('234') ? `+${digits}` : `+234${digits.replace(/^0/, '')}`) : rawPhone;
           const everyone = [...get().customers, ...get().artisans, ...get().sellers, ...get().couriers];
           const taken = everyone.some((u) => u.phone.replace(/\D/g, '').slice(-10) === digits.slice(-10));
           if (digits && taken) return fail('An account already uses this phone number. Sign in instead. One person, one account.');
           if (email && everyone.some((u) => 'email' in u && u.email?.toLowerCase() === email.trim().toLowerCase())) return fail('An account already uses this email. Sign in instead.');
-          const meta = { authProvider: authProvider ?? 'phone', consents: consents ?? [], phoneVerified: true, emailVerified: !!email };
+          const meta = { authProvider: authProvider ?? 'phone', consents: consents ?? [], phoneVerified: true, emailVerified: !!email, dateOfBirth };
           if (role !== 'customer' && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email ?? '')) return fail('Enter a valid email address. We send your verification results there.');
           if (role === 'rider') {
             const rid = uid('rd');
             const cr: Courier = { id: rid, role: 'rider', name, phone, email: email!.trim(), area, city, joinedAt: nowIso(), identity: emptyIdentity(), online: false, avatarColor: '#0284C7', rating: 5, deliveries: 0, ...meta };
             set((st) => ({ couriers: [...st.couriers, cr], session: { userId: rid, role: 'rider', phone, token: uid('tok') }, onboarded: true }));
             notify(rid, 'Welcome to Sleek Delivery', 'Finish verification to start delivering: identity, guarantor and vehicle.', '/verify');
-            sendEmail(cr.email, 'Welcome to Sleek Delivery', `Hi ${name.split(' ')[0]}, finish verification in the app (NIN and face check, a guarantor and your vehicle details) to start delivering Sleek Services orders.`, rid);
+            sendEmail(cr.email, 'Welcome to Sleek Delivery', `Hi ${name.split(' ')[0]}, finish verification in the app (your ID and face check, a guarantor and your vehicle details) to start delivering Sleek Services orders.`, rid);
             return ok(undefined);
           }
           if (role === 'seller') {
-            if ((businessName ?? '').trim().length < 2) return fail('Enter your shop or business name.');
+            // No registered business needed: the shop name defaults to the seller's own name.
             const sid = uid('sel');
-            const sel: Seller = { id: sid, role: 'seller', name, businessName: businessName!.trim(), phone, email: email!.trim(), area, city, joinedAt: nowIso(), identity: emptyIdentity(), storeLive: false, avatarColor: '#0284C7', ...meta };
+            const sel: Seller = { id: sid, role: 'seller', name, businessName: businessName?.trim() || `${name.split(' ')[0]}’s Shop`, phone, email: email!.trim(), area, city, joinedAt: nowIso(), identity: emptyIdentity(), storeLive: false, avatarColor: '#0284C7', ...meta };
             set((s) => ({ sellers: [...s.sellers, sel], session: { userId: sid, role: 'seller', phone, token: uid('tok') }, onboarded: true }));
-            notify(sid, 'Welcome to Sleek Services', 'Finish verification to open your store: identity, guarantor and business registration.', '/verify');
-            sendEmail(sel.email, 'Welcome to Sleek Services', `Hi ${name.split(' ')[0]}, finish verification in the app (identity, guarantor and business registration) to open ${sel.businessName} on Sleek Services.`, sid);
+            notify(sid, 'Welcome to Sleek Services', 'Finish verification to open your store: identity and a guarantor. No registered business (CAC) is needed.', '/verify');
+            sendEmail(sel.email, 'Welcome to Sleek Services', `Hi ${name.split(' ')[0]}, finish verification in the app (your ID and face check, and a guarantor) to open ${sel.businessName} on Sleek Services. You don’t need a registered business.`, sid);
             return ok(undefined);
           }
           let referrer: { id: ID; name: string } | undefined;
@@ -828,7 +833,7 @@ export const useStore = create<State>()(
               id,
               role: 'artisan',
               accountType: accountType ?? 'individual',
-              businessName,
+              businessName: businessName?.trim() || (accountType === 'team' ? `${name.split(' ')[0]}’s Team` : undefined),
               name,
               phone,
               bio: '',
@@ -851,7 +856,7 @@ export const useStore = create<State>()(
             };
             set((s) => ({ artisans: [...s.artisans, a] }));
             notify(id, 'Welcome to Sleek', 'Finish verification to open your account: identity, guarantor and a live skill video.', '/verify');
-            sendEmail(a.email, 'Welcome to Sleek', `Hi ${name.split(' ')[0]}, finish verification in the app: NIN and face check, a guarantor${accountType && accountType !== 'individual' ? ', your CAC registration' : ''} and a live video for each skill. Your account opens as soon as everything passes.`, id);
+            sendEmail(a.email, 'Welcome to Sleek', `Hi ${name.split(' ')[0]}, finish verification in the app: your ID and face check, a guarantor${accountType === 'agency' ? ', your CAC registration' : ''} and a live video for each skill. The Sleek team reviews within 24 hours.`, id);
           }
           if (referrer) {
             const ref: Referral = { id: uid('ref'), code: referralCode!.trim().toUpperCase(), referrerId: referrer.id, refereeId: id, refereeName: `${name.split(' ')[0]} ${name.split(' ')[1]?.[0] ?? ''}.`, refereeRole: role === 'customer' ? 'customer' : 'artisan', status: 'pending', reward: REFERRAL_REWARD[role === 'customer' ? 'customer' : 'artisan'], at: nowIso() };
@@ -1103,6 +1108,10 @@ export const useStore = create<State>()(
           if (isSuspended(s.userId)) return fail(SUSPENDED);
           if (artisanById(input.artisanId)?.suspended) return fail('This artisan is not taking bookings right now.');
           if (artisanById(input.artisanId) && !readyForWork(artisanById(input.artisanId)!)) return fail('This artisan is still being verified by Sleek and can’t take bookings yet.');
+          if (isMinor(artisanById(input.artisanId))) {
+            const hrs = minorHoursProblem(new Date(input.window.start), new Date(input.window.end));
+            if (hrs) return fail(hrs.replace('Choose a time', 'This professional is under 18. Choose a time'));
+          }
           const cust0 = get().customers.find((c) => c.id === s.userId);
           if (cust0?.identity?.nin !== 'passed') return fail('Verify your account first (ID check, about a minute). Go to Profile → Verify my account.');
           const customer = get().customers.find((c) => c.id === s.userId)!;
@@ -1485,7 +1494,9 @@ export const useStore = create<State>()(
           patchArtisan(id, () => ({ online }));
           return ok(undefined);
         },
-        setWorkingHours: (dayIdx, hours) => patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours } })),
+        setWorkingHours: (dayIdx, hours) =>
+          // Under-18s work only between 7am and 7pm: their hours are kept inside that window.
+          patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours && isMinor(a) ? { start: Math.max(7, hours.start), end: Math.min(19, Math.max(Math.max(7, hours.start) + 1, hours.end)) } : hours } })),
         updateArtisanProfile: (p) => {
           if (p.bio) {
             const m = moderateMessage(p.bio);
@@ -1556,6 +1567,7 @@ export const useStore = create<State>()(
           const ident = workerId ? a.workers.find((w) => w.id === workerId)?.identity : a.identity;
           if (!ident || ident.faceMatch !== 'passed') return fail('Finish identity verification first.');
           if (ident.postReview === 'revoked') return fail('Your identity verification was revoked by the Trust team. Open Help to talk to Support.');
+          if (!workerId && !tradeAllowedFor(a, category(categoryId))) return fail(`${category(categoryId).name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`);
           const recordedAt = nowIso();
           const analysis = await identityProvider.analyseSkillVideo({ uri, durationSec, identityRef: id });
           const video = { id: uid('vid'), uri, durationSec, recordedInApp: true as const, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, recordedAt, captureHash: captureHash(uri, recordedAt) };
@@ -1714,6 +1726,7 @@ export const useStore = create<State>()(
           if (d.slice(-10) === owner.phone.replace(/\D/g, '').slice(-10)) return fail('Your guarantor can’t use your own phone number.');
           if (namesMatch(owner.name, g.name)) return fail('You can’t be your own guarantor.');
           if (g.relationship.trim().length < 3 || g.occupation.trim().length < 3) return fail('Add how you know them and what they do.');
+          if (isMinor(owner) && g.relationship.trim() !== GUARDIAN_RELATIONSHIP) return fail('You’re under 18, so your guarantor must be your parent or legal guardian.');
           const usedBy = [...get().artisans, ...get().sellers, ...get().couriers].find((x) => x.id !== id && x.guarantor?.phone.replace(/\D/g, '').slice(-10) === d.slice(-10));
           if (usedBy) return fail('This person already guarantees another Sleek account. Choose someone else.');
           const guarantor: Guarantor = { name: g.name.trim(), phone: g.phone.trim(), relationship: g.relationship.trim(), occupation: g.occupation.trim(), status: 'pending', check: 'not_sent' };
@@ -1754,8 +1767,8 @@ export const useStore = create<State>()(
           const lookup = await identityProvider.lookupId({ idType: input.idType, number: clean, claimedName: input.statedName });
           if (!lookup.ok) return fail(lookup.error ?? 'We could not verify that ID.');
           const video = await identityProvider.analyseSkillVideo({ uri: input.videoUri, durationSec: input.videoSec, identityRef: token });
-          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, videoUri: input.videoUri, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
-          const problems = checkGuarantorSubmission(g, sub);
+          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, videoUri: input.videoUri, guardianConsent: input.guardianConsent, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
+          const problems = checkGuarantorSubmission(g, sub, Date.now(), isMinor(owner));
           if (problems.length) return fail(problems.join(' '));
           if (owner.phone.replace(/\D/g, '').slice(-10) === g.phone.replace(/\D/g, '').slice(-10) || namesMatch(owner.name, input.statedName)) return fail('A person can’t be their own guarantor.');
           patchGuarantor(owner.id, (x) => ({ ...x, check: 'submitted', submission: { ...sub, submittedAt: nowIso() } }));
@@ -1792,13 +1805,15 @@ export const useStore = create<State>()(
         setBusinessRegistration: ({ cacNumber, notRegistered, serviceAreas, teamSize }) => {
           const id = me().userId ?? '';
           const cac = (cacNumber ?? '').trim();
-          const isTeam = artisanById(id)?.accountType === 'team';
+          // Teams and sellers don't need CAC; only agencies do.
+          const isTeam = artisanById(id)?.accountType === 'team' || !!sellerById(id);
           if (cac && !/^(RC|BN)?\s?\d{5,8}$/i.test(cac)) return fail('Enter a valid CAC number (e.g. RC 1234567), or leave it empty.');
           if (!isTeam && !notRegistered && !cac) return fail('Enter your CAC number (e.g. RC 1234567), or tick “Not registered yet”.');
           const sel = sellerById(id);
           if (sel) {
-            set((st) => ({ sellers: st.sellers.map((x) => (x.id === id ? { ...x, cacNumber: notRegistered ? undefined : cac.toUpperCase(), cacPending: notRegistered } : x)) }));
-            if (!notRegistered) logProvider('identity', 'cac_lookup', `CAC search (simulated): ${cac.toUpperCase()} found, name matches ${sel.businessName}`);
+            // Sellers don't need a registered business: CAC is optional and never flagged.
+            set((st) => ({ sellers: st.sellers.map((x) => (x.id === id ? { ...x, cacNumber: cac ? cac.toUpperCase() : undefined, cacPending: false } : x)) }));
+            if (cac) logProvider('identity', 'cac_lookup', `CAC search (simulated): ${cac.toUpperCase()} found, name matches ${sel.businessName}`);
             return ok(undefined);
           }
           const a = artisanById(id);
@@ -2073,6 +2088,7 @@ export const useStore = create<State>()(
         setVehicle: (v) => {
           const cr = courierById(me().userId ?? '');
           if (!cr) return fail('Delivery partner accounts only.');
+          if (isMinor(cr) && v.type !== 'bicycle') return fail('Delivery partners under 18 can deliver by bicycle only. Motorbikes, cars and vans need an adult driver’s licence.');
           if (!/^[A-Z]{2,3}[\s-]?\d{2,3}[\s-]?[A-Z]{2,3}$/i.test(v.plate.trim()) && v.type !== 'bicycle') return fail('Enter a valid Nigerian plate number, e.g. LSR 412 KJ.');
           if (v.type !== 'bicycle' && v.licence.trim().length < 6) return fail('Enter your driver’s licence number.');
           patchCourier(cr.id, () => ({ vehicle: { type: v.type, plate: v.plate.trim().toUpperCase(), licence: v.licence.trim().toUpperCase() } }));

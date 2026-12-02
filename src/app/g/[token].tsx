@@ -1,11 +1,12 @@
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { emptyIdForm, IdForm, idFormProblem } from '../../components/IdForm';
 import { Logo } from '../../components/Logo';
 import { Banner, Button, Card, Field, Icon, Row, Screen, Spacer, Steps, Txt } from '../../components/ui';
 import { GUARANTOR_LINK_HOURS, GUARANTOR_VIDEO_MAX_SEC, GUARANTOR_VIDEO_MIN_SEC, hoursLeft, linkExpired } from '../../domain/guarantor';
+import { isMinor } from '../../domain/age';
 import { findByGuarantorToken, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { DEMO_CAPTURE } from '../../utils/demo';
@@ -30,6 +31,8 @@ export default function GuarantorLink() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const minor = isMinor(owner);
 
   const who = owner ? ('businessName' in owner && owner.businessName ? `${owner.name} (${owner.businessName})` : owner.name) : '';
   const shell = (body: React.ReactNode, footer?: React.ReactNode) => (
@@ -51,7 +54,7 @@ export default function GuarantorLink() {
     if (p) return setError(p);
     if (!video) return setError('Record the short video first.');
     setBusy(true);
-    const r = await submit(token!, { statedName, statedOccupation, answer, videoUri: video.uri, videoSec: video.sec, idType: idForm.idType, idNumber: idForm.number, idPhotoUri: idForm.docPhotoUri, capturedInApp: true });
+    const r = await submit(token!, { statedName, statedOccupation, answer, videoUri: video.uri, videoSec: video.sec, idType: idForm.idType, idNumber: idForm.number, idPhotoUri: idForm.docPhotoUri, capturedInApp: true, guardianConsent: minor ? consent : undefined });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setSent(true);
@@ -65,7 +68,9 @@ export default function GuarantorLink() {
         <>
           <Txt v="h2">{who} named you as their guarantor</Txt>
           <Txt muted style={{ marginTop: 6 }}>
-            They want to work on Sleek, a marketplace for verified artisans in Nigeria. A guarantor is someone who knows them well and vouches for them. You already confirmed the SMS code. This last step takes about 3 minutes.
+            {minor
+              ? `They are under 18, so as their parent or legal guardian you are their guarantor, and Sleek needs your consent for them to work on Sleek, a marketplace for verified professionals in Nigeria. Under-18s can only offer trades that aren’t high-risk, work between 7am and 7pm, and deliver by bicycle only. You already confirmed the SMS code. This last step takes about 3 minutes.`
+              : 'They want to work on Sleek, a marketplace for verified artisans in Nigeria. A guarantor is someone who knows them well and vouches for them. You already confirmed the SMS code. This last step takes about 3 minutes.'}
           </Txt>
           <Spacer />
           <Card tone="soft">
@@ -93,6 +98,7 @@ export default function GuarantorLink() {
           <Card style={{ marginTop: space.md, gap: 8 }}>
             <Txt>1. Your full name</Txt>
             <Txt>2. Your occupation</Txt>
+            {minor ? <Txt>• That you are their parent or guardian and you consent to them working on Sleek</Txt> : null}
             <Txt>
               3. <Txt v="bodyStrong">{g.question}</Txt>
             </Txt>
@@ -106,6 +112,14 @@ export default function GuarantorLink() {
           <Field label="Your full name" value={statedName} onChangeText={setStatedName} autoCapitalize="words" />
           <Field label="Your occupation" value={statedOccupation} onChangeText={setStatedOccupation} placeholder="e.g. Head teacher" />
           <Field label="Your answer to the question" value={answer} onChangeText={setAnswer} multiline />
+          {minor ? (
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', marginBottom: space.md }}>
+              <Icon name={consent ? 'checkbox' : 'square-outline'} size={22} color={consent ? c.primary : c.textMuted} />
+              <Txt v="small" style={{ flex: 1 }}>
+                I am {owner.name.split(' ')[0]}’s parent or legal guardian. I consent to them offering services on Sleek under the rules for under-18s, and I will supervise their work and their earnings.
+              </Txt>
+            </Pressable>
+          ) : null}
           {error ? (
             <Txt v="small" color={c.danger}>
               {error}
@@ -115,6 +129,7 @@ export default function GuarantorLink() {
             title="Next: your ID"
             onPress={() => {
               if (!video) return setError('Record the short video first.');
+              if (minor && !consent) return setError('As their parent or guardian, tick the consent box first.');
               if (statedName.trim().split(/\s+/).length < 2 || statedOccupation.trim().length < 3 || answer.trim().split(/\s+/).length < 2) return setError('Fill in your full name, your occupation and your answer.');
               setError(null);
               setIdForm((f) => ({ ...f, name: statedName }));

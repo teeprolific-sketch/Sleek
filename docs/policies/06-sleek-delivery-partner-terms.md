@@ -1,6 +1,6 @@
 # Sleek Delivery Partner Terms
 
-_Version 2026-12-01 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For riders and drivers: verification, safe handling, timing, Sleek’s 20% of delivery fees, cancellations, lost or damaged items, disputes and penalties.
 
@@ -8,7 +8,8 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 
 - These are the Sleek Delivery Partner Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as a Sleek delivery partner. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
 - By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.
-- You must be at least 18 years old and legally able to enter a contract in Nigeria. Business accounts must be opened by someone with authority to bind the business.
+- You must be at least 16 years old to offer a service, sell or deliver on Sleek. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]
+- You don’t need a registered business (CAC) to use Sleek as a team, a seller or a delivery partner. You can add a CAC number if you have one.
 - Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.
 - Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).
 - If any part of these terms is found to be invalid, the rest still applies. If Sleek does not enforce a rule straight away, it can still enforce it later.
@@ -16,7 +17,7 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 ## Words we use
 
 - “Customer”: someone who books an artisan or orders from Sleek Services. “Artisan”: a verified professional offering a trade on Sleek, working alone (individual), as a team, or through an agency. “Worker”: a verified person working under a team or agency account.
-- “Seller”: a verified business or person selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.
+- “Seller”: a verified person or business (a registered business is not needed) selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.
 - “Job”: work booked through Sleek. “Order”: a Sleek Services purchase or rental.
 - “Booking fee”: an optional fee the artisan sets for a trade, paid after the artisan accepts and before the chat opens. “Inspection fee”: a fee for the artisan to come and see the problem before quoting. “Consultancy fee”: a fee for advice or planning before the work is priced.
 - “Price pool”: the place in the job chat where both sides propose, counter and accept a price. Once both accept, the price is locked.
@@ -48,6 +49,18 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - The Sleek team aims to decide every verification review within 24 hours of receiving it. If it takes longer, you are told why. [Sleek to confirm the published review time and staffing hours.]
 - One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money held for you is frozen while Sleek investigates, and the case may be reported to the police.
 - Sleek can ask you to verify again at any time, for example after a change of name, phone, payout account or device, after a safety report, or at random. Your identity or a skill can be revoked if a later review finds a problem; you are told the reason by email and can appeal.
+
+## If you are under 18
+
+- You can offer a service, sell or deliver on Sleek from age 16. If you are 16 or 17, these extra rules protect you. They apply automatically, using the date of birth you gave and confirmed by your ID.
+- Your guarantor must be your parent or legal guardian. In their live check they confirm who they are and that they consent to you working on Sleek, and they agree to these terms with you. They can withdraw their consent at any time through Support, which closes your account.
+- You can offer any trade except high-risk ones (for example electrical work, gas, roofing, building, security, driving, childcare and caregiving). These open on your 18th birthday once your skill video is approved.
+- You can only work between 7am and 7pm, and your working hours are kept inside that window. Customers can’t book you outside it. Work must not get in the way of your schooling or training.
+- Delivery partners under 18 deliver by bicycle only. Motorbikes, cars and vans need an adult driver’s licence.
+- Your earnings can be paid into your own bank account or your verified parent or guardian’s account.
+- Never go to a job where you feel unsafe. You can stop and leave any job without penalty after telling the customer and Sleek in the app. Use SOS if you are in danger. Sleek treats any report involving a young professional as urgent.
+- Your date of birth is seen only by the Sleek team, not by customers.
+- [Sleek’s lawyer to confirm these rules against the Child Rights Act 2003, state Child Rights Laws, the Labour Act and the NDPA before launch.]
 
 ## Deliveries and handling
 

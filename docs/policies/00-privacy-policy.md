@@ -1,6 +1,6 @@
 # Sleek Privacy Policy
 
-_Version 2026-12-01 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 What Sleek collects about everyone who uses it (including guarantors), why, who sees it, how long it is kept and your rights. Applies to every account.
 
@@ -15,7 +15,7 @@ What Sleek collects about everyone who uses it (including guarantors), why, who 
 - Account details: name, phone number, email address, state, city and area, account type, and how you signed in (phone, Google, Apple or email). If you sign in with Google or Apple we receive only your name and email address.
 - Identity verification: the type of ID you chose (NIN, passport, driver’s licence, voter’s card or another accepted document), its number, a photo of the physical document, a live selfie and liveness video, and the face-match result. The check is carried out by our licensed verification partner. Sleek keeps the result, the document type, the last 4 characters of the number, a one-way fingerprint of the number (so one ID cannot open two accounts) and the document photo for review. We do not keep the full ID number or your face images after the check, except where a review or investigation needs them.
 - Guarantors: the name, phone number, relationship and occupation you give us; then, from the guarantor themselves, their short live video (in which they say their full name, occupation and an answer to one question), the type and last 4 characters of their ID, a photo of their physical ID, and the face-match result.
-- Professional accounts also give us: skill videos recorded live in the app, certificates where needed, CAC registration details for agencies and sellers (and teams who choose to give them), workers’ verification details, and payout bank details (we keep the bank name, the last 4 digits and the verified account name; the full number is held by our payment partner).
+- Professional accounts also give us: skill videos recorded live in the app, certificates where needed, CAC registration details for agencies (teams, sellers and delivery partners don’t need a registered business, but can add a CAC number if they have one), date of birth, workers’ verification details, and payout bank details (we keep the bank name, the last 4 digits and the verified account name; the full number is held by our payment partner).
 - Delivery partners also give us their vehicle type, plate number and driver’s licence number, and share their live location while they are delivering an order.
 - Jobs and orders: what you book, sell or deliver, descriptions, voice notes, photos, prices, fees, payment status, ratings, reviews, disputes, splits, refunds and the job timeline.
 - Chat and support: messages, voice notes and photos in job chats and support conversations. They are checked automatically for contact details before they are delivered, and voice notes may be transcribed by Sleek AI so the other side can read them.
@@ -48,6 +48,7 @@ What Sleek collects about everyone who uses it (including guarantors), why, who 
 - If someone named you as their guarantor, Sleek received your name, phone number, relationship and occupation from them, and texts you a code and then a private link (valid for 48 hours).
 - If you complete the live check, Sleek receives your short video, your ID details and a photo of your physical ID, and runs a liveness and face-match check. The Sleek team reviews it to confirm you are a real person who knows the applicant.
 - Being a guarantor on Sleek means you confirm that you know the person and believe them to be honest. [Sleek’s lawyer to confirm whether a guarantor takes on any financial liability; this draft assumes they do not.] Sleek may contact you if there is a serious problem with the person’s account.
+- If the person is 16 or 17, you must be their parent or legal guardian, and in your live check you also confirm that you consent to them working on Sleek and to Sleek processing their data.
 - You can refuse, ignore the messages, or later withdraw as a guarantor through Support; the person will then need a new guarantor. You have the same data rights as any other user (see “Your rights”).
 
 ## Transfers outside Nigeria
@@ -74,9 +75,12 @@ What Sleek collects about everyone who uses it (including guarantors), why, who 
 
 - Data is encrypted in transit and at rest. Staff access is limited by role and protected by a password, a personal PIN and a one-time code. Every staff action is recorded in an audit log that cannot be deleted. If a personal data breach is likely to put you at risk, we tell the NDPC within 72 hours and tell you without undue delay.
 
-## Children
+## Age, children and young professionals
 
-- Sleek accounts are for adults who can enter contracts. Artisans may provide services to households with children (for example tutoring or childcare), but children cannot open accounts or act as guarantors.
+- We ask everyone for their date of birth. Customer accounts are for people aged 18 and over. Professional accounts (artisans, teams, sellers and delivery partners) are for people aged 16 and over; agencies must be run by an adult. Children under 16 cannot open any Sleek account, and guarantors must be adults.
+- For a professional aged 16 or 17, we process their personal data with the consent of their parent or legal guardian, as the NDPA requires for children. That parent or guardian must be their guarantor and gives consent in their live check. The guardian can ask to see, correct or delete the young person’s data, and can withdraw consent, which closes the account.
+- We collect no more about a young professional than about an adult, and we never use their data for marketing without their guardian’s consent. Their date of birth is seen only by the Sleek team, not by customers. Sleek uses it to apply the under-18 rules (no high-risk trades, work only between 7am and 7pm, and deliveries by bicycle only).
+- Artisans may provide services to households with children (for example tutoring or childcare), but children cannot book or pay. [Sleek’s lawyer to confirm the age rules and the NDPA consent approach.]
 
 ## Changes
 

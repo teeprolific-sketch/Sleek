@@ -73,6 +73,8 @@ export interface GuarantorSubmission {
   videoSec: number;
   /** The recording (private storage; staff get a short-lived link to watch it). */
   videoUri?: string;
+  /** For an under-18 professional: the parent or guardian confirmed their consent. */
+  guardianConsent?: boolean;
   /** Liveness and face match between the live video and the ID photo. */
   livenessPassed: boolean;
   faceMatchScore: number;
@@ -218,6 +220,8 @@ export interface Customer {
   city: string;
   addresses: Address[];
   joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  dateOfBirth?: string;
   identity?: IdentityVerification;
   /** Saved / favourite artisans. */
   favourites?: ID[];
@@ -309,6 +313,8 @@ export interface Artisan {
   /** Weekly working hours, 0 = Sunday. */
   workingHours: Record<number, { start: number; end: number } | null>;
   joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  dateOfBirth?: string;
   avatarColor: string;
   payoutAccount?: PayoutAccount;
   payoutSchedule?: PayoutSchedule;
@@ -382,6 +388,8 @@ export interface Seller {
   area: string;
   city: string;
   joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  dateOfBirth?: string;
   identity: IdentityVerification;
   cacNumber?: string;
   /** Becomes true the moment identity verification passes. */
@@ -410,6 +418,8 @@ export interface Courier {
   area: string;
   city: string;
   joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  dateOfBirth?: string;
   identity: IdentityVerification;
   guarantor?: Guarantor;
   vehicle?: { type: 'motorbike' | 'car' | 'van' | 'bicycle'; plate: string; licence: string };

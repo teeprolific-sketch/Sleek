@@ -11,7 +11,7 @@
  * each set of terms explains them from that side's point of view.
  */
 
-export const POLICY_VERSION = '2026-12-01';
+export const POLICY_VERSION = '2026-12-02';
 
 export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -48,7 +48,12 @@ function about(who: Who, title: string): PolicySection {
     body: [
       `These are the ${title} between you and ${ENTITY} (“Sleek”, “we”, “us”). They apply when you use Sleek as ${role}. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.`,
       'By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.',
-      'You must be at least 18 years old and legally able to enter a contract in Nigeria. Business accounts must be opened by someone with authority to bind the business.',
+      who === 'customer'
+        ? 'You must be at least 18 years old to open a customer account, because customers pay for work and invite professionals to their address. Someone younger can ask a parent or guardian to book for them.'
+        : who === 'agency'
+          ? 'Agency and enterprise accounts must be opened by an adult (18 or over) with authority to bind the business, such as a director or owner.'
+          : 'You must be at least 16 years old to offer a service, sell or deliver on Sleek. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]',
+      who === 'team' || who === 'seller' || who === 'rider' ? 'You don’t need a registered business (CAC) to use Sleek as a team, a seller or a delivery partner. You can add a CAC number if you have one.' : 'You must use Sleek in your own name, or in the name of a business you are allowed to act for.',
       'Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.',
       'Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).',
       'If any part of these terms is found to be invalid, the rest still applies. If Sleek does not enforce a rule straight away, it can still enforce it later.',
@@ -60,7 +65,7 @@ const DEFINITIONS: PolicySection = {
   heading: 'Words we use',
   body: [
     '“Customer”: someone who books an artisan or orders from Sleek Services. “Artisan”: a verified professional offering a trade on Sleek, working alone (individual), as a team, or through an agency. “Worker”: a verified person working under a team or agency account.',
-    '“Seller”: a verified business or person selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.',
+    '“Seller”: a verified person or business (a registered business is not needed) selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.',
     '“Job”: work booked through Sleek. “Order”: a Sleek Services purchase or rental.',
     '“Booking fee”: an optional fee the artisan sets for a trade, paid after the artisan accepts and before the chat opens. “Inspection fee”: a fee for the artisan to come and see the problem before quoting. “Consultancy fee”: a fee for advice or planning before the work is priced.',
     '“Price pool”: the place in the job chat where both sides propose, counter and accept a price. Once both accept, the price is locked.',
@@ -83,7 +88,7 @@ function verificationPro(who: Pro | 'seller' | 'rider'): PolicySection {
       : who === 'agency'
         ? 'Agencies must give their CAC registration (RC or BN number). If you are not registered yet you can still apply, but the account is flagged for review and Sleek may limit the number of active jobs until registration is confirmed.'
         : who === 'seller'
-          ? 'Sellers give their CAC registration if they have one. Without it the store is flagged for review and Sleek may limit sales until it is added.'
+          ? 'Sellers do not need CAC registration and the store is not flagged without it. You can add a CAC number if you have one.'
           : who === 'rider'
             ? 'Delivery partners also give their vehicle type, plate number and driver’s licence (except bicycles), which Sleek checks.'
             : '';
@@ -562,6 +567,21 @@ const RIDER_RULES: PolicySection[] = [
   },
 ];
 
+const UNDER_18: PolicySection = {
+  heading: 'If you are under 18',
+  body: [
+    'You can offer a service, sell or deliver on Sleek from age 16. If you are 16 or 17, these extra rules protect you. They apply automatically, using the date of birth you gave and confirmed by your ID.',
+    'Your guarantor must be your parent or legal guardian. In their live check they confirm who they are and that they consent to you working on Sleek, and they agree to these terms with you. They can withdraw their consent at any time through Support, which closes your account.',
+    'You can offer any trade except high-risk ones (for example electrical work, gas, roofing, building, security, driving, childcare and caregiving). These open on your 18th birthday once your skill video is approved.',
+    'You can only work between 7am and 7pm, and your working hours are kept inside that window. Customers can’t book you outside it. Work must not get in the way of your schooling or training.',
+    'Delivery partners under 18 deliver by bicycle only. Motorbikes, cars and vans need an adult driver’s licence.',
+    'Your earnings can be paid into your own bank account or your verified parent or guardian’s account.',
+    'Never go to a job where you feel unsafe. You can stop and leave any job without penalty after telling the customer and Sleek in the app. Use SOS if you are in danger. Sleek treats any report involving a young professional as urgent.',
+    'Your date of birth is seen only by the Sleek team, not by customers.',
+    '[Sleek’s lawyer to confirm these rules against the Child Rights Act 2003, state Child Rights Laws, the Labour Act and the NDPA before launch.]',
+  ],
+};
+
 // ---------------------------------------------------------------------------
 // The policies
 // ---------------------------------------------------------------------------
@@ -571,7 +591,7 @@ function proTerms(who: Pro, title: string, summary: string, extra: PolicySection
     id: who,
     title,
     summary,
-    sections: [about(who, title), DEFINITIONS, howItWorks(who), verificationPro(who), ...extra, ARTISAN_DUTIES, money(who), protectPay(who), cancellations(who), ...refundsAndSplits(who), guarantee(who), ratings(who), CONDUCT, safety(who), penalties(who), SUSPENSION, privacySummary(), lawAndContact()],
+    sections: [about(who, title), DEFINITIONS, howItWorks(who), verificationPro(who), ...extra, ...(who === 'agency' ? [] : [UNDER_18]), ARTISAN_DUTIES, money(who), protectPay(who), cancellations(who), ...refundsAndSplits(who), guarantee(who), ratings(who), CONDUCT, safety(who), penalties(who), SUSPENSION, privacySummary(), lawAndContact()],
   };
 }
 
@@ -595,7 +615,7 @@ export const POLICIES: Policy[] = [
           'Account details: name, phone number, email address, state, city and area, account type, and how you signed in (phone, Google, Apple or email). If you sign in with Google or Apple we receive only your name and email address.',
           'Identity verification: the type of ID you chose (NIN, passport, driver’s licence, voter’s card or another accepted document), its number, a photo of the physical document, a live selfie and liveness video, and the face-match result. The check is carried out by our licensed verification partner. Sleek keeps the result, the document type, the last 4 characters of the number, a one-way fingerprint of the number (so one ID cannot open two accounts) and the document photo for review. We do not keep the full ID number or your face images after the check, except where a review or investigation needs them.',
           'Guarantors: the name, phone number, relationship and occupation you give us; then, from the guarantor themselves, their short live video (in which they say their full name, occupation and an answer to one question), the type and last 4 characters of their ID, a photo of their physical ID, and the face-match result.',
-          'Professional accounts also give us: skill videos recorded live in the app, certificates where needed, CAC registration details for agencies and sellers (and teams who choose to give them), workers’ verification details, and payout bank details (we keep the bank name, the last 4 digits and the verified account name; the full number is held by our payment partner).',
+          'Professional accounts also give us: skill videos recorded live in the app, certificates where needed, CAC registration details for agencies (teams, sellers and delivery partners don’t need a registered business, but can add a CAC number if they have one), date of birth, workers’ verification details, and payout bank details (we keep the bank name, the last 4 digits and the verified account name; the full number is held by our payment partner).',
           'Delivery partners also give us their vehicle type, plate number and driver’s licence number, and share their live location while they are delivering an order.',
           'Jobs and orders: what you book, sell or deliver, descriptions, voice notes, photos, prices, fees, payment status, ratings, reviews, disputes, splits, refunds and the job timeline.',
           'Chat and support: messages, voice notes and photos in job chats and support conversations. They are checked automatically for contact details before they are delivered, and voice notes may be transcribed by Sleek AI so the other side can read them.',
@@ -634,6 +654,7 @@ export const POLICIES: Policy[] = [
           'If someone named you as their guarantor, Sleek received your name, phone number, relationship and occupation from them, and texts you a code and then a private link (valid for 48 hours).',
           'If you complete the live check, Sleek receives your short video, your ID details and a photo of your physical ID, and runs a liveness and face-match check. The Sleek team reviews it to confirm you are a real person who knows the applicant.',
           'Being a guarantor on Sleek means you confirm that you know the person and believe them to be honest. [Sleek’s lawyer to confirm whether a guarantor takes on any financial liability; this draft assumes they do not.] Sleek may contact you if there is a serious problem with the person’s account.',
+          'If the person is 16 or 17, you must be their parent or legal guardian, and in your live check you also confirm that you consent to them working on Sleek and to Sleek processing their data.',
           'You can refuse, ignore the messages, or later withdraw as a guarantor through Support; the person will then need a new guarantor. You have the same data rights as any other user (see “Your rights”).',
         ],
       },
@@ -662,7 +683,15 @@ export const POLICIES: Policy[] = [
         ],
       },
       { heading: 'Security', body: ['Data is encrypted in transit and at rest. Staff access is limited by role and protected by a password, a personal PIN and a one-time code. Every staff action is recorded in an audit log that cannot be deleted. If a personal data breach is likely to put you at risk, we tell the NDPC within 72 hours and tell you without undue delay.'] },
-      { heading: 'Children', body: ['Sleek accounts are for adults who can enter contracts. Artisans may provide services to households with children (for example tutoring or childcare), but children cannot open accounts or act as guarantors.'] },
+      {
+        heading: 'Age, children and young professionals',
+        body: [
+          'We ask everyone for their date of birth. Customer accounts are for people aged 18 and over. Professional accounts (artisans, teams, sellers and delivery partners) are for people aged 16 and over; agencies must be run by an adult. Children under 16 cannot open any Sleek account, and guarantors must be adults.',
+          'For a professional aged 16 or 17, we process their personal data with the consent of their parent or legal guardian, as the NDPA requires for children. That parent or guardian must be their guarantor and gives consent in their live check. The guardian can ask to see, correct or delete the young person’s data, and can withdraw consent, which closes the account.',
+          'We collect no more about a young professional than about an adult, and we never use their data for marketing without their guardian’s consent. Their date of birth is seen only by the Sleek team, not by customers. Sleek uses it to apply the under-18 rules (no high-risk trades, work only between 7am and 7pm, and deliveries by bicycle only).',
+          'Artisans may provide services to households with children (for example tutoring or childcare), but children cannot book or pay. [Sleek’s lawyer to confirm the age rules and the NDPA consent approach.]',
+        ],
+      },
       { heading: 'Changes', body: ['We will tell you in the app and by email before material changes take effect, and ask you to agree again where the law requires it.'] },
     ],
   },
@@ -679,13 +708,13 @@ export const POLICIES: Policy[] = [
     id: 'seller',
     title: 'Sleek Services Seller Terms',
     summary: 'For sellers on Sleek Services: verification, listings, orders and handover, Sleek’s 20%, returns, rentals, refunds, splits, disputes and penalties.',
-    sections: [about('seller', 'Sleek Services Seller Terms'), DEFINITIONS, howItWorks('seller'), verificationPro('seller'), ...SELLER_RULES, money('seller'), protectPay('seller'), cancellations('seller'), ...refundsAndSplits('seller'), ratings('seller'), CONDUCT, safety('seller'), penalties('seller'), SUSPENSION, privacySummary(), lawAndContact()],
+    sections: [about('seller', 'Sleek Services Seller Terms'), DEFINITIONS, howItWorks('seller'), verificationPro('seller'), UNDER_18, ...SELLER_RULES, money('seller'), protectPay('seller'), cancellations('seller'), ...refundsAndSplits('seller'), ratings('seller'), CONDUCT, safety('seller'), penalties('seller'), SUSPENSION, privacySummary(), lawAndContact()],
   },
   {
     id: 'rider',
     title: 'Sleek Delivery Partner Terms',
     summary: 'For riders and drivers: verification, safe handling, timing, Sleek’s 20% of delivery fees, cancellations, lost or damaged items, disputes and penalties.',
-    sections: [about('rider', 'Sleek Delivery Partner Terms'), DEFINITIONS, howItWorks('rider'), verificationPro('rider'), ...RIDER_RULES, money('rider'), cancellations('rider'), ...refundsAndSplits('rider'), ratings('rider'), CONDUCT, safety('rider'), penalties('rider'), SUSPENSION, privacySummary(), lawAndContact()],
+    sections: [about('rider', 'Sleek Delivery Partner Terms'), DEFINITIONS, howItWorks('rider'), verificationPro('rider'), UNDER_18, ...RIDER_RULES, money('rider'), cancellations('rider'), ...refundsAndSplits('rider'), ratings('rider'), CONDUCT, safety('rider'), penalties('rider'), SUSPENSION, privacySummary(), lawAndContact()],
   },
 ];
 

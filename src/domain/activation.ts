@@ -26,7 +26,7 @@ export interface Step {
 }
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-const idLabel = (u: { identity?: { idType?: string } }) => `${cap(idSummary(u.identity?.idType))}, liveness and face match`;
+const idLabel = (u: { identity?: { idType?: string } }) => (u.identity?.idType ? `${cap(idSummary(u.identity.idType))}, liveness and face match` : 'ID check, liveness and face match');
 
 const guarantorSteps = (g: Artisan['guarantor']): Step[] => [
   { key: 'guarantor', label: 'Guarantor confirmed by SMS code', done: g?.status === 'confirmed' },
@@ -57,7 +57,7 @@ export function sellerSteps(x: Seller): Step[] {
     { key: 'contact', label: 'Phone and email confirmed', done: x.phoneVerified !== false && x.emailVerified !== false && !!x.email },
     { key: 'identity', label: idLabel(x), done: x.identity.faceMatch === 'passed' },
     ...guarantorSteps(x.guarantor),
-    { key: 'business', label: 'CAC business registration', done: !!x.cacNumber || !!x.cacPending, note: x.cacPending ? 'Not registered yet: flagged for review' : undefined },
+    // Sellers don't need a registered business (CAC is optional, like teams).
   ];
 }
 
@@ -73,7 +73,7 @@ export function courierSteps(x: Courier): Step[] {
 export function customerSteps(c: Customer): Step[] {
   return [
     { key: 'contact', label: 'Phone number confirmed', done: c.phoneVerified !== false },
-    { key: 'identity', label: `${cap(idSummary(c.identity?.idType))} check (name must match)`, done: c.identity?.nin === 'passed' },
+    { key: 'identity', label: c.identity?.idType ? `${cap(idSummary(c.identity.idType))} check (name must match)` : 'ID check (name must match)', done: c.identity?.nin === 'passed' },
   ];
 }
 

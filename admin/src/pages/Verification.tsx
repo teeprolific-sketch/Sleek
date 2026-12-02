@@ -1,4 +1,5 @@
 import React from 'react';
+import { isMinor } from '../../../src/domain/age';
 import { category } from '../../../src/data/categories';
 import { idSummary } from '../../../src/domain/idDocuments';
 import type { Guarantor, PostReview } from '../../../src/domain/types';
@@ -79,6 +80,7 @@ interface ReviewItem {
   videoUri?: string;
   face?: number;
   guarantor?: Guarantor;
+  minor?: boolean;
 }
 
 const dueLabel = (submittedAt: string) => {
@@ -105,7 +107,7 @@ export function Verification() {
   const pros = [...s.artisans.map((a) => ({ u: a, account: a.businessName ?? a.name })), ...s.sellers.map((x) => ({ u: x, account: `${x.businessName} (seller)` })), ...s.couriers.map((x) => ({ u: x, account: `${x.name} (rider)` }))];
   for (const { u, account } of pros) {
     const g = u.guarantor;
-    if (g?.check === 'submitted' && g.submission) queue.push({ key: `${u.id}:g`, kind: 'guarantor', userId: u.id, who: g.name, account, submittedAt: g.submission.submittedAt, highRisk: false, videoSec: g.submission.videoSec, videoUri: g.submission.videoUri, face: g.submission.faceMatchScore, guarantor: g });
+    if (g?.check === 'submitted' && g.submission) queue.push({ key: `${u.id}:g`, kind: 'guarantor', userId: u.id, who: g.name, account, submittedAt: g.submission.submittedAt, highRisk: false, minor: isMinor(u), videoSec: g.submission.videoSec, videoUri: g.submission.videoUri, face: g.submission.faceMatchScore, guarantor: g });
     if (u.role !== 'artisan') continue;
     const skills = [...u.skills.map((k) => ({ k, w: undefined as undefined | { id: string; name: string } })), ...u.workers.flatMap((w) => w.skills.map((k) => ({ k, w: { id: w.id, name: w.name } })))];
     for (const { k, w } of skills) {
@@ -190,6 +192,7 @@ export function Verification() {
                         <div className="row">
                           <Badge tone="info">{i.kind === 'guarantor' ? 'Guarantor live check' : `Skill: ${category(i.categoryId!).name}`}</Badge>
                           {i.highRisk ? <Badge tone="warn">High-risk trade</Badge> : null}
+                          {i.minor ? <Badge tone="warn">Under 18: parent or guardian</Badge> : null}
                         </div>
                         <div className="small muted" style={{ marginTop: 4 }}>
                           {i.videoSec ? `${i.videoSec}s video` : 'Video'} · face match {Math.round((i.face ?? 0) * 100)}%{i.guarantor?.submission ? ` · ${idSummary(i.guarantor.submission.idType, i.guarantor.submission.idLast4)}` : ''}
@@ -274,6 +277,7 @@ export function Verification() {
                 ['Registered as', `${open.guarantor.name} · ${open.guarantor.relationship} · ${open.guarantor.occupation}`],
                 ['Name said on video', open.guarantor.submission.statedName],
                 ['Occupation said', open.guarantor.submission.statedOccupation],
+                ...(open.minor ? ([['Guardian consent', open.guarantor.submission.guardianConsent ? 'Given: parent or legal guardian of a 16–17-year-old' : 'NOT given']] as [string, React.ReactNode][]) : []),
                 ['Random question', open.guarantor.submission.question],
                 ['Their answer', open.guarantor.submission.answer],
                 ['Video', `${open.guarantor.submission.videoSec}s · liveness ${open.guarantor.submission.livenessPassed ? 'passed' : 'failed'} · face match ${Math.round(open.guarantor.submission.faceMatchScore * 100)}%`],

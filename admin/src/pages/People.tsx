@@ -1,4 +1,6 @@
 import React from 'react';
+import { ageOn, isMinor } from '../../../src/domain/age';
+import { idSummary } from '../../../src/domain/idDocuments';
 import { category } from '../../../src/data/categories';
 import type { Artisan, Courier, Customer, Seller } from '../../../src/domain/types';
 import { useStore } from '../../../src/store';
@@ -112,13 +114,14 @@ function PersonDrawer({ p, onClose }: { p: Person; onClose: () => void }) {
           ],
           ['Email', 'email' in p && p.email ? p.email : '—'],
           ['Signed in with', p.authProvider ?? 'phone'],
+          ['Age', p.dateOfBirth ? <span>{ageOn(p.dateOfBirth)}{isMinor(p) ? <> <Badge tone="warn">Under 18: guardian rules apply</Badge></> : null}</span> : '—'],
           ...(p.role !== 'customer' ? ([['Guarantor', p.guarantor ? `${p.guarantor.name} · ${p.guarantor.relationship} · ${p.guarantor.occupation} · ${p.guarantor.status}` : 'None yet'], ['Account opened', p.activatedAt ? when(p.activatedAt) : 'Not yet: onboarding unfinished']] as [string, React.ReactNode][]) : []),
-          ...(p.role === 'artisan' && p.accountType !== 'individual' ? ([['CAC', p.business?.cacNumber ?? (p.business?.cacPending ? 'Not registered yet (flagged)' : '—')]] as [string, React.ReactNode][]) : []),
+          ...(p.role === 'artisan' && p.accountType !== 'individual' ? ([['CAC', p.business?.cacNumber ?? (p.accountType === 'agency' && p.business?.cacPending ? 'Not registered yet (flagged)' : 'Not needed')]] as [string, React.ReactNode][]) : []),
           ...(p.role === 'rider' ? ([['Vehicle', p.vehicle ? `${p.vehicle.type} · ${p.vehicle.plate} · licence ${p.vehicle.licence}` : 'Not added'], ['Deliveries', `${p.deliveries} · ★ ${p.rating.toFixed(1)}`]] as [string, React.ReactNode][]) : []),
-          ...(p.role === 'seller' ? ([['CAC', p.cacNumber ?? (p.cacPending ? 'Not registered yet (flagged)' : '—')]] as [string, React.ReactNode][]) : []),
+          ...(p.role === 'seller' ? ([['CAC', p.cacNumber ?? 'Not needed']] as [string, React.ReactNode][]) : []),
           ['Policies agreed', p.consents?.length ? p.consents.map((c) => `${c.policyId} v${c.version}`).join(', ') : 'Before policy consent was recorded'],
           ['Verification', <Badge tone={v.tone}>{v.label}</Badge>],
-          ...(p.role !== 'customer' && p.identity.ninLast4 ? ([['NIN', `•••• ${p.identity.ninLast4} · face match ${Math.round((p.identity.faceMatchScore ?? 0) * 100)}%`]] as [string, React.ReactNode][]) : []),
+          ...(p.role !== 'customer' && p.identity.ninLast4 ? ([['ID', `${idSummary(p.identity.idType, p.identity.ninLast4)} · face match ${Math.round((p.identity.faceMatchScore ?? 0) * 100)}%`]] as [string, React.ReactNode][]) : []),
           ['Jobs', String(jobs.length)],
           ['Off-app attempts', String(violations.length)],
           ['Support tickets', String(tickets.length)],

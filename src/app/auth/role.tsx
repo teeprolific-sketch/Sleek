@@ -3,6 +3,9 @@ import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Banner, Button, Field, Icon, Row, Screen, Spacer, Steps, Txt } from '../../components/ui';
 import { LocationSelect, Select } from '../../components/Select';
+import { ageProblem, MIN_PRO_AGE } from '../../domain/age';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 import type { ArtisanAccountType, AuthProvider } from '../../domain/types';
 import { POLICY_VERSION, policiesFor, policy } from '../../legal/policies';
 import { useStore } from '../../store';
@@ -21,9 +24,9 @@ const OPTIONS: { value: Choice; icon: string; title: string; body: string }[] = 
 const CHECKS: Record<Choice, string> = {
   customer: 'Next: a quick ID check (NIN, passport, driver’s licence or voter’s card; name must match). Then you can book.',
   individual: 'Before you can receive jobs: your ID (any accepted type) with a photo of the card, liveness and face match, a guarantor (SMS code, then a live video and their ID), and a live skill video for each trade. The Sleek team reviews within 24 hours.',
-  team: 'Before your team can receive jobs: your ID and face check, a guarantor (SMS code, then a live video and their ID), and verified workers with live skill videos reviewed by the Sleek team. CAC registration is not needed for teams.',
+  team: 'Before your team can receive jobs: your ID and face check, a guarantor (SMS code, then a live video and their ID), and verified workers with live skill videos reviewed by the Sleek team. You don’t need a registered business (CAC).',
   agency: 'Before you can receive jobs: a director’s ID and face check, a guarantor (SMS code, then a live video and their ID), your CAC registration, and verified workers with live skill videos reviewed by the Sleek team.',
-  seller: 'Before you can sell: your ID and face check, a guarantor (SMS code, then a live video and their ID) and your CAC registration (if you have one). The Sleek team reviews within 24 hours.',
+  seller: 'Before you can sell: your ID and face check, and a guarantor (SMS code, then a live video and their ID). You don’t need a registered business (CAC). The Sleek team reviews within 24 hours.',
   rider: 'Before you can deliver: your ID and face check, a guarantor (SMS code, then a live video and their ID) and your vehicle, plate and driver’s licence. The Sleek team reviews within 24 hours.',
 };
 
@@ -45,6 +48,8 @@ export default function RoleSelect() {
   const [city, setCity] = useState('Lagos');
   const [area, setArea] = useState('');
   const [referral, setReferral] = useState('');
+  const [dob, setDob] = useState({ d: '', m: '', y: '' });
+  const dateOfBirth = dob.d && dob.m && dob.y ? `${dob.y}-${dob.m.padStart(2, '0')}-${dob.d.padStart(2, '0')}` : undefined;
   const [agreed, setAgreed] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<'type' | 'details' | 'phone_code' | 'email_code'>('type');
@@ -60,7 +65,9 @@ export default function RoleSelect() {
 
   const validate = () => {
     if (name.trim().split(/\s+/).length < 2) return 'Enter your first and last name exactly as on your ID.';
-    if (needsBusiness && business.trim().length < 2) return choice === 'seller' ? 'Enter your shop or business name.' : 'Enter your team, agency or company name.';
+    if (choice === 'agency' && business.trim().length < 2) return 'Enter your agency or company name.';
+    const ageErr = ageProblem(choice, dateOfBirth);
+    if (ageErr) return ageErr;
     if (!PHONE_RE.test(digits)) return 'Enter a valid Nigerian mobile number. It’s needed for job alerts and for the other side to reach you after payment.';
     if ((pro || email.trim()) && !EMAIL_RE.test(email.trim())) return pro ? 'Enter a valid email. Your verification results are sent there.' : 'Check your email address, or leave it empty.';
     if (!city) return 'Choose your state and city.';
@@ -81,6 +88,7 @@ export default function RoleSelect() {
       city,
       area: area.trim(),
       referralCode: referral.trim() || undefined,
+      dateOfBirth,
       authProvider: provider,
       consents: required.map((id) => ({ policyId: id, version: POLICY_VERSION, at })),
     });
@@ -163,7 +171,24 @@ export default function RoleSelect() {
       <Button small variant="ghost" title="Change account type" onPress={() => setStage('type')} />
       <Spacer />
       <Field label="Full name (exactly as on your ID)" value={name} onChangeText={setName} placeholder="e.g. Amaka Johnson" autoCapitalize="words" />
-      {needsBusiness ? <Field label={choice === 'seller' ? 'Shop or business name' : choice === 'team' ? 'Team name' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'seller' ? 'e.g. Ladipo Spares' : 'e.g. BrightClean Team'} /> : null}
+      <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
+        Date of birth
+      </Txt>
+      <Row gap={space.sm}>
+        <View style={{ flex: 1 }}>
+          <Select placeholder="Day" title="Day" options={Array.from({ length: 31 }, (_, i) => String(i + 1))} value={dob.d} onChange={(d) => setDob({ ...dob, d })} />
+        </View>
+        <View style={{ flex: 1.4 }}>
+          <Select placeholder="Month" title="Month" options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} value={dob.m} onChange={(m) => setDob({ ...dob, m })} />
+        </View>
+        <View style={{ flex: 1.1 }}>
+          <Select placeholder="Year" title="Year" options={Array.from({ length: 90 }, (_, i) => String(new Date().getFullYear() - MIN_PRO_AGE - i))} value={dob.y} onChange={(y) => setDob({ ...dob, y })} />
+        </View>
+      </Row>
+      <Txt v="small" muted style={{ marginTop: -6, marginBottom: space.md }}>
+        {choice === 'customer' ? 'Customers must be 18 or over.' : `You must be ${MIN_PRO_AGE} or over to offer a service. If you’re under 18, your parent or guardian is your guarantor and some limits apply.`}
+      </Txt>
+      {needsBusiness ? <Field label={choice === 'seller' ? 'Shop name (optional)' : choice === 'team' ? 'Team name (optional)' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'seller' ? 'e.g. Ladipo Spares' : choice === 'team' ? 'e.g. BrightClean Team' : 'e.g. BuildPro Services Ltd'} hint={choice === 'agency' ? undefined : 'You don’t need a registered business. Leave it empty to use your own name.'} /> : null}
       {!phoneKnown ? <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="0803 123 4567" keyboardType="phone-pad" hint="We send a code to confirm it." /> : null}
       {!emailKnown ? <Field label={pro ? 'Email' : 'Email (optional)'} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /> : null}
       <LocationSelect city={city} area={area} onChange={(v) => { setCity(v.city); setArea(v.area); }} />

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { showMessage } from '../../components/domain';
+import { GUARDIAN_RELATIONSHIP, isMinor } from '../../domain/age';
 import { Select } from '../../components/Select';
 import { Banner, Button, Field, Screen, Spacer, Txt } from '../../components/ui';
 
-const RELATIONSHIPS = ['Current or former employer', 'Master who trained me (apprenticeship)', 'Trade association chairman or leader', 'Religious leader (pastor, imam)', 'Senior family member', 'Community or traditional leader', 'Teacher or lecturer', 'Landlord', 'Long-time customer', 'Family friend'];
+const RELATIONSHIPS = [GUARDIAN_RELATIONSHIP, 'Current or former employer', 'Master who trained me (apprenticeship)', 'Trade association chairman or leader', 'Religious leader (pastor, imam)', 'Senior family member', 'Community or traditional leader', 'Teacher or lecturer', 'Landlord', 'Long-time customer', 'Family friend'];
 import { useStore } from '../../store';
 
 /**
@@ -15,10 +16,12 @@ import { useStore } from '../../store';
 export default function GuarantorStep() {
   const setGuarantor = useStore((s) => s.setGuarantor);
   const confirmGuarantor = useStore((s) => s.confirmGuarantor);
-  const existing = useStore((s) => (s.artisans.find((a) => a.id === s.session.userId) ?? s.sellers.find((x) => x.id === s.session.userId))?.guarantor);
+  const owner = useStore((s) => s.artisans.find((a) => a.id === s.session.userId) ?? s.sellers.find((x) => x.id === s.session.userId) ?? s.couriers.find((x) => x.id === s.session.userId));
+  const existing = owner?.guarantor;
+  const minor = isMinor(owner);
   const [name, setName] = useState(existing?.name ?? '');
   const [phone, setPhone] = useState(existing?.phone ?? '');
-  const [relationship, setRelationship] = useState(existing?.relationship ?? '');
+  const [relationship, setRelationship] = useState(minor ? GUARDIAN_RELATIONSHIP : existing?.relationship ?? '');
   const [occupation, setOccupation] = useState(existing?.occupation ?? '');
   const [sent, setSent] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -37,13 +40,17 @@ export default function GuarantorStep() {
   }
   return (
     <Screen title="Your guarantor" subtitle="Someone who knows you and vouches for you" footer={<Button title="Send code to guarantor" onPress={() => { const r = setGuarantor({ name, phone, relationship, occupation }); if (!r.ok) return setError(r.error); setError(null); setSent(r.value); }} />}>
-      <Banner tone="primary" icon="people-outline" body="Choose an adult who has known you for at least a year, such as an employer, a trade association head, a religious leader or a senior family member. They can’t be you, and they can only guarantee one Sleek account." />
+      {minor ? null : <Banner tone="primary" icon="people-outline" body="Choose an adult who has known you for at least a year, such as an employer, a trade association head, a religious leader or a senior family member. They can’t be you, and they can only guarantee one Sleek account." />}
       <Spacer h={8} />
       <Banner tone="info" icon="list-outline" body="Two steps for them: 1) read you the code we text them; 2) open a private link (valid 48 hours), say their full name, occupation and answer one question on video, and photograph their own ID card or passport. You can carry on setting up, but you can’t receive work until the Sleek team verifies them (within 24 hours)." />
       <Spacer />
       <Field label="Guarantor’s full name" value={name} onChangeText={setName} autoCapitalize="words" />
       <Field label="Guarantor’s phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0803 123 4567" />
-      <Select label="How do you know them?" placeholder="Choose" options={RELATIONSHIPS} value={relationship} onChange={setRelationship} allowCustom />
+      {minor ? (
+        <Banner tone="info" icon="people-outline" title="Your parent or legal guardian" body="You’re under 18, so your guarantor must be your parent or legal guardian. In their live video they also confirm that they consent to you working on Sleek." />
+      ) : (
+        <Select label="How do you know them?" placeholder="Choose" options={RELATIONSHIPS} value={relationship} onChange={setRelationship} allowCustom />
+      )}
       <Field label="Their occupation" value={occupation} onChangeText={setOccupation} placeholder="e.g. Head of Ladipo Mechanics Association" error={error} />
     </Screen>
   );

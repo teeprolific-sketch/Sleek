@@ -131,3 +131,38 @@ describe('policies: every account sees only its own', () => {
     expect(customer).toMatch(/\[/);
   });
 });
+
+import { ageOn, ageProblem, isMinor, MIN_PRO_AGE, minorHoursProblem, tradeAllowedFor } from '../age';
+import { sellerSteps } from '../activation';
+import { category } from '../../data/categories';
+
+describe('age rules: 16+ to work, 18+ to book, extra protection for 16–17', () => {
+  const now = Date.UTC(2026, 11, 2, 12);
+  const born = (yearsAgo: number) => `${2026 - yearsAgo}-06-01`;
+  it('works out age from the date of birth', () => {
+    expect(ageOn('2010-12-03', now)).toBe(15);
+    expect(ageOn('2010-12-02', now)).toBe(16);
+  });
+  it('lets 16-year-olds offer a service but not book, and keeps agencies adult', () => {
+    expect(MIN_PRO_AGE).toBe(16);
+    expect(ageProblem('individual', born(16), now)).toBeNull();
+    expect(ageProblem('seller', born(17), now)).toBeNull();
+    expect(ageProblem('individual', born(15), now)).toMatch(/16/);
+    expect(ageProblem('customer', born(17), now)).toMatch(/18/);
+    expect(ageProblem('agency', born(17), now)).toMatch(/adult/);
+    expect(ageProblem('customer', undefined, now)).toMatch(/date of birth/);
+  });
+  it('keeps under-18s away from high-risk trades and limits hours to 7am–7pm', () => {
+    const teen = { dateOfBirth: born(17) };
+    expect(isMinor(teen, now)).toBe(true);
+    expect(tradeAllowedFor(teen, category('electrician'), now)).toBe(false);
+    expect(tradeAllowedFor(teen, category('barber'), now)).toBe(true);
+    expect(tradeAllowedFor({ dateOfBirth: born(30) }, category('electrician'), now)).toBe(true);
+    expect(minorHoursProblem(new Date(2026, 11, 3, 9), new Date(2026, 11, 3, 12))).toBeNull();
+    expect(minorHoursProblem(new Date(2026, 11, 3, 18), new Date(2026, 11, 3, 20))).toMatch(/7am and 7pm/);
+  });
+  it('does not need CAC for sellers', () => {
+    const s = { role: 'seller', email: 'a@b.co', identity: { faceMatch: 'passed' }, guarantor: { status: 'confirmed', check: 'verified' } } as never;
+    expect(sellerSteps(s).some((x) => x.key === 'business')).toBe(false);
+  });
+});

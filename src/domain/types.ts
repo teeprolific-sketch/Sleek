@@ -71,6 +71,8 @@ export interface GuarantorSubmission {
   question: string;
   answer: string;
   videoSec: number;
+  /** The recording (private storage; staff get a short-lived link to watch it). */
+  videoUri?: string;
   /** Liveness and face match between the live video and the ID photo. */
   livenessPassed: boolean;
   faceMatchScore: number;

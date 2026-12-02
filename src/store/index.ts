@@ -425,6 +425,9 @@ function withOnboarding<T extends Artisan | Seller>(list: T[]): T[] {
   return list.map((u) => (u.identity.faceMatch === 'passed' ? { ...u, activatedAt: u.joinedAt, phoneVerified: true, emailVerified: true, guarantor: { name: 'Adebayo Ogunleye', phone: `+23481${u.id.length}0000${String(u.joinedAt.length).padStart(3, '0')}`, relationship: 'Former employer', occupation: 'Trade association chairman', status: 'confirmed' as const, confirmedAt: u.joinedAt, check: 'verified' as const, reviewedAt: u.joinedAt, reviewedBy: 'Sleek Verification' } } : u));
 }
 
+/** Demo stand-in for a guarantor's photo of their physical ID card (clearly marked as a sample). */
+const SAMPLE_ID_PHOTO = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280"><rect width="440" height="280" rx="18" fill="#E7EEF8"/><rect x="0" y="0" width="440" height="54" rx="18" fill="#0B3D91"/><rect x="0" y="36" width="440" height="18" fill="#0B3D91"/><text x="20" y="35" font-family="Arial" font-size="18" font-weight="700" fill="#fff">DRIVER\'S LICENCE (SAMPLE)</text><rect x="20" y="76" width="110" height="140" rx="8" fill="#9DB0CC"/><circle cx="75" cy="128" r="28" fill="#E7EEF8"/><rect x="40" y="166" width="70" height="40" rx="20" fill="#E7EEF8"/><g font-family="Arial" fill="#0C2340"><text x="150" y="96" font-size="13" fill="#5A6B82">NAME</text><text x="150" y="116" font-size="17" font-weight="700">OGHENEKARO IYAMU</text><text x="150" y="146" font-size="13" fill="#5A6B82">LICENCE NO.</text><text x="150" y="166" font-size="17" font-weight="700">•••• •••• 7A21</text><text x="150" y="196" font-size="13" fill="#5A6B82">EXPIRES</text><text x="150" y="216" font-size="17" font-weight="700">2029</text></g><text x="220" y="262" text-anchor="middle" font-family="Arial" font-size="13" fill="#B45309">Sample photo for the demo only</text></svg>')}`;
+
 /** A few things waiting for the Sleek team in the demo: skill videos and guarantor live checks (due within 24 hours). */
 function withReviewQueue(list: Artisan[]): Artisan[] {
   const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -433,7 +436,7 @@ function withReviewQueue(list: Artisan[]): Artisan[] {
     const fresh = (k: SkillVerification, h: number, sec: number): SkillVerification => (k.status === 'in_review' ? { ...k, submittedAt: ago(h), reviewDueAt: ago(h - 24), video: k.video ?? { id: `vid_${a.id}_${k.categoryId}`, uri: 'demo-skill-video', durationSec: sec, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.92, recordedAt: ago(h), captureHash: `demo_${a.id}_${k.categoryId}` } } : k);
     if ([...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.status === 'in_review')) return { ...a, skills: a.skills.map((k) => fresh(k, 5, 312)), workers: a.workers.map((w) => ({ ...w, skills: w.skills.map((k) => fresh(k, 9, 228)) })) };
     if (a.id === 'art_d_plumber_2' && a.guarantor) {
-      return { ...a, guarantor: { ...a.guarantor, check: 'submitted' as const, link: { token: 'gdemo_plumber', sentAt: ago(20), expiresAt: ago(20 - 48) }, question: 'What is the name of the street you live on?', submission: { statedName: a.guarantor.name, statedOccupation: a.guarantor.occupation, question: 'What is the name of the street you live on?', answer: 'I live on Adeniran Ogunsanya Street', videoSec: 41, livenessPassed: true, faceMatchScore: 0.91, idType: 'ng_drivers_licence', idLast4: '7A21', idPhotoOk: true, submittedAt: ago(3) }, reviewedAt: undefined, reviewedBy: undefined } };
+      return { ...a, guarantor: { ...a.guarantor, check: 'submitted' as const, link: { token: 'gdemo_plumber', sentAt: ago(20), expiresAt: ago(20 - 48) }, question: 'What is the name of the street you live on?', submission: { statedName: a.guarantor.name, statedOccupation: a.guarantor.occupation, question: 'What is the name of the street you live on?', answer: 'I live on Adeniran Ogunsanya Street', videoSec: 41, livenessPassed: true, faceMatchScore: 0.91, idType: 'ng_drivers_licence', idLast4: '7A21', idPhotoUri: SAMPLE_ID_PHOTO, idPhotoOk: true, submittedAt: ago(3) }, reviewedAt: undefined, reviewedBy: undefined } };
     }
     if (a.id === 'art_d_tiler_2') {
       return { ...a, skills: a.skills.map((k) => ({ ...k, status: 'in_review' as const, decidedAt: undefined, reviewedBy: undefined, submittedAt: ago(21), reviewDueAt: ago(-3), video: { id: 'vid_demo_tiler', uri: 'demo-skill-video', durationSec: 486, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.9, recordedAt: ago(21), captureHash: 'demo2' } })) };
@@ -1751,7 +1754,7 @@ export const useStore = create<State>()(
           const lookup = await identityProvider.lookupId({ idType: input.idType, number: clean, claimedName: input.statedName });
           if (!lookup.ok) return fail(lookup.error ?? 'We could not verify that ID.');
           const video = await identityProvider.analyseSkillVideo({ uri: input.videoUri, durationSec: input.videoSec, identityRef: token });
-          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
+          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, videoUri: input.videoUri, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
           const problems = checkGuarantorSubmission(g, sub);
           if (problems.length) return fail(problems.join(' '));
           if (owner.phone.replace(/\D/g, '').slice(-10) === g.phone.replace(/\D/g, '').slice(-10) || namesMatch(owner.name, input.statedName)) return fail('A person can’t be their own guarantor.');
@@ -2247,7 +2250,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 7,
+      version: 8,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2271,7 +2274,7 @@ export const useStore = create<State>()(
         const oldMode = prev.settings?.themeMode as string | undefined;
         const themeMode = oldMode === 'light' ? 'blue' : oldMode === 'dark' ? 'black' : oldMode === 'white' || oldMode === 'black' || oldMode === 'blue' ? oldMode : 'white';
         // v6 → v7 (400 trades, 36 states, guarantor live checks, Sleek team reviews): fresh demo data, same settings.
-        if (version < 7) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
+        if (version < 8) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
         // v3 → v4: Sleek Services sellers, support tickets, provider log, platform settings. Admins sign in to the console, not the app.
         const fresh = initialData();
         const session = prev.session?.role === 'admin' ? {} : prev.session;

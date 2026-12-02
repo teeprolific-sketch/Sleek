@@ -133,7 +133,7 @@ export async function submitLink(deps: Deps, token: string, i: { statedName: str
   await deps.db.query('UPDATE media SET data = data || \'{"claimed":true}\' WHERE id = ANY($1)', [[video.id, photo.id]]);
   await mutatePro(deps, u0.id, (u) => {
     const g = u.guarantor as Guarantor;
-    const sub = { statedName: i.statedName.trim(), statedOccupation: i.statedOccupation.trim(), question: g.question ?? '', answer: i.answer.trim(), videoSec: i.videoSec, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, idType: i.idType, idLast4: clean.slice(-4), idPhotoUri: photo.data.uri, idPhotoOk: true };
+    const sub = { statedName: i.statedName.trim(), statedOccupation: i.statedOccupation.trim(), question: g.question ?? '', answer: i.answer.trim(), videoSec: i.videoSec, videoUri: video.data.uri, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, idType: i.idType, idLast4: clean.slice(-4), idPhotoUri: photo.data.uri, idPhotoOk: true };
     const problems = checkGuarantorSubmission(g, sub, deps.now());
     if (namesMatch(u.name, i.statedName)) problems.push('A person can’t be their own guarantor.');
     if (problems.length) throw ruleViolation(problems.join(' '), 'guarantor_check_failed');
@@ -147,7 +147,14 @@ export async function submitLink(deps: Deps, token: string, i: { statedName: str
 export async function guarantorQueue(deps: Deps, s: Session) {
   if (s.role !== 'admin') throw forbidden();
   const rows = await deps.db.query<{ data: Pro }>("SELECT data FROM users WHERE data->'guarantor'->>'check' = 'submitted'");
-  return rows.map(({ data: u }) => ({ userId: u.id, name: u.name, role: u.role, guarantor: { ...u.guarantor, link: undefined } })).sort((a, b) => (a.guarantor.submission?.submittedAt ?? '').localeCompare(b.guarantor.submission?.submittedAt ?? ''));
+  const out = await Promise.all(
+    rows.map(async ({ data: u }) => {
+      const sub = u.guarantor?.submission;
+      const sign = async (uri?: string) => (uri ? (await deps.storage.signDownload({ objectUri: uri })).url : undefined);
+      return { userId: u.id, name: u.name, role: u.role, videoUrl: await sign(sub?.videoUri), idPhotoUrl: await sign(sub?.idPhotoUri), guarantor: { ...u.guarantor, link: undefined, submission: sub && { ...sub, videoUri: undefined, idPhotoUri: undefined } } };
+    }),
+  );
+  return out.sort((a, b) => (a.guarantor.submission?.submittedAt ?? '').localeCompare(b.guarantor.submission?.submittedAt ?? ''));
 }
 
 export async function reviewGuarantor(deps: Deps, s: Session, i: { userId: string; decision: 'verified' | 'rejected'; note: string }) {

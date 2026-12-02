@@ -20,7 +20,9 @@ export async function verificationQueue(deps: Deps, s: Session) {
     for (const k of a.skills) if (waiting(k)) out.push({ artisanId: a.id, name: a.businessName ?? a.name, skill: k, highRisk: category(k.categoryId).risk === 'high' });
     for (const w of a.workers) for (const k of w.skills) if (waiting(k)) out.push({ artisanId: a.id, name: a.businessName ?? a.name, workerId: w.id, workerName: w.name, skill: k, highRisk: category(k.categoryId).risk === 'high' });
   }
-  return out.sort((x, y) => (x.skill.submittedAt ?? '').localeCompare(y.skill.submittedAt ?? ''));
+  out.sort((x, y) => (x.skill.submittedAt ?? '').localeCompare(y.skill.submittedAt ?? ''));
+  // Reviewers watch every video: give each one a short-lived signed link (10 minutes), never the raw storage address.
+  return Promise.all(out.map(async (q) => ({ ...q, skill: { ...q.skill, video: q.skill.video && { ...q.skill.video, uri: undefined } }, videoUrl: q.skill.video ? (await deps.storage.signDownload({ objectUri: q.skill.video.uri })).url : undefined })));
 }
 
 export async function reviewSkill(deps: Deps, s: Session, i: { artisanId: string; workerId?: string; categoryId: string; decision: 'approved' | 'rejected' | 'needs_more'; quality?: number; note: string; certificateChecked?: boolean }) {

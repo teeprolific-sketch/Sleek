@@ -28,6 +28,7 @@ const res = await build({
   jsxFragment: 'React.Fragment',
   write: false,
   plugins: [alias],
+  loader: { '.mp4': 'base64', '.webm': 'base64' },
   define: { 'process.env.NODE_ENV': '"production"' },
   logLevel: 'warning',
 });

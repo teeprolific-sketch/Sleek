@@ -186,11 +186,13 @@ describe('trust rules on the server', () => {
     const done = await h.call('POST', `/v1/guarantor/${token}`, undefined, { ...sub, videoMediaId: gv2.body.mediaId, idPhotoMediaId: photo2.body.mediaId });
     assert.equal(done.body.status, 'submitted', JSON.stringify(done.body));
     const gq = await h.call('GET', '/v1/admin/guarantors', admin);
-    assert.ok(gq.body.some((q: any) => q.userId === reg.body.userId));
+    const mine = gq.body.find((q: any) => q.userId === reg.body.userId);
+    assert.ok(mine?.videoUrl && mine.idPhotoUrl, 'the reviewer gets short-lived links to watch the video and see the ID photo');
     assert.equal((await h.call('POST', '/v1/admin/guarantors/decision', admin, { userId: reg.body.userId, decision: 'verified' })).status, 200);
     assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 422, 'still waiting for the skill review');
     const queue = await h.call('GET', '/v1/admin/verifications', admin);
-    assert.ok(queue.body.some((q: any) => q.artisanId === reg.body.userId), 'the Sleek team reviews every skill video');
+    const sv = queue.body.find((q: any) => q.artisanId === reg.body.userId);
+    assert.ok(sv?.videoUrl, 'the Sleek team watches every skill video (signed link)');
     assert.equal((await h.call('POST', '/v1/admin/verifications/decision', admin, { artisanId: reg.body.userId, categoryId: 'cleaner', decision: 'approved', quality: 4 })).status, 200);
     assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).body.online, true, 'live once the guarantor and a skill are approved');
     // a second account with the same NIN is refused

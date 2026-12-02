@@ -6,6 +6,49 @@ import { REVIEW_SLA_HOURS, reviewHoursLeft } from '../../../src/domain/verificat
 import { useStore } from '../../../src/store';
 import { runOp } from '../ops';
 import { Badge, Btn, done, Drawer, Empty, Gate, KV, Panel, ReasonModal, Tabs, when } from '../ui';
+import sampleMp4 from '../assets/sample-review.mp4';
+import sampleWebm from '../assets/sample-review.webm';
+
+/** A real recording can be played only if it is a reachable URL (signed link from storage). */
+const playable = (uri?: string) => !!uri && /^(https?:|blob:|data:video)/.test(uri);
+
+const sampleUrls: Record<string, string> = {};
+/** The demo's sample clip, served as a blob URL (WebM for Chromium/Firefox, MP4 for Safari). */
+function sampleSrc(kind: 'webm' | 'mp4'): string {
+  if (!sampleUrls[kind]) {
+    const bin = atob(kind === 'webm' ? sampleWebm : sampleMp4);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    sampleUrls[kind] = URL.createObjectURL(new Blob([bytes], { type: `video/${kind}` }));
+  }
+  return sampleUrls[kind];
+}
+
+/**
+ * The reviewer must watch the recording to the end before they can approve it.
+ * Playback speed can be changed from the player's menu for long (up to 10 minute) videos.
+ */
+function ReviewPlayer({ uri, seconds, label, onWatched, watched }: { uri?: string; seconds?: number; label: string; onWatched: () => void; watched: boolean }) {
+  const real = playable(uri);
+  return (
+    <div className="player">
+      {real ? (
+        <video key={uri} src={uri} controls playsInline preload="metadata" onEnded={onWatched} aria-label={label} />
+      ) : (
+        <video key="sample" controls playsInline preload="metadata" onEnded={onWatched} aria-label={label}>
+          <source src={sampleSrc('webm')} type="video/webm" />
+          <source src={sampleSrc('mp4')} type="video/mp4" />
+        </video>
+      )}
+      <div className="cap">
+        <span>
+          <b>{label}</b> · {real ? `${seconds ?? '?'}s recorded live in the app` : `sample clip: the demo can’t carry the real ${seconds ?? ''}s recording`}
+        </span>
+        {watched ? <span className="watched">Watched ✓</span> : <span>Watch to the end to approve</span>}
+      </div>
+    </div>
+  );
+}
 
 interface AuditItem {
   key: string;
@@ -33,6 +76,7 @@ interface ReviewItem {
   submittedAt: string;
   highRisk: boolean;
   videoSec?: number;
+  videoUri?: string;
   face?: number;
   guarantor?: Guarantor;
 }
@@ -51,7 +95,9 @@ export function Verification() {
   const s = useStore();
   const [tab, setTab] = React.useState<'review' | 'pending' | 'revoked' | 'confirmed'>('review');
   const [revoke, setRevoke] = React.useState<AuditItem | null>(null);
-  const [open, setOpen] = React.useState<ReviewItem | null>(null);
+  const [open, setOpenItem] = React.useState<ReviewItem | null>(null);
+  const [watched, setWatched] = React.useState<Record<string, boolean>>({});
+  const setOpen = (i: ReviewItem | null) => setOpenItem(i);
   const [reject, setReject] = React.useState<{ item: ReviewItem; decision: 'rejected' | 'needs_more' } | null>(null);
 
   // ---- review queue (before work) ----
@@ -59,13 +105,13 @@ export function Verification() {
   const pros = [...s.artisans.map((a) => ({ u: a, account: a.businessName ?? a.name })), ...s.sellers.map((x) => ({ u: x, account: `${x.businessName} (seller)` })), ...s.couriers.map((x) => ({ u: x, account: `${x.name} (rider)` }))];
   for (const { u, account } of pros) {
     const g = u.guarantor;
-    if (g?.check === 'submitted' && g.submission) queue.push({ key: `${u.id}:g`, kind: 'guarantor', userId: u.id, who: g.name, account, submittedAt: g.submission.submittedAt, highRisk: false, videoSec: g.submission.videoSec, face: g.submission.faceMatchScore, guarantor: g });
+    if (g?.check === 'submitted' && g.submission) queue.push({ key: `${u.id}:g`, kind: 'guarantor', userId: u.id, who: g.name, account, submittedAt: g.submission.submittedAt, highRisk: false, videoSec: g.submission.videoSec, videoUri: g.submission.videoUri, face: g.submission.faceMatchScore, guarantor: g });
     if (u.role !== 'artisan') continue;
     const skills = [...u.skills.map((k) => ({ k, w: undefined as undefined | { id: string; name: string } })), ...u.workers.flatMap((w) => w.skills.map((k) => ({ k, w: { id: w.id, name: w.name } })))];
     for (const { k, w } of skills) {
       if (k.status !== 'in_review' && k.status !== 'submitted') continue;
       const cat = category(k.categoryId);
-      queue.push({ key: `${u.id}:${w?.id ?? ''}:${k.categoryId}`, kind: 'skill', userId: u.id, workerId: w?.id, categoryId: k.categoryId, who: w?.name ?? u.name, account, submittedAt: k.submittedAt ?? new Date().toISOString(), highRisk: cat.risk === 'high', videoSec: k.video?.durationSec, face: k.video?.faceMatchScore });
+      queue.push({ key: `${u.id}:${w?.id ?? ''}:${k.categoryId}`, kind: 'skill', userId: u.id, workerId: w?.id, categoryId: k.categoryId, who: w?.name ?? u.name, account, submittedAt: k.submittedAt ?? new Date().toISOString(), highRisk: cat.risk === 'high', videoSec: k.video?.durationSec, videoUri: k.video?.uri, face: k.video?.faceMatchScore });
     }
   }
   queue.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
@@ -155,7 +201,7 @@ export function Verification() {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <Btn sm kind="ghost" onClick={() => setOpen(i)}>
-                          Open
+                          ▶ Watch & decide
                         </Btn>
                       </td>
                     </tr>
@@ -221,6 +267,7 @@ export function Verification() {
 
       {open ? (
         <Drawer title={open.kind === 'guarantor' ? `Guarantor: ${open.who}` : `${category(open.categoryId!).name}: ${open.who}`} sub={open.kind === 'guarantor' ? `Vouching for ${open.account}` : open.account} onClose={() => setOpen(null)}>
+          <ReviewPlayer uri={open.videoUri} seconds={open.videoSec} label={open.kind === 'guarantor' ? 'Guarantor’s live video' : `${category(open.categoryId!).name} skill video`} watched={!!watched[open.key]} onWatched={() => setWatched((w) => ({ ...w, [open.key]: true }))} />
           {open.kind === 'guarantor' && open.guarantor?.submission ? (
             <KV
               rows={[
@@ -252,7 +299,7 @@ export function Verification() {
           </div>
           <Gate perm="verify.decide">
             <div className="row">
-              <Btn kind="good" onClick={() => approve(open)}>
+              <Btn kind="good" disabled={!watched[open.key]} title={watched[open.key] ? undefined : 'Watch the whole video first'} onClick={() => approve(open)}>
                 {open.kind === 'guarantor' ? 'Verify guarantor' : 'Approve skill'}
               </Btn>
               {open.kind === 'skill' ? (

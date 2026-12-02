@@ -215,3 +215,10 @@ tr:last-child td { border-bottom: 0; }
   .drawer { animation: slide 0.18s ease-out; }
   @keyframes slide { from { transform: translateX(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 }
+
+/* Review video player */
+.player { background: #04122B; border-radius: 12px; overflow: hidden; flex-shrink: 0; }
+.player video { display: block; width: 100%; max-height: 420px; background: #04122B; }
+.player .cap { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; color: #BAE6FD; font-size: 12.5px; }
+.player .cap b { color: #fff; font-weight: 600; }
+.watched { color: var(--good, #15803D); font-weight: 600; }

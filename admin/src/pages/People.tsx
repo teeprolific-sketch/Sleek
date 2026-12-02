@@ -114,6 +114,7 @@ function PersonDrawer({ p, onClose }: { p: Person; onClose: () => void }) {
           ],
           ['Email', 'email' in p && p.email ? p.email : '—'],
           ['Signed in with', p.authProvider ?? 'phone'],
+          ...(p.role === 'customer' && p.guardian ? ([['Parent or guardian', `${p.guardian.name} · consent recorded ${when(p.guardian.consentAt)}`]] as [string, React.ReactNode][]) : []),
           ['Age', p.dateOfBirth ? <span>{ageOn(p.dateOfBirth)}{isMinor(p) ? <> <Badge tone="warn">Under 18: guardian rules apply</Badge></> : null}</span> : '—'],
           ...(p.role !== 'customer' ? ([['Guarantor', p.guarantor ? `${p.guarantor.name} · ${p.guarantor.relationship} · ${p.guarantor.occupation} · ${p.guarantor.status}` : 'None yet'], ['Account opened', p.activatedAt ? when(p.activatedAt) : 'Not yet: onboarding unfinished']] as [string, React.ReactNode][]) : []),
           ...(p.role === 'artisan' && p.accountType !== 'individual' ? ([['CAC', p.business?.cacNumber ?? (p.accountType === 'agency' && p.business?.cacPending ? 'Not registered yet (flagged)' : 'Not needed')]] as [string, React.ReactNode][]) : []),

@@ -247,7 +247,7 @@ export function findByGuarantorToken(s: { artisans: Artisan[]; sellers: Seller[]
 export interface Actions {
   completeOnboarding(): void;
   signInDemo(kind: 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider'): void;
-  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; dateOfBirth?: string; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[] }): Result;
+  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; dateOfBirth?: string; guardian?: { name: string; phone: string }; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[] }): Result;
   /** Guarantor for professional accounts; they confirm with an SMS code. Returns the (simulated) code sent to them. */
   setGuarantor(g: { name: string; phone: string; relationship: string; occupation: string }): Result<string>;
   confirmGuarantor(code: string): Result;
@@ -790,7 +790,7 @@ export const useStore = create<State>()(
           sendEmail(email.trim(), 'Your Sleek confirmation code', `Your code is ${code}. It expires in 10 minutes. Sleek staff will never ask you for it.`);
           return code;
         },
-        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents, dateOfBirth }) => {
+        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents, dateOfBirth, guardian }) => {
           const tooYoung = ageProblem(role === 'customer' ? 'customer' : role === 'seller' ? 'seller' : role === 'rider' ? 'rider' : accountType ?? 'individual', dateOfBirth);
           if (tooYoung) return fail(tooYoung);
           const digits = rawPhone.replace(/\D/g, '');
@@ -825,8 +825,18 @@ export const useStore = create<State>()(
             if (!referrer) return fail('That referral code wasn’t found. Check it, or leave it empty.');
           }
           const id = uid(role === 'customer' ? 'cus' : 'art');
+          let guardianRec: Customer['guardian'];
+          if (role === 'customer' && isMinor({ dateOfBirth })) {
+            // 16–17: a parent or guardian consents (NDPA) and is told by SMS.
+            const gd = (guardian?.phone ?? '').replace(/\D/g, '');
+            if ((guardian?.name ?? '').trim().split(/\s+/).length < 2) return fail('You’re under 18: enter your parent or guardian’s full name.');
+            if (!/^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(gd)) return fail('Enter your parent or guardian’s Nigerian mobile number.');
+            if (gd.slice(-10) === digits.slice(-10)) return fail('Your parent or guardian’s number must be different from yours.');
+            guardianRec = { name: guardian!.name.trim(), phone: guardian!.phone.trim(), consentAt: nowIso() };
+            logProvider('sms', 'guardian_notice', `${providerInfo('sms').name}: parent/guardian told about ${name.split(' ')[0]}’s new Sleek customer account (•••• ${gd.slice(-4)})`);
+          }
           if (role === 'customer') {
-            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, identity: emptyIdentity(), area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: stateOf(city) }] };
+            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, guardian: guardianRec, identity: emptyIdentity(), area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: stateOf(city) }] };
             set((s) => ({ customers: [...s.customers, c] }));
           } else {
             const a: Artisan = {

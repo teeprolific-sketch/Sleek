@@ -11,7 +11,7 @@
  * each set of terms explains them from that side's point of view.
  */
 
-export const POLICY_VERSION = '2026-12-02';
+export const POLICY_VERSION = '2026-12-02b';
 
 export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -49,10 +49,10 @@ function about(who: Who, title: string): PolicySection {
       `These are the ${title} between you and ${ENTITY} (“Sleek”, “we”, “us”). They apply when you use Sleek as ${role}. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.`,
       'By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.',
       who === 'customer'
-        ? 'You must be at least 18 years old to open a customer account, because customers pay for work and invite professionals to their address. Someone younger can ask a parent or guardian to book for them.'
+        ? 'You must be at least 16 years old to use Sleek. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to you using Sleek. [Sleek’s lawyer to confirm the minimum age and the under-18 rules.]'
         : who === 'agency'
           ? 'Agency and enterprise accounts must be opened by an adult (18 or over) with authority to bind the business, such as a director or owner.'
-          : 'You must be at least 16 years old to offer a service, sell or deliver on Sleek. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]',
+          : 'You must be at least 16 years old to use Sleek, including to offer a service, sell or deliver. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]',
       who === 'team' || who === 'seller' || who === 'rider' ? 'You don’t need a registered business (CAC) to use Sleek as a team, a seller or a delivery partner. You can add a CAC number if you have one.' : 'You must use Sleek in your own name, or in the name of a business you are allowed to act for.',
       'Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.',
       'Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).',
@@ -567,6 +567,18 @@ const RIDER_RULES: PolicySection[] = [
   },
 ];
 
+const CUSTOMER_UNDER_18: PolicySection = {
+  heading: 'If you are under 18',
+  body: [
+    'You can book jobs on Sleek from age 16. If you are 16 or 17, these extra rules protect you.',
+    'When you sign up, you give the name and phone number of your parent or legal guardian, and you confirm that they agree to you using Sleek. Sleek texts them to let them know. They can ask Sleek to close your account or see your data at any time.',
+    'When a professional comes to your home, an adult (your parent, guardian or another adult who lives there) should be present for the whole job.',
+    'Payments, refunds, splits and disputes work exactly as for adults. Refunds go back to the card or account you paid from.',
+    'If you ever feel unsafe, stop the job, leave or ask the professional to leave, and use SOS in the app. Sleek treats any report involving a young person as urgent.',
+    '[Sleek’s lawyer to confirm these rules, including whether contracts with 16- and 17-year-olds need a parent or guardian to agree to them.]',
+  ],
+};
+
 const UNDER_18: PolicySection = {
   heading: 'If you are under 18',
   body: [
@@ -686,10 +698,10 @@ export const POLICIES: Policy[] = [
       {
         heading: 'Age, children and young professionals',
         body: [
-          'We ask everyone for their date of birth. Customer accounts are for people aged 18 and over. Professional accounts (artisans, teams, sellers and delivery partners) are for people aged 16 and over; agencies must be run by an adult. Children under 16 cannot open any Sleek account, and guarantors must be adults.',
-          'For a professional aged 16 or 17, we process their personal data with the consent of their parent or legal guardian, as the NDPA requires for children. That parent or guardian must be their guarantor and gives consent in their live check. The guardian can ask to see, correct or delete the young person’s data, and can withdraw consent, which closes the account.',
+          'We ask everyone for their date of birth. Nobody under 16 can open a Sleek account. From 16 you can book jobs, offer a service, sell or deliver. Agencies must be run by an adult, and guarantors must be adults.',
+          'For anyone aged 16 or 17, we process their personal data with the consent of their parent or legal guardian, as the NDPA requires for children. A customer names their parent or guardian at sign-up, and we text that parent or guardian. A professional’s parent or guardian must be their guarantor and gives consent in their live check. The guardian can ask to see, correct or delete the young person’s data, and can withdraw consent, which closes the account.',
           'We collect no more about a young professional than about an adult, and we never use their data for marketing without their guardian’s consent. Their date of birth is seen only by the Sleek team, not by customers. Sleek uses it to apply the under-18 rules (no high-risk trades, work only between 7am and 7pm, and deliveries by bicycle only).',
-          'Artisans may provide services to households with children (for example tutoring or childcare), but children cannot book or pay. [Sleek’s lawyer to confirm the age rules and the NDPA consent approach.]',
+          'We also collect the name and phone number of a 16- or 17-year-old customer’s parent or guardian, only to tell them about the account and to act on their requests. Artisans may provide services to households with younger children (for example tutoring or childcare), but children under 16 cannot use Sleek. [Sleek’s lawyer to confirm the age rules and the NDPA consent approach.]',
         ],
       },
       { heading: 'Changes', body: ['We will tell you in the app and by email before material changes take effect, and ask you to agree again where the law requires it.'] },
@@ -699,7 +711,7 @@ export const POLICIES: Policy[] = [
     id: 'customer',
     title: 'Customer Terms',
     summary: 'How booking and paying works for customers, what happens with cancellations, refunds, splits and disputes, Sleek Protection, and the rules both sides follow.',
-    sections: [about('customer', 'Customer Terms'), DEFINITIONS, howItWorks('customer'), VERIFICATION_CUSTOMER, CUSTOMER_DUTIES, money('customer'), protectPay('customer'), cancellations('customer'), ...refundsAndSplits('customer'), guarantee('customer'), ratings('customer'), CONDUCT, safety('customer'), penalties('customer'), SUSPENSION, privacySummary(), lawAndContact()],
+    sections: [about('customer', 'Customer Terms'), DEFINITIONS, howItWorks('customer'), VERIFICATION_CUSTOMER, CUSTOMER_UNDER_18, CUSTOMER_DUTIES, money('customer'), protectPay('customer'), cancellations('customer'), ...refundsAndSplits('customer'), guarantee('customer'), ratings('customer'), CONDUCT, safety('customer'), penalties('customer'), SUSPENSION, privacySummary(), lawAndContact()],
   },
   proTerms('artisan', 'Artisan Terms', 'For individual artisans: verification (ID, two-phase guarantor, skill videos reviewed by Sleek), your fees and Sleek’s 20%, getting paid, cancellations, refunds, splits, disputes and penalties.', []),
   proTerms('team', 'Team Account Terms', 'For teams: full verification for the owner and every worker (no CAC needed), running jobs with workers, fees and Sleek’s 20%, refunds, splits, disputes and penalties.', [TEAM_RULES]),

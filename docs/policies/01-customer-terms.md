@@ -1,6 +1,6 @@
 # Customer Terms
 
-_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 How booking and paying works for customers, what happens with cancellations, refunds, splits and disputes, Sleek Protection, and the rules both sides follow.
 
@@ -8,7 +8,7 @@ How booking and paying works for customers, what happens with cancellations, ref
 
 - These are the Customer Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as a customer. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
 - By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.
-- You must be at least 18 years old to open a customer account, because customers pay for work and invite professionals to their address. Someone younger can ask a parent or guardian to book for them.
+- You must be at least 16 years old to use Sleek. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to you using Sleek. [Sleek’s lawyer to confirm the minimum age and the under-18 rules.]
 - You must use Sleek in your own name, or in the name of a business you are allowed to act for.
 - Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.
 - Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).
@@ -49,6 +49,15 @@ How booking and paying works for customers, what happens with cancellations, ref
 - The name on the ID must match your account name, and you photograph the physical card or passport with the Sleek camera (not a screen, scan or photocopy). Sleek checks it with the issuing authority through a licensed partner and keeps only the result and the last 4 characters.
 - One person can have one customer account. Booking for someone else (for example a parent) is allowed, but you remain responsible for the booking, the payment and the behaviour of the people at the address.
 - Every artisan, worker, seller and rider you meet on Sleek has passed identity checks, a two-phase guarantor check and (for artisans) a skill video reviewed by the Sleek team. Verification lowers risk but cannot remove it; see “Safety”.
+
+## If you are under 18
+
+- You can book jobs on Sleek from age 16. If you are 16 or 17, these extra rules protect you.
+- When you sign up, you give the name and phone number of your parent or legal guardian, and you confirm that they agree to you using Sleek. Sleek texts them to let them know. They can ask Sleek to close your account or see your data at any time.
+- When a professional comes to your home, an adult (your parent, guardian or another adult who lives there) should be present for the whole job.
+- Payments, refunds, splits and disputes work exactly as for adults. Refunds go back to the card or account you paid from.
+- If you ever feel unsafe, stop the job, leave or ask the professional to leave, and use SOS in the app. Sleek treats any report involving a young person as urgent.
+- [Sleek’s lawyer to confirm these rules, including whether contracts with 16- and 17-year-olds need a parent or guardian to agree to them.]
 
 ## What Sleek expects from you as a customer
 

@@ -4,7 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
-import { Avatar, Button, Icon, Row, Screen, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Icon, Row, Screen, Txt } from '../../components/ui';
+import { isMinor } from '../../domain/age';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
 import { tradeFees } from '../../domain/fees';
@@ -156,6 +157,11 @@ export default function Book() {
         <Txt v="small" color={c.danger} style={{ marginTop: space.md }}>
           {error}
         </Txt>
+      ) : null}
+      {isMinor(me) ? (
+        <View style={{ marginTop: space.lg }}>
+          <Banner tone="info" icon="people-outline" body="You’re under 18: an adult (your parent, guardian or another adult in the home) should be there when the professional comes." />
+        </View>
       ) : null}
       <Txt v="tiny" muted style={{ marginTop: space.lg }}>
         Your address and number stay private until a payment is protected in Sleek Protect Pay.

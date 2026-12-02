@@ -1,6 +1,6 @@
 # Team Account Terms
 
-_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For teams: full verification for the owner and every worker (no CAC needed), running jobs with workers, fees and Sleek’s 20%, refunds, splits, disputes and penalties.
 
@@ -8,7 +8,7 @@ For teams: full verification for the owner and every worker (no CAC needed), run
 
 - These are the Team Account Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as a team account. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
 - By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.
-- You must be at least 16 years old to offer a service, sell or deliver on Sleek. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]
+- You must be at least 16 years old to use Sleek, including to offer a service, sell or deliver. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]
 - You don’t need a registered business (CAC) to use Sleek as a team, a seller or a delivery partner. You can add a CAC number if you have one.
 - Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.
 - Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).

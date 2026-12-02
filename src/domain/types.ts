@@ -220,9 +220,11 @@ export interface Customer {
   city: string;
   addresses: Address[];
   joinedAt: ISODate;
-  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
   dateOfBirth?: string;
   identity?: IdentityVerification;
+  /** Customers aged 16–17: the parent or guardian who consented (told by SMS). */
+  guardian?: { name: string; phone: string; consentAt: ISODate };
   /** Saved / favourite artisans. */
   favourites?: ID[];
   prefs?: MatchingPrefs;
@@ -313,7 +315,7 @@ export interface Artisan {
   /** Weekly working hours, 0 = Sunday. */
   workingHours: Record<number, { start: number; end: number } | null>;
   joinedAt: ISODate;
-  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
   dateOfBirth?: string;
   avatarColor: string;
   payoutAccount?: PayoutAccount;
@@ -388,7 +390,7 @@ export interface Seller {
   area: string;
   city: string;
   joinedAt: ISODate;
-  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
   dateOfBirth?: string;
   identity: IdentityVerification;
   cacNumber?: string;
@@ -418,7 +420,7 @@ export interface Courier {
   area: string;
   city: string;
   joinedAt: ISODate;
-  /** Date of birth (YYYY-MM-DD). Professionals must be 12+, customers 18+; under-18s get extra protections. */
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
   dateOfBirth?: string;
   identity: IdentityVerification;
   guarantor?: Guarantor;

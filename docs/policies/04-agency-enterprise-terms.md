@@ -1,6 +1,6 @@
 # Agency & Enterprise Terms
 
-_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For agencies and companies: CAC and director verification, staff verification, larger contracts, fees and Sleek’s 20%, refunds, splits, disputes and penalties.
 

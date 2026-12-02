@@ -1,6 +1,6 @@
 # Sleek Privacy Policy
 
-_Version 2026-12-02 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-02b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 What Sleek collects about everyone who uses it (including guarantors), why, who sees it, how long it is kept and your rights. Applies to every account.
 
@@ -77,10 +77,10 @@ What Sleek collects about everyone who uses it (including guarantors), why, who 
 
 ## Age, children and young professionals
 
-- We ask everyone for their date of birth. Customer accounts are for people aged 18 and over. Professional accounts (artisans, teams, sellers and delivery partners) are for people aged 16 and over; agencies must be run by an adult. Children under 16 cannot open any Sleek account, and guarantors must be adults.
-- For a professional aged 16 or 17, we process their personal data with the consent of their parent or legal guardian, as the NDPA requires for children. That parent or guardian must be their guarantor and gives consent in their live check. The guardian can ask to see, correct or delete the young person’s data, and can withdraw consent, which closes the account.
+- We ask everyone for their date of birth. Nobody under 16 can open a Sleek account. From 16 you can book jobs, offer a service, sell or deliver. Agencies must be run by an adult, and guarantors must be adults.
+- For anyone aged 16 or 17, we process their personal data with the consent of their parent or legal guardian, as the NDPA requires for children. A customer names their parent or guardian at sign-up, and we text that parent or guardian. A professional’s parent or guardian must be their guarantor and gives consent in their live check. The guardian can ask to see, correct or delete the young person’s data, and can withdraw consent, which closes the account.
 - We collect no more about a young professional than about an adult, and we never use their data for marketing without their guardian’s consent. Their date of birth is seen only by the Sleek team, not by customers. Sleek uses it to apply the under-18 rules (no high-risk trades, work only between 7am and 7pm, and deliveries by bicycle only).
-- Artisans may provide services to households with children (for example tutoring or childcare), but children cannot book or pay. [Sleek’s lawyer to confirm the age rules and the NDPA consent approach.]
+- We also collect the name and phone number of a 16- or 17-year-old customer’s parent or guardian, only to tell them about the account and to act on their requests. Artisans may provide services to households with younger children (for example tutoring or childcare), but children under 16 cannot use Sleek. [Sleek’s lawyer to confirm the age rules and the NDPA consent approach.]
 
 ## Changes
 

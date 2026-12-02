@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Banner, Button, Field, Icon, Row, Screen, Spacer, Steps, Txt } from '../../components/ui';
 import { LocationSelect, Select } from '../../components/Select';
-import { ageProblem, MIN_PRO_AGE } from '../../domain/age';
+import { ageProblem, isMinor, MIN_PRO_AGE } from '../../domain/age';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 import type { ArtisanAccountType, AuthProvider } from '../../domain/types';
@@ -49,6 +49,9 @@ export default function RoleSelect() {
   const [area, setArea] = useState('');
   const [referral, setReferral] = useState('');
   const [dob, setDob] = useState({ d: '', m: '', y: '' });
+  const [guardianName, setGuardianName] = useState('');
+  const [guardianPhone, setGuardianPhone] = useState('');
+  const [guardianOk, setGuardianOk] = useState(false);
   const dateOfBirth = dob.d && dob.m && dob.y ? `${dob.y}-${dob.m.padStart(2, '0')}-${dob.d.padStart(2, '0')}` : undefined;
   const [agreed, setAgreed] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +71,10 @@ export default function RoleSelect() {
     if (choice === 'agency' && business.trim().length < 2) return 'Enter your agency or company name.';
     const ageErr = ageProblem(choice, dateOfBirth);
     if (ageErr) return ageErr;
+    if (choice === 'customer' && isMinor({ dateOfBirth })) {
+      if (guardianName.trim().split(/\s+/).length < 2 || guardianPhone.replace(/\D/g, '').length < 10) return 'You’re under 18: add your parent or guardian’s full name and phone number.';
+      if (!guardianOk) return 'Confirm that your parent or guardian agrees.';
+    }
     if (!PHONE_RE.test(digits)) return 'Enter a valid Nigerian mobile number. It’s needed for job alerts and for the other side to reach you after payment.';
     if ((pro || email.trim()) && !EMAIL_RE.test(email.trim())) return pro ? 'Enter a valid email. Your verification results are sent there.' : 'Check your email address, or leave it empty.';
     if (!city) return 'Choose your state and city.';
@@ -89,6 +96,7 @@ export default function RoleSelect() {
       area: area.trim(),
       referralCode: referral.trim() || undefined,
       dateOfBirth,
+      guardian: choice === 'customer' && isMinor({ dateOfBirth }) ? { name: guardianName, phone: guardianPhone } : undefined,
       authProvider: provider,
       consents: required.map((id) => ({ policyId: id, version: POLICY_VERSION, at })),
     });
@@ -186,8 +194,22 @@ export default function RoleSelect() {
         </View>
       </Row>
       <Txt v="small" muted style={{ marginTop: -6, marginBottom: space.md }}>
-        {choice === 'customer' ? 'Customers must be 18 or over.' : `You must be ${MIN_PRO_AGE} or over to offer a service. If you’re under 18, your parent or guardian is your guarantor and some limits apply.`}
+        {choice === 'customer' ? `You must be ${MIN_PRO_AGE} or over to use Sleek.` : `You must be ${MIN_PRO_AGE} or over to use Sleek. If you’re under 18, your parent or guardian is your guarantor and some limits apply.`}
       </Txt>
+      {choice === 'customer' && isMinor({ dateOfBirth }) ? (
+        <View style={{ marginBottom: space.md }}>
+          <Banner tone="info" icon="people-outline" title="You’re under 18" body="Add your parent or guardian. They must agree to you using Sleek, and we’ll text them to let them know. When a professional comes to your home, an adult should be there too." />
+          <Spacer h={8} />
+          <Field label="Parent or guardian’s full name" value={guardianName} onChangeText={setGuardianName} autoCapitalize="words" />
+          <Field label="Parent or guardian’s phone number" value={guardianPhone} onChangeText={setGuardianPhone} keyboardType="phone-pad" placeholder="0803 123 4567" />
+          <Pressable onPress={() => setGuardianOk(!guardianOk)} accessibilityRole="checkbox" accessibilityState={{ checked: guardianOk }} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
+            <Icon name={guardianOk ? 'checkbox' : 'square-outline'} size={22} color={guardianOk ? c.primary : c.textMuted} />
+            <Txt v="small" style={{ flex: 1 }}>
+              My parent or guardian knows about this account and agrees to me using Sleek.
+            </Txt>
+          </Pressable>
+        </View>
+      ) : null}
       {needsBusiness ? <Field label={choice === 'seller' ? 'Shop name (optional)' : choice === 'team' ? 'Team name (optional)' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'seller' ? 'e.g. Ladipo Spares' : choice === 'team' ? 'e.g. BrightClean Team' : 'e.g. BuildPro Services Ltd'} hint={choice === 'agency' ? undefined : 'You don’t need a registered business. Leave it empty to use your own name.'} /> : null}
       {!phoneKnown ? <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="0803 123 4567" keyboardType="phone-pad" hint="We send a code to confirm it." /> : null}
       {!emailKnown ? <Field label={pro ? 'Email' : 'Email (optional)'} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /> : null}

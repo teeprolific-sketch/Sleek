@@ -3,8 +3,8 @@ import type { Category } from './types';
 /**
  * Age rules.
  *
- * - Anyone 16 or older can offer a service, sell or deliver on Sleek.
- * - Customers (who pay and invite people to their address) must be 18+.
+ * - Nobody under 16 can use Sleek. From 16 you can book a job, offer a service, sell or deliver.
+ * - Customers aged 16–17 name a parent or guardian who consents (NDPA) and is told by SMS.
  * - Agencies must be run by an adult (company directors must be 18+).
  *
  * Under-18 professionals (16 and 17) get extra protection (Sleek defaults, to be confirmed
@@ -18,7 +18,7 @@ import type { Category } from './types';
  */
 export const MIN_PRO_AGE = 16;
 export const ADULT_AGE = 18;
-export const MIN_CUSTOMER_AGE = 18;
+export const MIN_CUSTOMER_AGE = 16;
 export const MINOR_HOURS = { start: 7, end: 19 };
 export const GUARDIAN_RELATIONSHIP = 'Parent or legal guardian';
 
@@ -43,9 +43,9 @@ export function ageProblem(kind: 'customer' | 'individual' | 'team' | 'agency' |
   const age = ageOn(dateOfBirth, now);
   if (age === undefined) return 'Enter your date of birth.';
   if (age > 110) return 'Check your date of birth.';
-  if (kind === 'customer' && age < MIN_CUSTOMER_AGE) return `Customer accounts are for people aged ${MIN_CUSTOMER_AGE} and over, because customers pay and invite professionals to their address. Ask a parent or guardian to book for you.`;
+  if (kind === 'customer' && age < MIN_CUSTOMER_AGE) return `You must be at least ${MIN_CUSTOMER_AGE} to use Sleek. Ask a parent or guardian to book for you.`;
   if (kind === 'agency' && age < ADULT_AGE) return 'Agency accounts must be opened by an adult (18 or over). You can join as an individual artisan or a team instead.';
-  if (age < MIN_PRO_AGE) return `You must be at least ${MIN_PRO_AGE} to offer a service on Sleek.`;
+  if (age < MIN_PRO_AGE) return `You must be at least ${MIN_PRO_AGE} to use Sleek.`;
   return null;
 }
 

@@ -11,7 +11,7 @@
  * each set of terms explains them from that side's point of view.
  */
 
-export const POLICY_VERSION = '2026-12-03';
+export const POLICY_VERSION = '2026-12-03b';
 
 export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -35,7 +35,7 @@ const SUPPORT = 'Support in the app (Help → Talk to Support), [support email] 
 const PAY_PARTNER = '[name of licensed payment partner]';
 
 const PENALTY_NOTE =
-  'Penalties are Sleek’s standard defaults. Sleek can change them with at least 14 days’ notice in the app and by email, and applies them the same way to everyone, using the job timeline, chat history, check-ins, photos and payment records. You can appeal any penalty through Support within 7 days (see “Suspension, appeals and closing your account”).';
+  'Penalties are Sleek’s standard defaults. Sleek can change them with at least 14 days’ notice in the app and by email, and applies them the same way to everyone, using the job timeline, chat history, check-ins, photos and payment records. You can appeal any penalty through Support within 14 days (see “Suspension, appeals and closing your account”).';
 
 // ---------------------------------------------------------------------------
 // Shared building blocks (worded for the reader)
@@ -339,7 +339,7 @@ function disputes(who: Who): PolicySection {
       'A member of the Sleek team reviews everything: the chat, the agreed price and scope, the job timeline, check-ins, before and after photos, voice notes, delivery photos and the history of both accounts. Messages sent outside Sleek cannot be verified and carry less weight.',
       'Possible decisions: release the full amount to the artisan or seller; refund the customer in full; split the money (see Splits); ask the artisan to come back and fix the work within an agreed time before release; or arrange for another verified artisan to fix it, paid from the money in Sleek Protect Pay or under Sleek Protection.',
       'Sleek aims to decide within 3 working days of receiving both sides’ evidence, and tells both sides the decision and the reason in writing in the app. [Sleek to confirm the published decision time.]',
-      'Appeal: either side can appeal once within 7 days, with new information. A senior member of the Sleek team who was not involved reviews it, and their decision is final within Sleek.',
+      'Appeal: either side can appeal once within 14 days, with new information. A senior member of the Sleek team who was not involved reviews it, and their decision is final within Sleek.',
       'Sleek’s decision is about the money in Sleek Protect Pay. It does not stop either side from going to the Federal Competition and Consumer Protection Commission (FCCPC), a consumer protection agency, mediation or the courts.',
       'Lying, editing photos, threatening the other side or pressuring them to close a dispute leads to the dispute being decided against you and to suspension.',
     ],
@@ -457,7 +457,7 @@ const SUSPENSION: PolicySection = {
   body: [
     'Sleek can suspend an account straight away to protect people or money (for example during a safety investigation, suspected fraud or a serious complaint). Otherwise Sleek warns you first and gives you a chance to respond.',
     'You are told the reason for a suspension or removal in the app and by email, unless telling you would put someone at risk or break the law.',
-    'Appeals: reply through Support within 7 days. A member of the Sleek team who did not make the original decision reviews it and replies within [5 working days].',
+    'Appeals: reply through Support within 14 days. A member of the Sleek team who did not make the original decision reviews it and replies within [5 working days].',
     'While suspended you cannot accept new work or bookings. Money already earned for completed work is still paid, unless it is paused for an open dispute, chargeback or investigation.',
     'You can close your account at any time in Settings once you have no open jobs, orders, disputes or payouts. Sleek keeps some records after closure where the law requires it (see the Privacy Policy).',
     'Sleek can close an account for serious or repeated breaches of these terms, or if Sleek stops offering its service, with notice where possible. Money owed to you is paid out, less any amounts you owe under these terms.',

@@ -1,6 +1,6 @@
 # Sleek Privacy Policy
 
-_Version 2026-12-03 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-03b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 What Sleek collects about everyone who uses it (including guarantors), why, who sees it, how long it is kept and your rights. Applies to every account.
 

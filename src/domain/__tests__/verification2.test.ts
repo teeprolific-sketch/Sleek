@@ -257,3 +257,12 @@ describe('protection wording', () => {
     expect(all).not.toMatch(/Sleek holds|held by Sleek|held safely by Sleek|money is held/i);
   });
 });
+
+describe('appeals', () => {
+  it('gives 14 days to appeal everywhere', () => {
+    const all = JSON.stringify(ALL_POLICIES);
+    expect(all).not.toMatch(/appeal[^.]{0,60}within 7 days|Appeals: reply through Support within 7 days/i);
+    expect(all).toContain('appeal once within 14 days');
+    expect(all).toContain('Appeals: reply through Support within 14 days');
+  });
+});

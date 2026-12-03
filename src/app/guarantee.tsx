@@ -95,7 +95,7 @@ export default function Guarantee() {
       </Section>
 
       <View style={{ marginTop: space.lg }}>
-        <Banner tone="info" icon="information-circle-outline" body="We don’t promise every problem will be covered, but we do promise a fair look at every claim, a decision with a reason, and a second review if you disagree. The full rules are in your Customer Terms." />
+        <Banner tone="info" icon="information-circle-outline" body="We don’t promise every problem will be covered, but we do promise a fair look at every claim, a decision with a reason, and a second review if you disagree (ask within 14 days). The full rules are in your Customer Terms." />
       </View>
       <Button variant="ghost" title="Read the full terms" style={{ marginTop: space.md }} onPress={() => router.push('/policies')} />
     </Screen>

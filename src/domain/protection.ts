@@ -22,6 +22,12 @@ export function protectionEligible(job: Pick<Job, 'pricePool' | 'escrow'>, artis
   return { eligible: true };
 }
 
+/** Whether jobs in this trade with this artisan get Sleek Protection (for jobs up to the size limit). */
+export function artisanCovered(artisan: Artisan, category: Category, now: number): { covered: boolean; reason?: string } {
+  const r = protectionEligible({ pricePool: { offers: [], locked: { amount: 1, by: 'customer', at: '' } } as unknown as Job['pricePool'], escrow: { state: 'none', amount: 1 } as Job['escrow'] }, artisan, category, now);
+  return { covered: r.eligible, reason: r.reason };
+}
+
 export function protectionWindow(job: Job): { open: boolean; until?: string } {
   if (job.status !== 'completed' || !job.escrow.releasedAt) return { open: false };
   const until = new Date(new Date(job.escrow.releasedAt).getTime() + PROTECTION_DAYS * 86_400_000).toISOString();

@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { WhyRule } from '../components/WhyRule';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
@@ -89,6 +90,9 @@ export default function Capture() {
         <Txt v="small" color="#9DB0CC" center>
           This capture is logged with its purpose and time.
         </Txt>
+        <View style={{ alignSelf: 'center' }}>
+          <WhyRule id="cameraOnly" label="Why can’t I upload from my gallery?" color="#7DD3FC" />
+        </View>
       </View>
     </SafeAreaView>
   );

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { WhyRule } from '../../components/WhyRule';
 import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -6,6 +7,7 @@ import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
 import { Avatar, Banner, Button, Icon, Row, Screen, Txt } from '../../components/ui';
 import { isMinor } from '../../domain/age';
+import { PriceGuide } from '../../components/PriceGuide';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
 import { tradeFees } from '../../domain/fees';
@@ -158,14 +160,22 @@ export default function Book() {
           {error}
         </Txt>
       ) : null}
+      {me ? (
+        <View style={{ marginTop: space.lg }}>
+          <PriceGuide categoryId={categoryId} city={me.city} area={me.area} />
+        </View>
+      ) : null}
       {isMinor(me) ? (
         <View style={{ marginTop: space.lg }}>
           <Banner tone="info" icon="people-outline" body="You’re under 18: an adult (your parent, guardian or another adult in the home) should be there when the professional comes." />
         </View>
       ) : null}
-      <Txt v="tiny" muted style={{ marginTop: space.lg }}>
-        Your address and number stay private until a payment is protected in Sleek Protect Pay.
-      </Txt>
+      <Row gap={8} style={{ marginTop: space.lg, justifyContent: 'space-between' }}>
+        <Txt v="tiny" muted style={{ flex: 1 }}>
+          Your address and number stay private until a payment is protected in Sleek Protect Pay.
+        </Txt>
+        <WhyRule id="contacts" />
+      </Row>
     </Screen>
   );
 }

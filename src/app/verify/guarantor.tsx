@@ -1,4 +1,6 @@
 import { router } from 'expo-router';
+import { View } from 'react-native';
+import { WhyRule } from '../../components/WhyRule';
 import React, { useState } from 'react';
 import { showMessage } from '../../components/domain';
 import { GUARDIAN_RELATIONSHIP, isMinor } from '../../domain/age';
@@ -41,6 +43,9 @@ export default function GuarantorStep() {
   return (
     <Screen title="Your guarantor" subtitle="Someone who knows you and vouches for you" footer={<Button title="Send code to guarantor" onPress={() => { const r = setGuarantor({ name, phone, relationship, occupation }); if (!r.ok) return setError(r.error); setError(null); setSent(r.value); }} />}>
       {minor ? null : <Banner tone="primary" icon="people-outline" body="Choose an adult who has known you for at least a year, such as an employer, a trade association head, a religious leader or a senior family member. They can’t be you, and they can only guarantee one Sleek account." />}
+      <View style={{ marginTop: 8 }}>
+        <WhyRule id="guarantor" label="Why do I need a guarantor?" />
+      </View>
       <Spacer h={8} />
       <Banner tone="info" icon="list-outline" body="Two steps for them: 1) read you the code we text them; 2) open a private link (valid 48 hours), say their full name, occupation and answer one question on video, and photograph their own ID card or passport. You can carry on setting up, but you can’t receive work until the Sleek team verifies them (within 24 hours)." />
       <Spacer />

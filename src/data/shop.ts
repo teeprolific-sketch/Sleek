@@ -91,7 +91,8 @@ export function demoShop(a: Pick<Artisan, 'id' | 'area' | 'skills' | 'yearsExper
   const main = cats[0] ?? a.skills[0]?.categoryId ?? 'handyman';
   const seed = h32(a.id);
   const count = 4 + (seed % 2);
-  const at = new Date(Date.now() - (seed % 40) * 86_400_000).toISOString();
+  const today = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+  const at = new Date(today - (seed % 40) * 86_400_000).toISOString();
   const portfolio: PortfolioItem[] = Array.from({ length: count }, (_, i) => {
     const cat = cats[i % Math.max(1, cats.length)] ?? main;
     if (i === 1) return { id: `pf_${a.id}_${i}`, kind: 'video', uri: 'demo:video', caption: 'Work in progress', categoryId: cat, durationSec: 6, at };

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useRef, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +12,7 @@ import { category } from '../../data/categories';
 import { isLocationDisclosed } from '../../domain/escrow';
 import { moderateMessage } from '../../domain/moderation';
 import { canAccept, latestPending, validateAmount } from '../../domain/pricePool';
+import { PriceGuide } from '../../components/PriceGuide';
 import { bookingFeeOf, chatOpen, FEE_HELP, FEE_LABEL, tradeFees } from '../../domain/fees';
 import { latestPending as latestFeeOffer, canAccept as canAcceptFee } from '../../domain/pricePool';
 import { VoiceChip } from '../../components/VoiceNote';
@@ -141,7 +143,10 @@ export default function Chat() {
 
         {blocked ? (
           <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
-            <Banner tone="danger" icon="ban-outline" title={t('chat.blocked')} body={blocked} action={t('chat.rules')} onAction={() => router.push('/trust-safety')} />
+            <Banner tone="danger" icon="ban-outline" title={t('chat.blocked')} body={blocked} />
+            <View style={{ marginTop: 6 }}>
+              <WhyRule id="contacts" label="Why are phone numbers blocked?" />
+            </View>
           </View>
         ) : live && !live.allowed ? (
           <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
@@ -290,6 +295,7 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
   const [error, setError] = useState<string | null>(null);
   const pending = latestPending(job.pricePool);
   const locked = job.pricePool.locked;
+  const where = useStore((s) => s.customers.find((x) => x.id === job.customerId));
 
   const submit = () => {
     const n = Number(amount.replace(/[^\d]/g, ''));
@@ -388,10 +394,14 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
               {error}
             </Txt>
           ) : (
-            <Txt v="tiny" muted>
-              Either side can propose or counter. Once both agree, the price is locked permanently.
-            </Txt>
+            <Row gap={8} style={{ justifyContent: 'space-between' }}>
+              <Txt v="tiny" muted style={{ flex: 1 }}>
+                Either side can propose or counter. Once both agree, the price is locked permanently.
+              </Txt>
+              <WhyRule id="pricePool" />
+            </Row>
           )}
+          {where ? <PriceGuide categoryId={job.categoryId} city={where.city} area={where.area} offer={Number(amount) || pending?.amount} /> : null}
         </View>
       ) : null}
     </View>

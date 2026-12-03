@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
+import { RulesIntro } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { ArtisanCard, JobCard } from '../../components/domain';
-import { CoachTip } from '../../components/feedback';
 import { Avatar, Banner, Card, Icon, IconButton, Row, Screen, Section, Txt } from '../../components/ui';
 import { category, categoryName, POPULAR_CATEGORY_IDS } from '../../data/categories';
 import { availabilityNow } from '../../domain/availability';
@@ -37,7 +37,6 @@ export default function CustomerHome() {
     [jobs, me?.id],
   );
   const saved = useMemo(() => artisans.filter((a) => me?.favourites?.includes(a.id)), [artisans, me?.favourites]);
-  const isNew = !jobs.some((j) => j.customerId === me?.id);
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('home.morning') : hour < 17 ? t('home.afternoon') : t('home.evening');
@@ -94,9 +93,8 @@ export default function CustomerHome() {
         ))}
       </Row>
 
-      {isNew ? (
-        <CoachTip id="tip_first_booking" title="New here? How Sleek keeps you safe" body="1. Pick a verified artisan. 2. Agree the price in chat. 3. Pay into Sleek Protect Pay — the artisan only gets paid after you approve the work." icon="school-outline" />
-      ) : null}
+      {/* One-time intro: shown to everyone until they dismiss it. */}
+      <RulesIntro who="customer" />
 
       <Card onPress={() => router.push('/ugent')} style={{ marginTop: space.md }}>
         <Row gap={space.md}>
@@ -121,7 +119,7 @@ export default function CustomerHome() {
         </Section>
       ) : (
         <View style={{ marginTop: space.lg }}>
-          <Banner tone="primary" icon="lock-closed" title={t('home.escrowTitle')} body={t('home.escrowBody')} action={t('home.howItWorks')} onAction={() => router.push('/trust-safety')} />
+          <Banner tone="primary" icon="lock-closed" title={t('home.escrowTitle')} body={t('home.escrowBody')} action="What’s protected" onAction={() => router.push('/guarantee')} />
         </View>
       )}
 

@@ -3,8 +3,9 @@ import React from 'react';
 import { View } from 'react-native';
 import { confirmAction } from '../components/domain';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Field, KeyValue, ListItem, Pill, Row, Screen, Section, Toggle, Txt } from '../components/ui';
-import { LANGUAGES, useT } from '../i18n';
+import { Banner, Button, Card, Field, KeyValue, ListItem, Row, Screen, Section, Toggle, Txt } from '../components/ui';
+import { LANGUAGES, useT, type Lang } from '../i18n';
+import { Select } from '../components/Select';
 import { ThemePicker } from '../components/ThemePicker';
 import { useCurrentUser, useStore } from '../store';
 import { space } from '../theme';
@@ -26,19 +27,15 @@ export default function Settings() {
         <ThemePicker />
       </Section>
       <Section title={t('settings.language')}>
-        <Card>
-          {LANGUAGES.map((l) => (
-            <ListItem
-              key={l.code}
-              title={l.native}
-              subtitle={l.name}
-              onPress={l.available ? () => setLanguage(l.code as 'en' | 'pcm') : undefined}
-              right={!l.available ? <Pill label={t('settings.comingSoon')} tone="neutral" /> : settings.language === l.code ? <Pill label="On" tone="success" icon="checkmark" /> : undefined}
-            />
-          ))}
-        </Card>
+        <Select
+          title="Choose your language"
+          placeholder="Choose your language"
+          options={LANGUAGES.map((l) => ({ value: l.code, label: l.native, hint: !l.available ? `${l.name} · ${t('settings.comingSoon')}` : l.beta ? `${l.name} · beta` : l.name }))}
+          value={settings.language ?? 'en'}
+          onChange={(code) => (LANGUAGES.find((l) => l.code === code)?.available ? setLanguage(code as Lang) : undefined)}
+        />
         <Txt v="small" muted style={{ marginTop: 6 }}>
-          Key screens are translated now; the rest fall back to English while we finish.
+          Key screens are translated; the rest stay in English while we finish. Yoruba, Hausa and Igbo are in beta: tell Support if something reads wrong. Support can reply in any of these languages.
         </Txt>
       </Section>
       <Section title="Preferences">

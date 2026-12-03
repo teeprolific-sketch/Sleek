@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Banner, Card, Chip, Icon, IconButton, Pill, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
+import { Banner, Card, Icon, IconButton, Pill, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
 import { categoryName } from '../data/categories';
 import type { ServiceItemKind } from '../domain/types';
 import { useStore } from '../store';
@@ -52,12 +53,9 @@ export default function ServicesHome() {
       <Spacer />
       <Segmented value={kind} onChange={(k) => { setKind(k); setGroup(null); }} options={[{ value: 'product', label: 'Shop tools & materials' }, { value: 'rental', label: 'Rentals' }]} />
       <Spacer />
-      <Row wrap gap={8}>
-        <Chip label="All" selected={!group} onPress={() => setGroup(null)} />
-        {groups.map((g) => (
-          <Chip key={g} label={g} selected={group === g} onPress={() => setGroup(g)} />
-        ))}
-      </Row>
+      <View style={{ marginTop: space.md }}>
+        <Select label={kind === 'rental' ? 'What do you want to rent?' : 'Category'} options={[{ value: 'all', label: kind === 'rental' ? 'All rentals' : 'All products' }, ...groups.map((g) => ({ value: g, label: g }))]} value={group ?? 'all'} onChange={(v) => setGroup(v === 'all' ? null : v)} />
+      </View>
       <Spacer />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {items.map((it) => {

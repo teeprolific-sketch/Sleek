@@ -288,6 +288,8 @@ export interface TrustStats {
   ratingSum: number;
   ratingCount: number;
   onTimeRate: number; // 0..1
+  /** Typical minutes from a new request to the artisan accepting it (rolling average). */
+  responseMinutes?: number;
 }
 
 export interface Artisan {
@@ -493,6 +495,8 @@ export interface SupportTicket {
   status: TicketStatus;
   priority: 'normal' | 'high' | 'urgent';
   assignedTo?: string;
+  /** Language the user wants replies in (en, pcm, yo, ha, ig). */
+  language?: string;
   messages: TicketMessage[];
   createdAt: ISODate;
   updatedAt: ISODate;

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Select } from '../../components/Select';
@@ -51,6 +52,12 @@ export default function VerifyHub() {
 
   return (
     <Screen title={worker ? `Verify ${worker.name}` : 'Verification'} subtitle="Every check must pass before your account opens" back={!!worker || !!me.activatedAt}>
+      {!worker ? (
+        <Row gap={space.md} style={{ marginBottom: space.sm }}>
+          <WhyRule id="verification" label="Why so many checks?" />
+          <WhyRule id="reviewFirst" label="Why wait for a review?" />
+        </Row>
+      ) : null}
       {!worker ? <Checklist steps={artisanSteps(me)} active={!!me.activatedAt} kind="artisan" blockers={workBlockers(me)} /> : null}
       {!worker && me.activatedAt && readyForWork(me) ? (
         <View style={{ marginBottom: space.md }}>

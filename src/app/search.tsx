@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { PriceGuide } from '../components/PriceGuide';
 import { CITY_OPTIONS, Select, TRADE_LIST, type SelectOption } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -89,6 +90,11 @@ export default function Search() {
           <Select label="City" title="Choose a city" options={CITY_OPTIONS} value={city} searchable onChange={setCity} />
         </View>
       </Row>
+      {effectiveCat ? (
+        <View style={{ marginBottom: space.md }}>
+          <PriceGuide categoryId={effectiveCat} city={city} area={me?.city === city ? me?.area : undefined} />
+        </View>
+      ) : null}
       <Select value={when} onChange={setWhen} options={[{ value: 'now', label: 'Available now' }, { value: 'later', label: 'Book for later' }]} />
       {when === 'later' ? (
         <View style={{ marginTop: space.md }}>

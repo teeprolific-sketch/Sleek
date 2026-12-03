@@ -10,7 +10,7 @@ import { isTrusted } from '../../domain/trust';
 import type { LedgerEntry } from '../../domain/types';
 import { balanceOf, useMyArtisan, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
-import { day, naira } from '../../utils/format';
+import { day, naira, time } from '../../utils/format';
 
 type Filter = 'all' | 'in' | 'out';
 const TYPE_LABEL: Record<LedgerEntry['type'], string> = {
@@ -51,6 +51,11 @@ export default function Earnings() {
   const paidOut = payouts.filter((p) => p.status !== 'failed').reduce((s, p) => s + p.amount, 0);
   const trusted = isTrusted(me, Date.now());
   const rate = trusted ? TRUSTED_COMMISSION_RATE : COMMISSION_RATE;
+  const net = (gross: number) => Math.round(gross * (1 - rate));
+  const nextRelease = mine
+    .filter((j) => j.status === 'proof_submitted' && j.proof?.autoReleaseAt)
+    .sort((a, b) => a.proof!.autoReleaseAt.localeCompare(b.proof!.autoReleaseAt))[0];
+  const lastPayout = payouts[0];
   const shown = ledger.filter((l) => (filter === 'all' ? true : filter === 'in' ? l.amount > 0 : l.amount < 0));
 
   const withdraw = async () => {
@@ -76,8 +81,38 @@ export default function Earnings() {
         </Txt>
       </Card>
 
+      <Section title="How your money moves">
+        <Card style={{ gap: space.md }}>
+          {(
+            [
+              ['lock-closed-outline', 'Held in Sleek Protect Pay', naira(net(pending)), held.length ? `${held.length} job${held.length === 1 ? '' : 's'}. Released when the customer approves${nextRelease ? `, or automatically by ${day(nextRelease.proof!.autoReleaseAt)} ${time(nextRelease.proof!.autoReleaseAt)} for “${nextRelease.title}”` : ''}.` : 'Nothing held right now.', c.warning],
+              ['wallet-outline', 'Available to withdraw', naira(balance), 'Yours now. Withdraw any time, or let your payout schedule send it.', c.success],
+              ['arrow-down-circle-outline', 'Paid to your bank', naira(paidOut), lastPayout ? `Last payout ${naira(lastPayout.amount)} on ${day(lastPayout.requestedAt)}: ${lastPayout.status === 'paid' ? 'arrived' : lastPayout.status === 'failed' ? 'failed, the money is back in your balance' : 'on its way'}.` : 'Payouts usually arrive within minutes. Some banks take up to a few hours.', c.primary],
+            ] as const
+          ).map(([icon, title, value, note, color], i) => (
+            <Row key={title} gap={space.md} style={{ alignItems: 'flex-start' }}>
+              <View style={{ alignItems: 'center' }}>
+                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={icon} size={18} color={color} />
+                </View>
+                {i < 2 ? <View style={{ width: 2, height: 22, backgroundColor: c.border, marginTop: 4 }} /> : null}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Txt v="bodyStrong">{title}</Txt>
+                  <Txt v="bodyStrong">{value}</Txt>
+                </Row>
+                <Txt v="small" muted>
+                  {note}
+                </Txt>
+              </View>
+            </Row>
+          ))}
+        </Card>
+      </Section>
+
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
-        <Stat label="Pending in Sleek Protect Pay" value={naira(pending)} icon="lock-closed-outline" />
+        <Stat label="Pending in Sleek Protect Pay (before 20%)" value={naira(pending)} icon="lock-closed-outline" />
         <Stat label="Total earned" value={naira(totalEarned)} icon="trending-up-outline" />
       </Row>
       <Row gap={space.sm} style={{ marginTop: space.sm }}>

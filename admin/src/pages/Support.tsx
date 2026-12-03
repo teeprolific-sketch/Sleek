@@ -7,6 +7,8 @@ const LABEL = { open: 'Waiting on Sleek', waiting_on_you: 'Waiting on customer',
 const TONE = { open: 'warn', waiting_on_you: 'info', resolved: 'good' } as const;
 const PT = { urgent: 'bad', high: 'warn', normal: 'neutral' } as const;
 
+const LANG_LABEL: Record<string, string> = { en: 'English', pcm: 'Pidgin', yo: 'Yoruba', ha: 'Hausa', ig: 'Igbo' };
+
 export function Support() {
   const s = useStore();
   const [tab, setTab] = React.useState<'open' | 'waiting_on_you' | 'resolved'>('open');
@@ -28,7 +30,7 @@ export function Support() {
                 <Badge tone={PT[x.priority]}>{x.priority}</Badge>
               </div>
               <div className="tiny muted">
-                {name(x.userId)} · {x.userRole} · {x.category} · {when(x.updatedAt)}
+                {name(x.userId)} · {x.userRole} · {x.category} · reply in {LANG_LABEL[x.language ?? 'en'] ?? 'English'} · {when(x.updatedAt)}
               </div>
             </div>
           ))}

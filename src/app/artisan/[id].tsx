@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AvailabilityPill, BadgeRow } from '../../components/domain';
 import { FavouriteButton } from '../../components/jobParts';
 import { ShopAvatar, ShopCover, WorkSlideshow, WorkViewer } from '../../components/shop';
 import { shopTheme } from '../../data/shop';
+import { PriceGuide } from '../../components/PriceGuide';
 import { areaDistanceKm } from '../../domain/geo';
 import { Avatar, Banner, Button, Card, Divider, Icon, KeyValue, Pill, Row, Screen, Section, Stars, Stat, Txt } from '../../components/ui';
 import { category, categoryName } from '../../data/categories';
@@ -13,6 +14,7 @@ import { rankScore } from '../../domain/ranking';
 import { displayRating, identityVerified, trustScore } from '../../domain/trust';
 import { SKILL_STATUS_LABEL } from '../../domain/verification';
 import { tradeFees } from '../../domain/fees';
+import { artisanCovered } from '../../domain/protection';
 import { useStore } from '../../store';
 import { space, useTheme } from '../../theme';
 import { day, naira } from '../../utils/format';
@@ -104,6 +106,21 @@ export default function ArtisanProfile() {
       </Section>
       <WorkViewer artisan={artisan} start={viewing} onClose={() => setViewing(null)} />
 
+      {primaryCat ? (
+        <Pressable onPress={() => router.push('/guarantee')} accessibilityRole="link" style={{ marginTop: space.md }}>
+          <Row gap={8}>
+            <Icon name={artisanCovered(artisan, category(primaryCat), now).covered ? 'ribbon' : 'ribbon-outline'} size={18} color={artisanCovered(artisan, category(primaryCat), now).covered ? c.success : c.textMuted} />
+            <Txt v="small" style={{ flex: 1 }}>
+              {artisanCovered(artisan, category(primaryCat), now).covered
+                ? `${category(primaryCat).name} jobs with ${artisan.businessName ?? artisan.name.split(' ')[0]} get Sleek Protection after approval.`
+                : `Sleek Protection: ${artisanCovered(artisan, category(primaryCat), now).reason?.replace(/\.$/, '').toLowerCase()}. Your payment is still protected by Sleek Protect Pay until you approve.`}
+            </Txt>
+            <Txt v="small" color={c.primary} style={{ fontWeight: '700' }}>
+              What’s covered
+            </Txt>
+          </Row>
+        </Pressable>
+      ) : null}
       <Row gap={space.sm} style={{ marginTop: space.lg }}>
         <Stat label="Sleek Protect Pay jobs done" value={String(artisan.stats.completedJobs)} icon="checkmark-done-outline" />
         <Stat label="Trust score" value={`${trustScore(artisan, now)}`} icon="shield-checkmark-outline" />
@@ -137,6 +154,7 @@ export default function ArtisanProfile() {
                 <Txt v="tiny" muted>
                   {tradeFees(artisan, cid).booking ? `Booking fee ${naira(tradeFees(artisan, cid).booking)}` : 'No booking fee'}
                 </Txt>
+                {me ? <PriceGuide compact categoryId={cid} city={me.city} area={me.area} /> : null}
               </View>
             </Row>
             {role === 'customer' ? (

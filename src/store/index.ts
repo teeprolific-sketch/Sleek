@@ -9,6 +9,8 @@ import { checkGuarantorSubmission, linkExpiresAt, pickQuestion } from '../domain
 import { checkDocPhoto, cleanIdNumber, idSummary, idType as idTypeInfo, validateIdNumber, type IdTypeId } from '../domain/idDocuments';
 import { readyForWork, workBlockers } from '../domain/activation';
 import { reviewDueAt } from '../domain/verification';
+import type { Lang } from '../i18n';
+import { supportAgent, supportCopy } from '../i18n/support';
 import { ageProblem, GUARDIAN_RELATIONSHIP, isMinor, minorHoursProblem, tradeAllowedFor } from '../domain/age';
 import {
   DEMO_ADMIN_ID,
@@ -34,7 +36,7 @@ import { DEFAULT_PREFS } from '../domain/matching';
 import { categoryFromLink, DEFAULT_NOTIFICATION_PREFS, shouldPush } from '../domain/notifications';
 import { autoPayoutDue, DEFAULT_SCHEDULE } from '../domain/payouts';
 import { protectionCover, protectionEligible, protectionWindow } from '../domain/protection';
-import { makeReferralCode, referralQualifies, REFERRAL_REWARD } from '../domain/referrals';
+import { makeReferralCode, referralQualifies, REFERRAL_REWARD, WELCOME_REWARD } from '../domain/referrals';
 import { canMarkEnRoute } from '../domain/timeline';
 import { validateTip } from '../domain/tips';
 import { bookableFor, freeWorkersFor, workerFreeFor, workerSkillApproved } from '../domain/availability';
@@ -126,7 +128,7 @@ export interface Settings {
   notifications: boolean;
   dataSaver: boolean;
   ugentLinked: boolean;
-  language: 'en' | 'pcm';
+  language: 'en' | 'pcm' | 'yo' | 'ha' | 'ig';
   /** First-run tooltips already dismissed. */
   seenTips: string[];
   /** Demo/QA: force the offline experience regardless of the real connection. */
@@ -380,7 +382,7 @@ export interface Actions {
   verifyCustomer(input: IdInput): Promise<Result>;
 
   // Support (in-app help desk)
-  openTicket(input: { subject: string; category: TicketCategory; text: string; jobId?: ID; orderId?: ID }): Result<ID>;
+  openTicket(input: { subject: string; category: TicketCategory; text: string; jobId?: ID; orderId?: ID; language?: Lang }): Result<ID>;
   replyTicket(ticketId: ID, text: string): Result;
   closeTicket(ticketId: ID): Result;
 
@@ -471,7 +473,8 @@ function initialData(): Data {
   const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(seedArtisans()))).map((a) => (a.identity.faceMatch === 'passed' ? { ...a, shop: demoShop(a) } : a)), ...directoryArtisans()]);
   const customers = seedCustomers();
   const seeded = seedJobs(customers[0]);
-  const jobs = seeded.jobs.map((j) => ({ ...j, acceptedAt: j.acceptedAt ?? j.createdAt }));
+  // Demo: requests were accepted 10–40 minutes after they came in.
+  const jobs = seeded.jobs.map((j, i) => ({ ...j, acceptedAt: j.acceptedAt ?? new Date(new Date(j.createdAt).getTime() + (10 + i * 7) * 60_000).toISOString() }));
   const messages = seeded.messages;
   return {
     onboarded: false,
@@ -709,6 +712,14 @@ export const useStore = create<State>()(
           set((s) => ({ customers: s.customers.map((c) => (c.id === r.referrerId ? { ...c, credit: (c.credit ?? 0) + r.reward } : c)) }));
         }
         notify(r.referrerId, 'You earned a referral reward', `${r.refereeName} qualified — ${naira(r.reward)} added${artisanById(r.referrerId) ? ' to your earnings' : ' as Sleek credit'}.`, '/referrals', 'referrals');
+        // The person who joined is rewarded too.
+        const welcome = WELCOME_REWARD[role];
+        if (artisanById(refereeId)) {
+          set((s) => ({ ledger: [{ id: uid('led'), artisanId: refereeId, type: 'referral_bonus', amount: welcome, at: nowIso(), note: 'Welcome bonus for joining with a referral code' }, ...s.ledger] }));
+        } else {
+          set((s) => ({ customers: s.customers.map((c) => (c.id === refereeId ? { ...c, credit: (c.credit ?? 0) + welcome } : c)) }));
+        }
+        notify(refereeId, 'Welcome bonus unlocked', `${naira(welcome)} added${artisanById(refereeId) ? ' to your earnings' : ' as Sleek credit'} for joining with a friend’s code.`, '/referrals', 'referrals');
       };
       const nameOf = (id: ID) => get().customers.find((c) => c.id === id)?.name ?? artisanById(id)?.businessName ?? artisanById(id)?.name ?? 'User';
 
@@ -1923,6 +1934,9 @@ export const useStore = create<State>()(
           if (a.suspended) return fail(SUSPENDED);
           const at = nowIso();
           patchJob(jobId, (x) => ({ acceptedAt: at, timeline: timeline(x, `${a.businessName ?? a.name} accepted the request`, 'artisan') }));
+          // Response speed is part of reliability in the ranking (rolling average, in minutes).
+          const mins = Math.max(1, Math.round((Date.now() - new Date(j.createdAt).getTime()) / 60_000));
+          patchArtisan(a.id, (x) => ({ stats: { ...x.stats, responseMinutes: x.stats.responseMinutes ? Math.round(x.stats.responseMinutes * 0.7 + mins * 0.3) : mins } }));
           const b = bookingFeeOf(j);
           sys(jobId, b ? `${a.businessName ?? a.name.split(' ')[0]} accepted. Pay the ${naira(b.amount)} booking fee to open the chat.` : `${a.businessName ?? a.name.split(' ')[0]} accepted. The chat is open.`);
           notify(j.customerId, 'Request accepted', b ? `Pay the ${naira(b.amount)} booking fee to start chatting about “${j.title}”.` : `Your artisan accepted “${j.title}”. Start chatting.`, b ? `/fee/${jobId}?feeId=${b.id}` : `/chat/${jobId}`, 'job_progress');
@@ -2047,7 +2061,8 @@ export const useStore = create<State>()(
         },
 
         // ---- support ---------------------------------------------------------
-        openTicket: ({ subject, category: cat, text, jobId, orderId }) => {
+        openTicket: ({ subject, category: cat, text, jobId, orderId, language }) => {
+          const lang: Lang = language ?? get().settings.language ?? 'en';
           const s0 = me();
           if (!s0.userId || s0.role === 'admin') return fail('Sign in first.');
           if (subject.trim().length < 4) return fail('Add a short subject.');
@@ -2065,8 +2080,9 @@ export const useStore = create<State>()(
             priority: cat === 'safety' ? 'urgent' : cat === 'payment' ? 'high' : 'normal',
             messages: [
               { id: uid('tm'), from: 'user', text: text.trim(), at },
-              { id: uid('tm'), from: 'system', text: `Ticket received. ${cat === 'safety' ? 'A safety agent is being alerted now.' : 'A Sleek Support agent usually replies within 15 minutes, 7am–10pm.'}`, at },
+              { id: uid('tm'), from: 'system', text: supportCopy(lang, '', subject.trim(), cat === 'safety').received, at },
             ],
+            language: lang,
             createdAt: at,
             updatedAt: at,
           };
@@ -2076,8 +2092,9 @@ export const useStore = create<State>()(
           setTimeout(() => {
             const cur = get().tickets.find((x) => x.id === t.id);
             if (!cur || cur.messages.some((m) => m.from === 'agent')) return;
-            const reply = { id: uid('tm'), from: 'agent' as const, name: 'Zainab (Sleek Support)', text: `Hi ${nameOf(s0.userId!).split(' ')[0]}, thanks for reaching out. I’m looking into “${t.subject}” now${jobId || orderId ? ' and I can see the details' : ''}. I’ll update you here shortly.`, at: nowIso() };
-            set((st) => ({ tickets: st.tickets.map((x) => (x.id === t.id ? { ...x, messages: [...x.messages, reply], assignedTo: 'Zainab (Sleek Support)', updatedAt: reply.at } : x)) }));
+            const agent = supportAgent(lang);
+            const reply = { id: uid('tm'), from: 'agent' as const, name: agent, text: supportCopy(lang, nameOf(s0.userId!).split(' ')[0], t.subject, false).firstReply, at: nowIso() };
+            set((st) => ({ tickets: st.tickets.map((x) => (x.id === t.id ? { ...x, messages: [...x.messages, reply], assignedTo: agent, updatedAt: reply.at } : x)) }));
             notify(s0.userId!, 'Sleek Support replied', t.subject, `/support/${t.id}`, 'system');
           }, 4000);
           return ok(t.id);
@@ -2317,7 +2334,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 9,
+      version: 10,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2341,7 +2358,7 @@ export const useStore = create<State>()(
         const oldMode = prev.settings?.themeMode as string | undefined;
         const themeMode = oldMode === 'light' ? 'blue' : oldMode === 'dark' ? 'black' : oldMode === 'white' || oldMode === 'black' || oldMode === 'blue' ? oldMode : 'white';
         // v6 → v7 (400 trades, 36 states, guarantor live checks, Sleek team reviews): fresh demo data, same settings.
-        if (version < 9) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
+        if (version < 10) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
         // v3 → v4: Sleek Services sellers, support tickets, provider log, platform settings. Admins sign in to the console, not the app.
         const fresh = initialData();
         const session = prev.session?.role === 'admin' ? {} : prev.session;

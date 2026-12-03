@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { RulesIntro } from '../../components/WhyRule';
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { AvailabilityPill, BadgeRow, JobCard, showMessage } from '../../components/domain';
@@ -70,6 +71,7 @@ export default function ArtisanDashboard() {
         </View>
       ) : null}
       <CoachTip id="tip_artisan_flow" title="How you get paid on Sleek" body="Agree a price in chat → customer pays into Sleek Protect Pay → tap “I’m on my way”, start, upload proof → you’re paid when they approve (or automatically if they don’t respond)." icon="wallet-outline" />
+      <RulesIntro who="pro" />
       {!verified || !hasSkill ? (
         <View style={{ marginTop: space.md }}>
           <Banner tone="warning" icon="finger-print-outline" title="Finish verification to get jobs" body={!verified ? 'Verify your NIN and face first. It takes about 3 minutes.' : 'Record a proof-of-work video for at least one skill.'} action="Continue verification" onAction={() => router.push('/verify')} />
@@ -113,7 +115,7 @@ export default function ArtisanDashboard() {
         {requests.length ? (
           requests.slice(0, 3).map((j) => <JobCard key={j.id} job={j} counterpartName={name(j.customerId)} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: j.id } })} />)
         ) : (
-          <EmptyState icon="mail-unread-outline" title="No requests right now" body="Stay online, keep your schedule up to date and verify more skills to appear in more searches." />
+          <EmptyState icon="mail-unread-outline" title="No requests right now" body="Stay online, keep your schedule up to date, add photos and videos of your work to your shop page, and verify more skills to appear in more searches." action="Improve my shop page" onAction={() => router.push('/shop-editor')} />
         )}
       </Section>
 

@@ -19,6 +19,15 @@ export interface RankBreakdown {
   total: number;
 }
 
+/** 0..1 for how fast an artisan usually replies to requests (unknown counts as average). */
+export function responsiveness(minutes?: number): number {
+  if (minutes == null) return 0.6;
+  if (minutes <= 30) return 1;
+  if (minutes <= 120) return 0.8;
+  if (minutes <= 720) return 0.5;
+  return 0.2;
+}
+
 export function rankScore(a: Artisan, categoryId: string | undefined, now: number): RankBreakdown {
   const s = a.stats;
   const skill = categoryId ? a.skills.find((k) => k.categoryId === categoryId) : undefined;
@@ -35,7 +44,8 @@ export function rankScore(a: Artisan, categoryId: string | undefined, now: numbe
   const experience = Math.min(20, Math.log2(1 + s.completedJobs) * 3);
   const rating = s.ratingCount ? (bayesianRating(s.ratingSum, s.ratingCount) / 5) * 25 : 10;
   const jobsBase = Math.max(1, s.completedJobs + s.cancelledByArtisan);
-  const reliability = Math.max(0, 15 * s.onTimeRate - (s.cancelledByArtisan / jobsBase) * 15);
+  // Reliability: turning up on time (12), replying quickly to requests (3), minus cancellations.
+  const reliability = Math.max(0, 12 * s.onTimeRate + 3 * responsiveness(s.responseMinutes) - (s.cancelledByArtisan / jobsBase) * 15);
   const quality = skill?.qualityScore ?? teamSkill?.qualityScore ?? 3;
   const proofQuality = (quality / 5) * 10;
   let penalties = -s.disputesLost * 3 - s.ruleViolations * 2;

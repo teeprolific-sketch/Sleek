@@ -186,3 +186,60 @@ describe('shop pages', () => {
     expect(decodeURIComponent(escape(atob(src.split(',')[1])))).toContain('Sample photo');
   });
 });
+
+import { offerNote, priceRange } from '../priceGuide';
+import { seedArtisans } from '../../data/seed';
+import { responsiveness } from '../ranking';
+import { en } from '../../i18n/en';
+import { yo } from '../../i18n/yo';
+import { ha } from '../../i18n/ha';
+import { ig } from '../../i18n/ig';
+import { supportCopy } from '../../i18n/support';
+import { RULES } from '../../data/rules';
+
+describe('typical prices by trade and area', () => {
+  const all = [...seedArtisans(), ...directoryArtisans()];
+  it('falls back from area to city to state to Nigeria, then to a rough guide', () => {
+    const r = priceRange(all, [], category('plumber'), { city: 'Lagos', area: 'Yaba' });
+    expect(['area', 'city', 'state', 'nigeria']).toContain(r.scope);
+    expect(r.low).toBeLessThanOrEqual(r.typical);
+    expect(r.typical).toBeLessThanOrEqual(r.high);
+    expect(r.sample).toBeGreaterThanOrEqual(3);
+    const rough = priceRange([], [], category('plumber'), { city: 'Lagos' });
+    expect(rough.scope).toBe('rough');
+  });
+  it('uses the closest place with enough prices', () => {
+    const mk = (id: string, city: string, area: string, p: number) => ({ ...all[0], id, city, area, startingPrices: { plumber: p } });
+    const local = [mk('a', 'Lagos', 'Yaba', 10000), mk('b', 'Lagos', 'Yaba', 12000), mk('c', 'Lagos', 'Yaba', 14000), mk('d', 'Kano', 'Fagge', 90000)];
+    const r = priceRange(local, [], category('plumber'), { city: 'Lagos', area: 'Yaba' });
+    expect(r.scope).toBe('area');
+    expect(r.high).toBeLessThan(20000);
+  });
+  it('flags offers well outside the range without blocking them', () => {
+    const r = { low: 10000, typical: 15000, high: 20000, sample: 5, scope: 'city' as const, place: 'Lagos' };
+    expect(offerNote(r, 15000)).toBeNull();
+    expect(offerNote(r, 40000)?.tone).toBe('warning');
+    expect(offerNote(r, 22000)?.tone).toBe('info');
+  });
+});
+
+describe('ranking, rules and languages', () => {
+  it('rewards quick replies', () => {
+    expect(responsiveness(10)).toBeGreaterThan(responsiveness(600));
+    expect(responsiveness(undefined)).toBeGreaterThan(responsiveness(5000));
+  });
+  it('explains every strict rule for both customers and professionals', () => {
+    for (const r of Object.values(RULES)) {
+      expect(r.why.length).toBeGreaterThan(20);
+      expect(r.forCustomers.length).toBeGreaterThan(10);
+      expect(r.forPros.length).toBeGreaterThan(10);
+    }
+  });
+  it('translates every key into Yoruba, Hausa and Igbo', () => {
+    for (const dict of [yo, ha, ig]) for (const k of Object.keys(en)) expect(dict[k as keyof typeof en]).toBeTruthy();
+  });
+  it('answers support in the chosen language', () => {
+    expect(supportCopy('pcm', 'Tobi', 'Refund', false).firstReply).toMatch(/How far/);
+    expect(supportCopy('ha', 'Musa', 'Refund', false).firstReply).toMatch(/Sannu/);
+  });
+});

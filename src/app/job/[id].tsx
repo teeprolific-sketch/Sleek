@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Pressable } from 'react-native';
 import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
@@ -81,9 +82,14 @@ export default function JobDetail() {
       {prot.eligible && !['cancelled', 'declined'].includes(job.status) ? (
         <Row gap={6} style={{ marginTop: space.sm }}>
           <Icon name="ribbon-outline" size={14} color={c.primary} />
-          <Txt v="small" color={c.primary} style={{ fontWeight: '700' }}>
+          <Txt v="small" color={c.primary} style={{ fontWeight: '700', flex: 1 }}>
             Sleek Protection · {PROTECTION_DAYS}-day guarantee up to {naira(protectionCover(job))}
           </Txt>
+          <Pressable onPress={() => router.push('/guarantee')} hitSlop={8} accessibilityRole="link">
+            <Txt v="small" color={c.primary} style={{ textDecorationLine: 'underline' }}>
+              What’s covered
+            </Txt>
+          </Pressable>
         </Row>
       ) : null}
 

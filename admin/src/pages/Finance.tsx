@@ -24,7 +24,7 @@ export function Finance() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <div className="grid kpis">
-        <Kpi label="Held in Sleek Protect Pay" value={naira(held.reduce((t, j) => t + j.escrow.amount, 0))} sub={`${held.length} jobs`} />
+        <Kpi label="In Sleek Protect Pay" value={naira(held.reduce((t, j) => t + j.escrow.amount, 0))} sub={`${held.length} jobs`} />
         <Kpi label="Job commission earned" value={naira(commission)} sub={`${Math.round(rate * 100)}% of released jobs`} />
         <Kpi label="Sleek Services commission" value={naira(servicesFee)} sub={`From ${naira(ordersRev)} of orders`} />
         <Kpi label="Fee commission (booking, inspection, consultancy)" value={naira(feeCommission)} sub={`${naira(feesHeld)} of fees in Sleek Protect Pay now`} />
@@ -65,7 +65,7 @@ export function Finance() {
           {!approvals.length ? <div className="small muted">None. Refunds of {naira(REFUND_APPROVAL_THRESHOLD)} or more, started from a job, appear here.</div> : null}
         </div>
       </Panel>
-      <Panel pad={false} title="Money held right now">
+      <Panel pad={false} title="In Sleek Protect Pay right now">
         <div className="tablewrap">
           <table>
             <thead>
@@ -82,7 +82,7 @@ export function Finance() {
                 <tr key={j.id}>
                   <td className="cellname">{j.title}</td>
                   <td>
-                    <Badge tone={j.escrow.state === 'frozen' ? 'bad' : 'info'}>{j.escrow.state === 'frozen' ? 'Frozen (dispute)' : 'Held'}</Badge>
+                    <Badge tone={j.escrow.state === 'frozen' ? 'bad' : 'info'}>{j.escrow.state === 'frozen' ? 'Frozen (dispute)' : 'Protected'}</Badge>
                   </td>
                   <td className="small muted">{when(j.escrow.fundedAt)}</td>
                   <td className="tnum" style={{ textAlign: 'right' }}>

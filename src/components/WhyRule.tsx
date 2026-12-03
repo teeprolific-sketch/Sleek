@@ -91,7 +91,7 @@ export function RulesIntro({ who }: { who: 'customer' | 'pro' }) {
           ['pricePool', 'pricetag-outline', 'Agree the price before anything starts'],
         ]
       : [
-          ['payInApp', 'wallet-outline', 'The money is held before you start'],
+          ['payInApp', 'wallet-outline', 'The money is in Sleek Protect Pay before you start'],
           ['contacts', 'chatbubbles-outline', 'Keep chat and payment inside Sleek'],
           ['proof', 'camera-outline', 'Proof photos get you paid faster'],
           ['autoRelease', 'time-outline', 'You’re paid even if a customer goes quiet'],

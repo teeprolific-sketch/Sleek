@@ -33,7 +33,7 @@ export const pcm: Partial<Dict> = {
   'home.topAvailable': 'The best wey dey free for {city}',
   'home.rankedNote': 'We arrange dem by verification, work wey dem don finish, rating and how dem dey reliable. Na only people wey dey free now we dey show.',
   'home.escrowTitle': 'Pay safe with Sleek Protect Pay',
-  'home.escrowBody': 'Sleek go hold your money. E no go reach artisan until you approve the work.',
+  'home.escrowBody': 'Your money dey Sleek Protect Pay, e dey protected. E no go reach artisan until you approve the work.',
   'home.howItWorks': 'How e dey work',
   'home.saved': 'Artisans wey you save',
   'home.quick.favourites': 'Saved',
@@ -65,7 +65,7 @@ export const pcm: Partial<Dict> = {
   'timeline.waiting': 'We dey wait',
 
   'escrow.protected': 'Sleek Protect Pay dey protect am',
-  'escrow.protectedHeld': 'Sleek Protect Pay dey protect am · {amount} dey hold',
+  'escrow.protectedHeld': 'Sleek Protect Pay dey protect am · {amount} dey protected',
   'escrow.notFunded': 'Money never enter Sleek Protect Pay',
   'escrow.autoRelease': 'Money go release by itself in {time}',
   'escrow.autoReleaseSoon': 'If you no approve or complain, the money go release by itself in {time}.',

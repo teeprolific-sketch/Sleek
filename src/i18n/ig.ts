@@ -36,7 +36,7 @@ export const ig: Partial<Dict> = {
   'home.topAvailable': 'Ndị kacha mma dị na {city}',
   'home.rankedNote': 'Edoziri ha dị ka nyocha, ọrụ ha rụchara, ọkwa ha na ntụkwasị obi si dị. Naanị ndị dị ugbu a ka egosiri.',
   'home.escrowTitle': 'Kwụọ ụgwọ n’enweghị nsogbu site na Sleek Protect Pay',
-  'home.escrowBody': 'Sleek na-ejide ego gị, a na-ahapụ ya naanị mgbe ị kwadoro ọrụ ahụ.',
+  'home.escrowBody': 'Ego gị nọ n’ime Sleek Protect Pay, echekwara ya, a na-ahapụ ya naanị mgbe ị kwadoro ọrụ ahụ.',
   'home.howItWorks': 'Otu o si arụ ọrụ',
   'home.saved': 'Ndị ọrụ aka ị chekwara',
   'home.quick.favourites': 'Echekwara',
@@ -68,7 +68,7 @@ export const ig: Partial<Dict> = {
   'timeline.waiting': 'Na-eche',
 
   'escrow.protected': 'Sleek Protect Pay na-echekwa ya',
-  'escrow.protectedHeld': 'Sleek Protect Pay na-echekwa ya · a na-ejide {amount}',
+  'escrow.protectedHeld': 'Sleek Protect Pay na-echekwa ya · {amount} echekwara',
   'escrow.notFunded': 'Ọ banyebeghị na Sleek Protect Pay',
   'escrow.autoRelease': 'A ga-ahapụ ya onwe ya n’ime {time}',
   'escrow.autoReleaseSoon': 'A ga-ahapụ ego ahụ onwe ya n’ime {time} ma ọ bụrụ na ịkwadoghị ma ọ bụ mepee esemokwu.',

@@ -23,7 +23,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
   payInApp: {
     title: 'Why every payment goes through Sleek',
     rule: 'All fees and job prices are paid into Sleek Protect Pay, never to a personal account.',
-    why: 'Money held by Sleek’s licensed payment partner can’t disappear. It’s released when the work is approved, or refunded or split fairly if it isn’t.',
+    why: 'Money in Sleek Protect Pay is protected and can’t disappear. It’s released when the work is approved, or refunded or split fairly if it isn’t.',
     forCustomers: 'You only pay for work you approve. Payments outside Sleek have no protection at all.',
     forPros: 'The money is already there before you start, so you never chase payment.',
   },
@@ -53,7 +53,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
     rule: 'Either side proposes or counters in the price pool. Once both accept, the price is locked.',
     why: 'A clear agreed price stops arguments later. Locked means nobody can change it after the work starts.',
     forCustomers: 'No surprise charges. Extra work needs a new agreement you approve.',
-    forPros: 'What was agreed is what you get, and Sleek holds it before you start.',
+    forPros: 'What was agreed is what you get, and it’s already protected in Sleek Protect Pay before you start.',
   },
   autoRelease: {
     title: 'Why payment is released automatically',

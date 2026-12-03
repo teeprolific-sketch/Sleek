@@ -3,10 +3,10 @@ import type { Artisan, Category, Job } from './types';
 
 /**
  * Sleek Protection (service guarantee) — optional cover on eligible jobs:
- * if something goes wrong within 7 days of approval, the customer can claim
+ * if something goes wrong within 14 days of approval, the customer can claim
  * up to ₦50,000 (or the job price, if lower). Claims are reviewed by Sleek.
  */
-export const PROTECTION_DAYS = 7;
+export const PROTECTION_DAYS = 14;
 export const PROTECTION_CAP = 50_000;
 export const PROTECTION_MAX_JOB = 300_000;
 

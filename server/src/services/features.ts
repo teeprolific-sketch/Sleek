@@ -370,7 +370,7 @@ export async function submitProtectionClaim(deps: Deps, s: Session, jobId: strin
     const a = await getArtisan(deps, job.artisanId, c);
     if (!protectionEligible(job, a, category(job.categoryId), deps.now()).eligible) throw ruleViolation('This job is not covered by Sleek Protection.', 'not_protected');
     const w = protectionWindow(job);
-    if (!w.open || new Date(w.until!).getTime() < deps.now()) throw ruleViolation('The 7-day protection window for this job has closed.', 'protection_closed');
+    if (!w.open || new Date(w.until!).getTime() < deps.now()) throw ruleViolation('The 14-day protection window for this job has closed.', 'protection_closed');
     if (job.guaranteeClaimId) throw conflict('You already made a claim for this job.');
     const claim = { id: newId('gc'), jobId, customerId: s.userId, details: details.trim(), evidence: [], status: 'submitted', at: iso(deps) };
     await deps.db.query("INSERT INTO guarantee_claims (id, job_id, customer_id, status, data) VALUES ($1, $2, $3, 'submitted', $4)", [claim.id, jobId, s.userId, JSON.stringify(claim)], c);

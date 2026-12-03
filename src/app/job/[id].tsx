@@ -27,6 +27,9 @@ import { day, naira, time, windowLabel } from '../../utils/format';
 export default function JobDetail() {
   const { c } = useTheme();
   const t = useT();
+  const addProofToShop = useStore((s) => s.addProofToShop);
+  const shopList = useStore((s) => s.artisans.find((a) => a.id === s.session.userId)?.shop?.portfolio);
+  const shopUris = new Set((shopList ?? []).map((p) => p.uri));
   const { id } = useLocalSearchParams<{ id: string }>();
   const job = useJob(id);
   const session = useStore((s) => s.session);
@@ -106,6 +109,9 @@ export default function JobDetail() {
           <Button title={canStart(job, now) ? 'Start job now' : `Starts ${day(job.window.start)} ${time(job.window.start)}`} icon="play-outline" variant={job.enRouteAt || !canMarkEnRoute(job, now) ? 'primary' : 'ghost'} disabled={!canStart(job, now) || (isTeam && !job.workerId)} onPress={() => run(actions.startJob(job.id))} />
         ) : null}
         {party === 'artisan' && job.status === 'in_progress' ? <Button title="Upload proof of work" icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/proof-upload/[id]', params: { id: job.id } })} /> : null}
+        {party === 'artisan' && job.proof?.photos.length && !['cancelled', 'disputed'].includes(job.status) && job.proof.photos.some((ph) => !shopUris.has(ph.uri)) ? (
+          <Button variant="secondary" title="Add proof photos to my shop page" icon="storefront-outline" onPress={() => { const r = addProofToShop(job.id); showMessage(r.ok ? 'Added to your shop page' : 'Not added', r.ok ? `${r.value} photo${r.value === 1 ? '' : 's'} now show on your page with a “Sleek job” badge.` : r.error); }} />
+        ) : null}
         {party === 'artisan' && closed && job.status !== 'declined' && job.status !== 'cancelled' && !job.customerReviewId ? <Button variant="secondary" title="Rate this customer" icon="person-outline" onPress={() => router.push({ pathname: '/rate-customer/[id]', params: { id: job.id } })} /> : null}
         {job.status === 'disputed' || job.disputeId ? <Button variant="secondary" title="View dispute" icon="flag-outline" onPress={() => router.push({ pathname: '/dispute/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' ? (job.fees ?? []).filter((f) => f.status === 'unpaid').map((f) => <Button key={f.id} title={`Pay ${FEE_LABEL[f.type].toLowerCase()} · ${naira(f.amount)}`} icon="shield-checkmark-outline" onPress={() => router.push({ pathname: '/fee/[id]', params: { id: job.id, feeId: f.id } })} />) : null}
@@ -380,7 +386,7 @@ function escrowLabel(job: Job): string {
     case 'none':
       return 'Not paid yet';
     case 'held':
-      return `${naira(e.amount)} held`;
+      return `${naira(e.amount)} protected`;
     case 'frozen':
       return `${naira(e.amount)} frozen (dispute)`;
     case 'released':

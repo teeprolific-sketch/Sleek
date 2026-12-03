@@ -302,6 +302,8 @@ export interface Actions {
   updateShop(p: Partial<Pick<ShopProfile, 'photoUri' | 'coverUri' | 'theme' | 'tagline'>>): Result;
   addPortfolioItem(item: { kind: 'photo' | 'video'; uri: string; caption: string; categoryId?: ID; durationSec?: number; fromJobId?: ID }): Result<ID>;
   removePortfolioItem(id: ID): void;
+  /** Put a job's proof-of-work photos on the artisan's shop page (marked “Sleek job”). Returns how many were added. */
+  addProofToShop(jobId: ID): Result<number>;
   movePortfolioItemFirst(id: ID): void;
   updateArtisanProfile(p: Partial<Pick<Artisan, 'bio' | 'area' | 'city' | 'yearsExperience' | 'businessName' | 'startingPrices' | 'calendarMode'>>): void;
   verifyId(input: IdInput, workerId?: ID): Promise<Result>;
@@ -955,7 +957,7 @@ export const useStore = create<State>()(
           const a = artisanById(j.artisanId)!;
           if (!protectionEligible(j, a, category(j.categoryId), Date.now()).eligible) return fail('This job is not covered by Sleek Protection.');
           const w = protectionWindow(j);
-          if (!w.open || new Date(w.until!).getTime() < Date.now()) return fail('The 7-day protection window for this job has closed.');
+          if (!w.open || new Date(w.until!).getTime() < Date.now()) return fail('The 14-day protection window for this job has closed.');
           if (j.guaranteeClaimId) return fail('You already made a claim for this job.');
           if (details.trim().length < 20) return fail('Describe what went wrong (at least 20 characters).');
           const c: GuaranteeClaim = { id: uid('gc'), jobId, customerId: j.customerId, details: details.trim(), evidence, status: 'submitted', at: nowIso() };
@@ -1325,9 +1327,9 @@ export const useStore = create<State>()(
           if (!res.ok) return fail(res.error ?? 'Payment failed. You have not been charged.');
           const fresh = job(jobId)!;
           const escrow = Esc.fundEscrow(fresh, res.reference!, nowIso());
-          patchJob(jobId, (x) => ({ escrow, status: 'funded', workerId, timeline: timeline(x, `${naira(escrow.amount)} paid into Sleek Escrow`, 'customer') }));
-          sys(jobId, `Escrow funded: ${naira(escrow.amount)} is held safely by Sleek. The job address and both phone numbers are now unlocked on the job page.`);
-          notify(a.id, 'Paid into Sleek Protect Pay — job confirmed', `${naira(escrow.amount)} is held for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
+          patchJob(jobId, (x) => ({ escrow, status: 'funded', workerId, timeline: timeline(x, `${naira(escrow.amount)} paid into Sleek Protect Pay`, 'customer') }));
+          sys(jobId, `Paid into Sleek Protect Pay: ${naira(escrow.amount)} is protected. The job address and both phone numbers are now unlocked on the job page.`);
+          notify(a.id, 'Paid into Sleek Protect Pay — job confirmed', `${naira(escrow.amount)} is protected for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
           return ok(res.reference!);
         },
 
@@ -1443,7 +1445,7 @@ export const useStore = create<State>()(
           const j = job(jobId);
           const party = j && myParty(j);
           if (!j || !party) return fail('Job not found.');
-          if (!Esc.canDispute(j)) return fail('Disputes can be opened while money is held in Sleek Protect Pay.');
+          if (!Esc.canDispute(j)) return fail('Disputes can be opened while the payment is in Sleek Protect Pay.');
           if (details.trim().length < 15) return fail('Please describe the problem in a few sentences (at least 15 characters).');
           const dm = moderateMessage(details);
           if (!dm.allowed) return fail(dm.warning!);
@@ -1551,6 +1553,22 @@ export const useStore = create<State>()(
           logProvider('vision', 'scan', `${providerInfo('vision').name}: portfolio ${item.kind} scanned for phone numbers and contact details, none found`);
           patchArtisan(a.id, (x) => ({ shop: { ...x.shop, portfolio: [{ id, kind: item.kind, uri: item.uri, caption: item.caption.trim(), categoryId: item.categoryId, durationSec: item.durationSec, fromJobId: item.fromJobId, at: nowIso() }, ...(x.shop?.portfolio ?? [])] } }));
           return ok(id);
+        },
+        addProofToShop: (jobId) => {
+          const a = artisanById(me().userId ?? '');
+          const j = job(jobId);
+          if (!a || !j || j.artisanId !== a.id) return fail('Only the artisan on this job can do this.');
+          if (!j.proof?.photos.length) return fail('This job has no proof-of-work photos yet.');
+          if (j.status === 'cancelled' || j.status === 'disputed') return fail('Photos from cancelled or disputed jobs can’t go on your shop page.');
+          const used = new Set((a.shop?.portfolio ?? []).map((p) => p.uri));
+          const fresh = j.proof.photos.filter((ph) => !used.has(ph.uri));
+          if (!fresh.length) return fail('These photos are already on your shop page.');
+          const room = MAX_PORTFOLIO - (a.shop?.portfolio.length ?? 0);
+          if (room <= 0) return fail(`Your shop page is full (${MAX_PORTFOLIO}). Remove something first.`);
+          const items = fresh.slice(0, room).map((ph) => ({ id: uid('pf'), kind: 'photo' as const, uri: ph.uri, caption: j.title.slice(0, 80), categoryId: j.categoryId, fromJobId: j.id, at: nowIso() }));
+          logProvider('vision', 'scan', `${providerInfo('vision').name}: ${items.length} proof photo(s) scanned for phone numbers and contact details before going on the shop page`);
+          patchArtisan(a.id, (x) => ({ shop: { ...x.shop, portfolio: [...items, ...(x.shop?.portfolio ?? [])] } }));
+          return ok(items.length);
         },
         removePortfolioItem: (id) => patchArtisan(me().userId ?? '', (x) => ({ shop: { ...x.shop, portfolio: (x.shop?.portfolio ?? []).filter((p) => p.id !== id) } })),
         movePortfolioItemFirst: (id) =>
@@ -2301,7 +2319,7 @@ export const useStore = create<State>()(
           if (!r.ok) return r;
           const j = job(jobId);
           if (!j) return fail('Job not found.');
-          if (j.escrow.state !== 'held' && j.escrow.state !== 'frozen') return fail('No money is held for this job.');
+          if (j.escrow.state !== 'held' && j.escrow.state !== 'frozen') return fail('Nothing is in Sleek Protect Pay for this job.');
           if (reason.trim().length < 5) return fail('Give a reason.');
           patchJob(jobId, (x) => ({ status: 'cancelled', escrow: { ...x.escrow, state: 'refunded', refundedToCustomer: x.escrow.amount, releasedToArtisan: 0, commission: 0, releasedAt: nowIso() }, cancellation: { by: 'admin', reason: reason.trim(), at: nowIso(), refundAmount: x.escrow.amount, artisanCompensation: 0 } as Job['cancellation'], timeline: timeline(x, `Refunded in full by Sleek: ${reason.trim()}`, 'admin') }));
           logProvider('payments', 'refund', `${providerInfo('payments').name}: refund of ${naira(j.escrow.amount)} sent to the customer`);
@@ -2334,7 +2352,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 10,
+      version: 11,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2358,7 +2376,7 @@ export const useStore = create<State>()(
         const oldMode = prev.settings?.themeMode as string | undefined;
         const themeMode = oldMode === 'light' ? 'blue' : oldMode === 'dark' ? 'black' : oldMode === 'white' || oldMode === 'black' || oldMode === 'blue' ? oldMode : 'white';
         // v6 → v7 (400 trades, 36 states, guarantor live checks, Sleek team reviews): fresh demo data, same settings.
-        if (version < 10) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
+        if (version < 11) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
         // v3 → v4: Sleek Services sellers, support tickets, provider log, platform settings. Admins sign in to the console, not the app.
         const fresh = initialData();
         const session = prev.session?.role === 'admin' ? {} : prev.session;

@@ -51,7 +51,7 @@ export default function EscrowPayment() {
     >
       <Card tone="soft">
         <Txt v="small" muted>
-          Amount to hold in Sleek Protect Pay
+          Amount to pay into Sleek Protect Pay
         </Txt>
         <Txt v="h1" style={{ fontSize: 34, marginTop: 4 }}>
           {naira(amount)}
@@ -70,7 +70,7 @@ export default function EscrowPayment() {
           current={1}
           steps={[
             'Price agreed in chat',
-            'You pay — Sleek holds the money, not the artisan',
+            'You pay into Sleek Protect Pay: the money is protected and doesn’t go to the artisan yet',
             'Your address is shared and the artisan does the job',
             'You review the proof of work and approve',
             `Money is released. No reply in ${AUTO_RELEASE_HOURS[job.size]}h = auto-release`,

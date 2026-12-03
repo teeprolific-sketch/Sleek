@@ -36,7 +36,7 @@ export const ha: Partial<Dict> = {
   'home.topAvailable': 'Mafiya kyau da ke akwai a {city}',
   'home.rankedNote': 'An jera su bisa tantancewa, ayyukan da suka kammala, ƙima da amincewa. Waɗanda ke akwai yanzu kawai ake nunawa.',
   'home.escrowTitle': 'Biya cikin aminci da Sleek Protect Pay',
-  'home.escrowBody': 'Sleek ne ke riƙe kuɗinka, kuma sai ka amince da aikin ne za a sake shi.',
+  'home.escrowBody': 'Kuɗinka na da kariya a cikin Sleek Protect Pay, kuma sai ka amince da aikin ne za a sake shi.',
   'home.howItWorks': 'Yadda yake aiki',
   'home.saved': 'Masu sana’ar da ka ajiye',
   'home.quick.favourites': 'Na ajiye',
@@ -68,7 +68,7 @@ export const ha: Partial<Dict> = {
   'timeline.waiting': 'Ana jira',
 
   'escrow.protected': 'Sleek Protect Pay na kare shi',
-  'escrow.protectedHeld': 'Sleek Protect Pay na kare shi · ana riƙe da {amount}',
+  'escrow.protectedHeld': 'Sleek Protect Pay na kare shi · {amount} na da kariya',
   'escrow.notFunded': 'Ba a saka cikin Sleek Protect Pay ba tukuna',
   'escrow.autoRelease': 'Za a sake shi da kansa cikin {time}',
   'escrow.autoReleaseSoon': 'Kuɗin zai saku da kansa cikin {time} sai dai idan ka amince ko ka kai ƙorafi.',

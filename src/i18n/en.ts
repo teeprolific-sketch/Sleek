@@ -34,7 +34,7 @@ export const en = {
   'home.topAvailable': 'Top available in {city}',
   'home.rankedNote': 'Ranked by verification, completed jobs, ratings and reliability. Only artisans available right now are shown.',
   'home.escrowTitle': 'Pay safely with Sleek Protect Pay',
-  'home.escrowBody': 'Your money is held by Sleek and released only after you approve the work.',
+  'home.escrowBody': 'Your money is protected in Sleek Protect Pay and released only after you approve the work.',
   'home.howItWorks': 'How it works',
   'home.saved': 'Your saved artisans',
   'home.quick.favourites': 'Saved',
@@ -69,7 +69,7 @@ export const en = {
 
   // escrow
   'escrow.protected': 'Sleek Protect Pay Protected',
-  'escrow.protectedHeld': 'Sleek Protect Pay Protected · {amount} held',
+  'escrow.protectedHeld': 'Sleek Protect Pay Protected · {amount} protected',
   'escrow.notFunded': 'Not yet in Sleek Protect Pay',
   'escrow.autoRelease': 'Auto-release in {time}',
   'escrow.autoReleaseSoon': 'Payment releases automatically in {time} unless you approve or dispute.',

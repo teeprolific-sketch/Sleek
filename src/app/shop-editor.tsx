@@ -22,6 +22,7 @@ export default function ShopEditor() {
   const addItem = useStore((s) => s.addPortfolioItem);
   const removeItem = useStore((s) => s.removePortfolioItem);
   const moveFirst = useStore((s) => s.movePortfolioItemFirst);
+  const addProofToShop = useStore((s) => s.addProofToShop);
   const allJobs = useStore((s) => s.jobs);
   const [tagline, setTagline] = useState(me?.shop?.tagline ?? '');
   const [pending, setPending] = useState<Pending | null>(null);
@@ -34,7 +35,7 @@ export default function ShopEditor() {
     if (!me) return [];
     const used = new Set((me.shop?.portfolio ?? []).map((p) => p.uri));
     return allJobs
-      .filter((j) => j.artisanId === me.id && j.status === 'completed' && j.proof?.photos.length)
+      .filter((j) => j.artisanId === me.id && !['cancelled', 'disputed'].includes(j.status) && j.proof?.photos.length)
       .flatMap((j) => j.proof!.photos.filter((ph) => !used.has(ph.uri)).map((ph) => ({ job: j, photo: ph })))
       .slice(0, 12);
   }, [allJobs, me]);
@@ -138,8 +139,16 @@ export default function ShopEditor() {
         {fromJobs.length ? (
           <Section title="From your Sleek jobs">
             <Txt v="small" muted style={{ marginBottom: space.sm }}>
-              Proof-of-work photos from completed jobs. They show a “Sleek job” badge, so customers know the work is real.
+              Your proof-of-work photos. Tap one to add it with a caption, or add all of a job’s photos at once. They show a “Sleek job” badge, so customers know the work is real. Leave out faces, house numbers and anything that shows where the customer lives.
             </Txt>
+            {[...new Map(fromJobs.map((x) => [x.job.id, x.job])).values()].map((j) => (
+              <Row key={j.id} gap={space.sm} style={{ marginBottom: space.sm }}>
+                <Txt v="small" style={{ flex: 1 }} numberOfLines={1}>
+                  {j.title}
+                </Txt>
+                <Button small full={false} variant="ghost" icon="add" title="Add all" onPress={() => { const r = addProofToShop(j.id); showMessage(r.ok ? 'Added' : 'Not added', r.ok ? `${r.value} photo${r.value === 1 ? '' : 's'} added to your page.` : r.error); }} />
+              </Row>
+            ))}
             <Row gap={space.sm} wrap>
               {fromJobs.map(({ job, photo }) => (
                 <MediaTile key={photo.id} item={{ id: photo.id, kind: 'photo', uri: photo.uri, caption: job.title, at: photo.capturedAt }} theme={theme.key} width={100} height={72} rounded={radius.sm} compact onPress={() => { setPending({ kind: 'photo', uri: photo.uri, fromJobId: job.id }); setCaption(job.title); setTrade(job.categoryId); }} />

@@ -95,7 +95,7 @@ export function Disputes() {
                 })}
               </tbody>
             </table>
-            {!s.guaranteeClaims.length ? <Empty>No Sleek Protection claims. Customers can claim within 7 days of release, up to ₦50,000.</Empty> : null}
+            {!s.guaranteeClaims.length ? <Empty>No Sleek Protection claims. Customers can claim within 14 days of release, up to ₦50,000.</Empty> : null}
           </div>
         )}
       </Panel>

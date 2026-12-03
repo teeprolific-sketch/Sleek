@@ -1,6 +1,6 @@
 # Sleek Delivery Partner Terms
 
-_Version 2026-12-02b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-03 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For riders and drivers: verification, safe handling, timing, Sleek’s 20% of delivery fees, cancellations, lost or damaged items, disputes and penalties.
 
@@ -21,9 +21,9 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - “Job”: work booked through Sleek. “Order”: a Sleek Services purchase or rental.
 - “Booking fee”: an optional fee the artisan sets for a trade, paid after the artisan accepts and before the chat opens. “Inspection fee”: a fee for the artisan to come and see the problem before quoting. “Consultancy fee”: a fee for advice or planning before the work is priced.
 - “Price pool”: the place in the job chat where both sides propose, counter and accept a price. Once both accept, the price is locked.
-- “Sleek Protect Pay”: the protected payment held for a job or fee by Sleek’s licensed payment partner until it is released, refunded or split under these terms.
+- “Sleek Protect Pay”: the protected payment for a job, fee or order. It is processed by Sleek’s licensed payment partner and stays protected until it is released, refunded or split under these terms.
 - “Proof of work”: photos taken in the Sleek app when the work is finished. “Auto-release”: release of a job payment to the artisan when the customer does not approve or dispute in time (24, 48 or 72 hours after proof of work, depending on job size).
-- “Dispute”: a formal disagreement about a job or order, handled by Sleek. “Split”: a decision (agreed by both sides or made by Sleek) that divides money held in Sleek Protect Pay between the customer and the artisan (or seller).
+- “Dispute”: a formal disagreement about a job or order, handled by Sleek. “Split”: a decision (agreed by both sides or made by Sleek) that divides the money in Sleek Protect Pay between the customer and the artisan (or seller).
 - “Sleek Protection”: Sleek’s service guarantee on eligible approved jobs (see “Sleek Protection and liability”).
 - “Guarantor”: someone who vouches for a professional account in two phases: an SMS code, then a live video and a photo of their own ID sent through a private link that lasts 48 hours.
 - “Sleek team”: Sleek staff who review verifications, disputes, safety reports and support requests through the Sleek admin console. Every staff action is recorded in an audit log.
@@ -47,7 +47,7 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - Your account opens when the checks above are done and your vehicle is saved. Delivery partners also give their vehicle type, plate number and driver’s licence (except bicycles), which Sleek checks.
 - You can open your account and set everything up once the onboarding checks are done, but you cannot deliver until the Sleek team has verified your guarantor’s live check. Until then you are not shown to customers.
 - The Sleek team aims to decide every verification review within 24 hours of receiving it. If it takes longer, you are told why. [Sleek to confirm the published review time and staffing hours.]
-- One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money held for you is frozen while Sleek investigates, and the case may be reported to the police.
+- One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money in Sleek Protect Pay for you is frozen while Sleek investigates, and the case may be reported to the police.
 - Sleek can ask you to verify again at any time, for example after a change of name, phone, payout account or device, after a safety report, or at random. Your identity or a skill can be revoked if a later review finds a problem; you are told the reason by email and can appeal.
 
 ## If you are under 18
@@ -76,7 +76,7 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - Sleek takes 20% of every delivery fee on Sleek as its commission. You receive the other 80%. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
 - If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.
 - Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].
-- Sleek can hold a payout while a dispute, chargeback, fraud check or safety investigation is open, and only for the amount concerned. You are told why and for how long.
+- Sleek can pause a payout while a dispute, chargeback, fraud check or safety investigation is open, and only for the amount concerned. You are told why and for how long.
 - Chargebacks. If a customer’s bank reverses a payment and Sleek loses the chargeback after giving evidence, the amount can be recovered from your future earnings. Sleek defends chargebacks using the chat, timeline and photos.
 - Taxes. You are an independent professional, not a Sleek employee. You are responsible for your own income tax and any other tax on your earnings. Where the law requires Sleek to deduct tax or collect VAT, it will do so and show it on your statements. [Sleek to confirm withholding tax and VAT treatment with its tax adviser.]
 - You can download statements of your earnings, commission and payouts in the app.
@@ -101,10 +101,10 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - The money for that job or order is frozen in Sleek Protect Pay until the dispute is resolved. Nobody can withdraw it.
 - Each side has 48 hours to give their account and evidence. Sleek may ask both sides questions, ask for more photos, or arrange an inspection by another verified artisan. [Sleek to decide who pays for an independent inspection.]
 - A member of the Sleek team reviews everything: the chat, the agreed price and scope, the job timeline, check-ins, before and after photos, voice notes, delivery photos and the history of both accounts. Messages sent outside Sleek cannot be verified and carry less weight.
-- Possible decisions: release the full amount to the artisan or seller; refund the customer in full; split the money (see Splits); ask the artisan to come back and fix the work within an agreed time before release; or arrange for another verified artisan to fix it, paid from the held money or under Sleek Protection.
+- Possible decisions: release the full amount to the artisan or seller; refund the customer in full; split the money (see Splits); ask the artisan to come back and fix the work within an agreed time before release; or arrange for another verified artisan to fix it, paid from the money in Sleek Protect Pay or under Sleek Protection.
 - Sleek aims to decide within 3 working days of receiving both sides’ evidence, and tells both sides the decision and the reason in writing in the app. [Sleek to confirm the published decision time.]
 - Appeal: either side can appeal once within 7 days, with new information. A senior member of the Sleek team who was not involved reviews it, and their decision is final within Sleek.
-- Sleek’s decision is about the money held in Sleek Protect Pay. It does not stop either side from going to the Federal Competition and Consumer Protection Commission (FCCPC), a consumer protection agency, mediation or the courts.
+- Sleek’s decision is about the money in Sleek Protect Pay. It does not stop either side from going to the Federal Competition and Consumer Protection Commission (FCCPC), a consumer protection agency, mediation or the courts.
 - Lying, editing photos, threatening the other side or pressuring them to close a dispute leads to the dispute being decided against you and to suspension.
 
 ## Ratings and reviews
@@ -145,7 +145,7 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - Sleek can suspend an account straight away to protect people or money (for example during a safety investigation, suspected fraud or a serious complaint). Otherwise Sleek warns you first and gives you a chance to respond.
 - You are told the reason for a suspension or removal in the app and by email, unless telling you would put someone at risk or break the law.
 - Appeals: reply through Support within 7 days. A member of the Sleek team who did not make the original decision reviews it and replies within [5 working days].
-- While suspended you cannot accept new work or bookings. Money already earned for completed work is still paid, unless it is held for an open dispute, chargeback or investigation.
+- While suspended you cannot accept new work or bookings. Money already earned for completed work is still paid, unless it is paused for an open dispute, chargeback or investigation.
 - You can close your account at any time in Settings once you have no open jobs, orders, disputes or payouts. Sleek keeps some records after closure where the law requires it (see the Privacy Policy).
 - Sleek can close an account for serious or repeated breaches of these terms, or if Sleek stops offering its service, with notice where possible. Money owed to you is paid out, less any amounts you owe under these terms.
 

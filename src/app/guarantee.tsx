@@ -30,7 +30,7 @@ export default function Guarantee() {
           <Icon name="lock-closed" color={c.primary} />
           <Txt v="bodyStrong">1. Before you approve: Sleek Protect Pay</Txt>
         </Row>
-        <Txt v="small">Your money is held by Sleek’s payment partner, not the artisan. If the work isn’t right, open a dispute before you approve. The money stays frozen until it’s sorted: released, refunded or split fairly.</Txt>
+        <Txt v="small">Your money is in Sleek Protect Pay and protected. It doesn’t go to the artisan yet. If the work isn’t right, open a dispute before you approve. The money stays frozen until it’s sorted: released, refunded or split fairly.</Txt>
       </Card>
       <Card style={{ marginTop: space.sm, gap: 6 }}>
         <Row gap={space.sm}>
@@ -47,7 +47,7 @@ export default function Guarantee() {
           icon="checkmark-circle"
           color={c.success}
           items={[
-            'Workmanship problems that show up within 7 days of approval, such as a leak coming back or a fitting coming loose.',
+            'Workmanship problems that show up within 14 days of approval, such as a leak coming back or a fitting coming loose.',
             'Jobs paid fully through Sleek Protect Pay and done by the verified artisan or worker who was booked.',
             `Jobs up to ${naira(PROTECTION_MAX_JOB)}, with Trusted or highly rated artisans. High-risk trades (electrical, gas, roofing...) need the artisan’s certificate to be verified. Each artisan’s page and each job show whether it’s covered.`,
           ]}
@@ -72,7 +72,7 @@ export default function Guarantee() {
       <Section title="How a problem is handled">
         <View style={{ gap: 12 }}>
           {[
-            ['1', 'Tell us within 7 days', 'Open the job and choose “Problem after approval?”. Say what went wrong and take photos in the app.'],
+            ['1', 'Tell us within 14 days', 'Open the job and choose “Problem after approval?”. Say what went wrong and take photos in the app.'],
             ['2', 'Sleek looks at it', 'We check the chat, the agreed price and scope, and the before and after photos. Usually within 3 working days.'],
             ['3', 'The artisan gets the first chance to fix it', 'Most problems are solved fastest by the same artisan coming back, at no extra cost to you.'],
             ['4', 'If they can’t or won’t', `Sleek arranges another verified artisan, or refunds you, up to ${naira(PROTECTION_CAP)}.`],

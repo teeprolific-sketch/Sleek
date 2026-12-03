@@ -286,7 +286,7 @@ function DayBlock({ job: j, me, customerName, isTeam }: { job: Job; me: NonNulla
           ) : null}
           {!held ? (
             <Txt v="tiny" muted style={{ marginTop: 4 }}>
-              NOT BLOCKING · SLOT HELD ONLY AFTER ESCROW
+              NOT BLOCKING · SLOT BOOKED ONLY AFTER PAYMENT INTO SLEEK PROTECT PAY
             </Txt>
           ) : null}
         </View>

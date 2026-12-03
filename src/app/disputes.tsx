@@ -40,7 +40,7 @@ export default function DisputeCentre() {
                 <View style={{ flex: 1 }}>
                   <Txt v="bodyStrong">{j.title}</Txt>
                   <Txt v="small" muted>
-                    {naira(j.escrow.amount)} held in escrow · {day(j.window.start)}
+                    {naira(j.escrow.amount)} protected in Sleek Protect Pay · {day(j.window.start)}
                   </Txt>
                 </View>
                 <Icon name="chevron-forward" color={c.textMuted} />

@@ -85,7 +85,7 @@ export default function ArtisanDashboard() {
       </Row>
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
         <Stat label="Available to withdraw" value={naira(balanceOf(ledger, me.id))} icon="wallet-outline" />
-        <Stat label="Held in Sleek Protect Pay" value={naira(inEscrow)} icon="lock-closed-outline" />
+        <Stat label="In Sleek Protect Pay" value={naira(inEscrow)} icon="lock-closed-outline" />
       </Row>
 
       {onJob.length ? (

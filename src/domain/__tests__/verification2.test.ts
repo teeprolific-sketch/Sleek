@@ -243,3 +243,17 @@ describe('ranking, rules and languages', () => {
     expect(supportCopy('ha', 'Musa', 'Refund', false).firstReply).toMatch(/Sannu/);
   });
 });
+
+import { PROTECTION_DAYS } from '../protection';
+import { POLICIES as ALL_POLICIES } from '../../legal/policies';
+
+describe('protection wording', () => {
+  it('gives 14 days of Sleek Protection', () => {
+    expect(PROTECTION_DAYS).toBe(14);
+    expect(JSON.stringify(ALL_POLICIES.find((p) => p.id === 'customer'))).toContain('14 days to claim');
+  });
+  it('never says Sleek itself holds customers’ money', () => {
+    const all = JSON.stringify(ALL_POLICIES) + JSON.stringify(RULES) + JSON.stringify(en);
+    expect(all).not.toMatch(/Sleek holds|held by Sleek|held safely by Sleek|money is held/i);
+  });
+});

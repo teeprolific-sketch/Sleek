@@ -44,7 +44,7 @@ export function Overview({ go }: { go: (p: string) => void }) {
       <div className="grid kpis">
         <Kpi label="Booking value (GMV)" value={naira(gmv)} sub="Jobs paid into Sleek Protect Pay + Services orders" />
         <Kpi label="Sleek revenue" value={naira(commission + servicesFee)} sub={`${Math.round(rate * 100)}% commission, not GMV`} />
-        <Kpi label="Held in Sleek Protect Pay now" value={naira(held)} sub="Released on approval or auto-release" />
+        <Kpi label="In Sleek Protect Pay now" value={naira(held)} sub="Released on approval or auto-release" />
         <Kpi label="Active jobs" value={String(active)} sub={`${s.jobs.length} jobs in total`} />
         <Kpi label="People on Sleek" value={String(people)} sub={`${s.artisans.length} artisans · ${s.sellers.length} sellers · ${suspended} suspended`} />
       </div>

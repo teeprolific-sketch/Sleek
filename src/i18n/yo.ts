@@ -36,7 +36,7 @@ export const yo: Partial<Dict> = {
   'home.topAvailable': 'Àwọn tó dára jù tó wà ní {city}',
   'home.rankedNote': 'A tò wọ́n ní ìbámu pẹ̀lú ìfọwọ́sí, iṣẹ́ tí wọ́n ti parí, ìdíyelé àti bí wọ́n ṣe ṣeé gbẹ́kẹ̀lé. Àwọn tó wà lárọ̀ọ́wọ́tó nísinsìnyí nìkan la fi hàn.',
   'home.escrowTitle': 'Sanwó láìléwu pẹ̀lú Sleek Protect Pay',
-  'home.escrowBody': 'Sleek ló ń mú owó rẹ dúró, a ó sì san án nígbà tí o bá fọwọ́ sí iṣẹ́ náà nìkan.',
+  'home.escrowBody': 'Owó rẹ wà ní ààbò nínú Sleek Protect Pay, a ó sì san án nígbà tí o bá fọwọ́ sí iṣẹ́ náà nìkan.',
   'home.howItWorks': 'Bí ó ṣe ń ṣiṣẹ́',
   'home.saved': 'Àwọn oníṣẹ́ọwọ́ tí o fi pamọ́',
   'home.quick.favourites': 'Tí a fi pamọ́',
@@ -68,7 +68,7 @@ export const yo: Partial<Dict> = {
   'timeline.waiting': 'Ó ń dúró',
 
   'escrow.protected': 'Sleek Protect Pay ń dáàbò bò ó',
-  'escrow.protectedHeld': 'Sleek Protect Pay ń dáàbò bò ó · {amount} wà ní ìpamọ́',
+  'escrow.protectedHeld': 'Sleek Protect Pay ń dáàbò bò ó · {amount} wà ní ààbò',
   'escrow.notFunded': 'Kò tíì wọ Sleek Protect Pay',
   'escrow.autoRelease': 'Yóò tú sílẹ̀ fúnra rẹ̀ ní {time}',
   'escrow.autoReleaseSoon': 'Owó náà yóò tú sílẹ̀ fúnra rẹ̀ ní {time} àyàfi tí o bá fọwọ́ sí i tàbí tí o bá ṣe àríyànjiyàn.',

@@ -85,7 +85,7 @@ export default function Earnings() {
         <Card style={{ gap: space.md }}>
           {(
             [
-              ['lock-closed-outline', 'Held in Sleek Protect Pay', naira(net(pending)), held.length ? `${held.length} job${held.length === 1 ? '' : 's'}. Released when the customer approves${nextRelease ? `, or automatically by ${day(nextRelease.proof!.autoReleaseAt)} ${time(nextRelease.proof!.autoReleaseAt)} for “${nextRelease.title}”` : ''}.` : 'Nothing held right now.', c.warning],
+              ['lock-closed-outline', 'In Sleek Protect Pay', naira(net(pending)), held.length ? `${held.length} job${held.length === 1 ? '' : 's'}. Released when the customer approves${nextRelease ? `, or automatically by ${day(nextRelease.proof!.autoReleaseAt)} ${time(nextRelease.proof!.autoReleaseAt)} for “${nextRelease.title}”` : ''}.` : 'Nothing in Sleek Protect Pay right now.', c.warning],
               ['wallet-outline', 'Available to withdraw', naira(balance), 'Yours now. Withdraw any time, or let your payout schedule send it.', c.success],
               ['arrow-down-circle-outline', 'Paid to your bank', naira(paidOut), lastPayout ? `Last payout ${naira(lastPayout.amount)} on ${day(lastPayout.requestedAt)}: ${lastPayout.status === 'paid' ? 'arrived' : lastPayout.status === 'failed' ? 'failed, the money is back in your balance' : 'on its way'}.` : 'Payouts usually arrive within minutes. Some banks take up to a few hours.', c.primary],
             ] as const

@@ -89,7 +89,7 @@ function JobDrawer({ job, name, onClose }: { job: Job; name: (id: string) => str
           ['When', `${when(job.window.start)} – ${new Date(job.window.end).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })}`],
           ['Area', `${job.address.area}, ${job.address.city}`],
           ['Agreed price', job.pricePool.locked ? naira(job.pricePool.locked.amount) : 'Not agreed yet'],
-          ['Escrow', `${job.escrow.state}${job.escrow.amount ? ` · ${naira(job.escrow.amount)}` : ''}`],
+          ['Sleek Protect Pay', `${job.escrow.state === 'held' ? 'protected' : job.escrow.state}${job.escrow.amount ? ` · ${naira(job.escrow.amount)}` : ''}`],
           ...(job.escrow.commission ? ([['Sleek commission', naira(job.escrow.commission)]] as [string, React.ReactNode][]) : []),
           ['Booked through', job.origin],
           ...(job.fees ?? []).map((f) => [`${f.type[0].toUpperCase()}${f.type.slice(1)} fee`, `${naira(f.amount)} · ${f.status}${f.commission ? ` · Sleek ${naira(f.commission)}` : ''}`] as [string, React.ReactNode]),
@@ -102,7 +102,7 @@ function JobDrawer({ job, name, onClose }: { job: Job; name: (id: string) => str
             Refund customer in full
           </Btn>
         </Gate>
-        {!held ? <span className="tiny muted">No money held for this job.</span> : null}
+        {!held ? <span className="tiny muted">Nothing in Sleek Protect Pay for this job.</span> : null}
       </div>
       <div>
         <h3>Timeline</h3>

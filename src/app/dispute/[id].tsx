@@ -32,7 +32,7 @@ export default function DisputeScreen() {
 
   if (!dispute) {
     const submit = () =>
-      confirmAction('Open a dispute?', `${naira(job.escrow.amount)} will stay frozen in escrow until Sleek reviews the chat history, photos and proof of work.`, 'Open dispute', () => {
+      confirmAction('Open a dispute?', `${naira(job.escrow.amount)} will stay frozen in Sleek Protect Pay until Sleek reviews the chat history, photos and proof of work.`, 'Open dispute', () => {
         const r = openDispute(job.id, reason, details, evidence);
         if (!r.ok) showMessage('Could not open dispute', r.error);
       });
@@ -73,7 +73,7 @@ export default function DisputeScreen() {
           <KeyValue k="Opened by" v={dispute.openedBy === party ? 'You' : dispute.openedBy} />
           <KeyValue k="Reason" v={DISPUTE_REASONS.find((r) => r.id === dispute.reason)?.label ?? dispute.reason} />
           <KeyValue k="Opened" v={`${day(dispute.openedAt)} ${time(dispute.openedAt)}`} />
-          <KeyValue k="Escrow" v={`${naira(job.escrow.amount)} ${dispute.status === 'resolved' ? '' : '(frozen)'}`} />
+          <KeyValue k="In Sleek Protect Pay" v={`${naira(job.escrow.amount)} ${dispute.status === 'resolved' ? '' : '(frozen)'}`} />
           <Txt style={{ marginTop: space.sm }}>{dispute.details}</Txt>
           <ScrollView horizontal style={{ marginTop: space.sm }} contentContainerStyle={{ gap: 8 }}>
             {dispute.evidence.map((p) => (

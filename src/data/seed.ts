@@ -1,4 +1,5 @@
 import { emptyPool } from '../domain/pricePool';
+import { demoWorkPhoto } from './shop';
 import type {
   Courier,
   Rider,
@@ -326,7 +327,8 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
       origin: 'app',
       enRouteAt: iso(st.getTime() - 1_800_000),
       startedAt: iso(st.getTime()),
-      proof: { photos: [], note: 'Done and tested.', submittedAt: iso(en.getTime()), autoReleaseAt: iso(en.getTime() + DAY) },
+      // Demo proof photos (labelled samples) so artisans can try adding them to their shop page.
+      proof: { photos: [0, 1, 2].map((n) => ({ id: `${id}_ph${n}`, uri: demoWorkPhoto(categoryId, n, 'sky', title), purpose: 'proof_of_work' as const, capturedAt: iso(en.getTime()), loggedBy: artisanId, jobId: id })), note: 'Done and tested.', submittedAt: iso(en.getTime()), autoReleaseAt: iso(en.getTime() + DAY) },
       ...over,
     };
   };
@@ -358,7 +360,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     startedAt: undefined,
     proof: undefined,
   };
-  messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦25,000 is held safely by Sleek. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
+  messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦25,000 is protected. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
   return { jobs: [ac, upcoming, ...history], messages };
 }
 

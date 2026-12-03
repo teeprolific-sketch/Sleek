@@ -131,7 +131,7 @@ export default function RiderHome() {
         </Section>
       ) : null}
       <Txt v="tiny" muted style={{ marginTop: space.lg }}>
-        Sleek keeps {Math.round(rate * 100)}% of each delivery fee. Earnings are paid to {me.payoutAccount ? `${me.payoutAccount.bankName} ••${me.payoutAccount.accountNumberLast4}` : 'your bank'}.
+        Sleek’s commission is {Math.round(rate * 100)}% of each delivery fee. Earnings are paid to {me.payoutAccount ? `${me.payoutAccount.bankName} ••${me.payoutAccount.accountNumberLast4}` : 'your bank'}.
       </Txt>
     </Screen>
   );

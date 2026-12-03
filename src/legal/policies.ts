@@ -11,7 +11,7 @@
  * each set of terms explains them from that side's point of view.
  */
 
-export const POLICY_VERSION = '2026-12-02b';
+export const POLICY_VERSION = '2026-12-03';
 
 export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -69,9 +69,9 @@ const DEFINITIONS: PolicySection = {
     '“Job”: work booked through Sleek. “Order”: a Sleek Services purchase or rental.',
     '“Booking fee”: an optional fee the artisan sets for a trade, paid after the artisan accepts and before the chat opens. “Inspection fee”: a fee for the artisan to come and see the problem before quoting. “Consultancy fee”: a fee for advice or planning before the work is priced.',
     '“Price pool”: the place in the job chat where both sides propose, counter and accept a price. Once both accept, the price is locked.',
-    '“Sleek Protect Pay”: the protected payment held for a job or fee by Sleek’s licensed payment partner until it is released, refunded or split under these terms.',
+    '“Sleek Protect Pay”: the protected payment for a job, fee or order. It is processed by Sleek’s licensed payment partner and stays protected until it is released, refunded or split under these terms.',
     '“Proof of work”: photos taken in the Sleek app when the work is finished. “Auto-release”: release of a job payment to the artisan when the customer does not approve or dispute in time (24, 48 or 72 hours after proof of work, depending on job size).',
-    '“Dispute”: a formal disagreement about a job or order, handled by Sleek. “Split”: a decision (agreed by both sides or made by Sleek) that divides money held in Sleek Protect Pay between the customer and the artisan (or seller).',
+    '“Dispute”: a formal disagreement about a job or order, handled by Sleek. “Split”: a decision (agreed by both sides or made by Sleek) that divides the money in Sleek Protect Pay between the customer and the artisan (or seller).',
     '“Sleek Protection”: Sleek’s service guarantee on eligible approved jobs (see “Sleek Protection and liability”).',
     '“Guarantor”: someone who vouches for a professional account in two phases: an SMS code, then a live video and a photo of their own ID sent through a private link that lasts 48 hours.',
     '“Sleek team”: Sleek staff who review verifications, disputes, safety reports and support requests through the Sleek admin console. Every staff action is recorded in an audit log.',
@@ -106,7 +106,7 @@ function verificationPro(who: Pro | 'seller' | 'rider'): PolicySection {
         : `Skills. For each trade you offer, record a live video of real work in the Sleek app, between 30 seconds and 10 minutes, with your face visible at the start and end. Gallery uploads are not accepted and a video already used on another skill or account is refused. A member of the Sleek team watches every video and approves or rejects it. Some high-risk trades also need a certificate or licence photo. ${extra}`,
       `You can open your account and set everything up once the onboarding checks are done, but you cannot ${work} until the Sleek team has verified your guarantor’s live check${who === 'seller' || who === 'rider' ? '' : ' and approved at least one skill video'}. Until then you are not shown to customers.`,
       'The Sleek team aims to decide every verification review within 24 hours of receiving it. If it takes longer, you are told why. [Sleek to confirm the published review time and staffing hours.]',
-      'One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money held for you is frozen while Sleek investigates, and the case may be reported to the police.',
+      'One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money in Sleek Protect Pay for you is frozen while Sleek investigates, and the case may be reported to the police.',
       'Sleek can ask you to verify again at any time, for example after a change of name, phone, payout account or device, after a safety report, or at random. Your identity or a skill can be revoked if a later review finds a problem; you are told the reason by email and can appeal.',
     ],
   };
@@ -129,7 +129,7 @@ function howItWorks(who: Who): PolicySection {
       body: [
         '1. Find someone. Search by trade, city and area, or use “Find me someone” and Sleek picks the best available verified artisan. Only artisans whose guarantor and skill have been approved by the Sleek team are shown. Starting prices on profiles are a guide only.',
         '2. Book with two questions: what you need (typed, a voice note, or a photo taken in the app) and when. The artisan has 24 hours to accept or decline. If nobody accepts, the request closes and nothing is charged.',
-        '3. Booking fee. Some artisans set a booking fee (₦0 means none). If they do, you pay it after they accept and before the chat opens. It is held in Sleek Protect Pay and becomes theirs once they reply to you in the chat. If they don’t reply within 24 hours of your payment, it is refunded in full.',
+        '3. Booking fee. Some artisans set a booking fee (₦0 means none). If they do, you pay it after they accept and before the chat opens. It goes into Sleek Protect Pay and becomes theirs once they reply to you in the chat. If they don’t reply within 24 hours of your payment, it is refunded in full.',
         '4. Chat. Talk in the in-app chat (text, voice notes and photos). Phone numbers, emails, links and social handles are blocked until payment is in Sleek Protect Pay.',
         '5. Inspection or consultancy, if needed. If the problem must be seen or planned first, the artisan can ask for an inspection or consultancy fee in the chat (Sleek AI may suggest which). You agree the amount in the price pool and pay it into Sleek Protect Pay. It is released to the artisan when they mark the inspection or consultation done; if it doesn’t happen, you get it back.',
         '6. Agree the price in the price pool. Either side can propose or counter. When both accept, the price is locked. Extra work later needs a new agreement in the app.',
@@ -137,7 +137,7 @@ function howItWorks(who: Who): PolicySection {
         '8. Materials. The artisan can send a list of items to buy in the chat. You can buy them anywhere, or order them from Sleek Services with the live agent and have them delivered to you or to the artisan.',
         '9. The work. You can see when the artisan is on the way. They take photos before and after in the app. If they need more time, they ask in the app and you approve or decline.',
         '10. Approve or dispute. When the artisan sends proof of work, check it. Approve to release the payment, or open a dispute before approving. If you do neither, the payment is released automatically 24, 48 or 72 hours after proof of work depending on job size (you are reminded before this happens).',
-        '11. Rate and tip. Rate the artisan (they also rate you). Tips are optional and go 100% to the artisan. Eligible jobs then have Sleek Protection for 7 days.',
+        '11. Rate and tip. Rate the artisan (they also rate you). Tips are optional and go 100% to the artisan. Eligible jobs then have Sleek Protection for 14 days.',
       ],
     };
   if (who === 'seller')
@@ -170,7 +170,7 @@ function howItWorks(who: Who): PolicySection {
       `1. Get verified (see Verification). Set up your profile, starting prices${team ? ', workers and calendar' : ''} and your fees for each trade.`,
       '2. Go online. Customers find you by trade, city and area, ranked by rating, reliability, distance and availability. “Find me someone” may also offer you a job.',
       '3. A request arrives with two answers: what the customer needs (text, voice note or photo) and when. Accept or decline within 24 hours. Requests you don’t answer close automatically.',
-      '4. Booking fee. If you set one, the customer pays it after you accept. It is held in Sleek Protect Pay and released to you (minus Sleek’s 20%) as soon as you reply in the chat. If you don’t reply within 24 hours of their payment, it is refunded to them.',
+      '4. Booking fee. If you set one, the customer pays it after you accept. It goes into Sleek Protect Pay and is released to you (minus Sleek’s 20%) as soon as you reply in the chat. If you don’t reply within 24 hours of their payment, it is refunded to them.',
       '5. Inspection or consultancy. If you need to see the problem or plan first, ask for an inspection or consultancy fee in the chat (Sleek AI may suggest which). Agree the amount in the price pool. Once paid into Sleek Protect Pay, it is released to you when you mark the inspection or consultation done.',
       '6. Agree the job price in the price pool. Once both sides accept, the price is locked.',
       '7. The customer pays into Sleek Protect Pay. Both phone numbers and the exact address unlock.',
@@ -203,7 +203,7 @@ function money(who: Who): PolicySection {
       `Sleek takes 20% of ${what} on Sleek as its commission. You receive the other 80%.${who === 'artisan' || who === 'team' || who === 'agency' ? ' Tips are 100% yours.' : ''} Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.`,
       'If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.',
       'Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].',
-      'Sleek can hold a payout while a dispute, chargeback, fraud check or safety investigation is open, and only for the amount concerned. You are told why and for how long.',
+      'Sleek can pause a payout while a dispute, chargeback, fraud check or safety investigation is open, and only for the amount concerned. You are told why and for how long.',
       'Chargebacks. If a customer’s bank reverses a payment and Sleek loses the chargeback after giving evidence, the amount can be recovered from your future earnings. Sleek defends chargebacks using the chat, timeline and photos.',
       'Taxes. You are an independent professional, not a Sleek employee. You are responsible for your own income tax and any other tax on your earnings. Where the law requires Sleek to deduct tax or collect VAT, it will do so and show it on your statements. [Sleek to confirm withholding tax and VAT treatment with its tax adviser.]',
       'You can download statements of your earnings, commission and payouts in the app.',
@@ -216,8 +216,8 @@ function protectPay(who: Who): PolicySection {
   return {
     heading: 'Sleek Protect Pay: how protected payments work',
     body: [
-      'Sleek Protect Pay holds money for a job, fee or order with Sleek’s licensed payment partner, ' + PAY_PARTNER + '. Neither side can take it out on their own. [Sleek to confirm the account structure and licence with its payment partner and lawyer.]',
-      'Held money can end in only four ways: released to the artisan or seller; refunded to the customer; split between them; or, for rentals, the deposit refunded or kept against damage. Each outcome is shown in the job timeline.',
+      'Payments for jobs, fees and orders go into Sleek Protect Pay, which is processed by Sleek’s licensed payment partner, ' + PAY_PARTNER + '. The money is protected: neither side can take it out on their own. [Sleek to confirm the account structure and licence with its payment partner and lawyer.]',
+      'Money in Sleek Protect Pay can end in only four ways: released to the artisan or seller; refunded to the customer; split between them; or, for rentals, the deposit refunded or kept against damage. Each outcome is shown in the job timeline.',
       'Booking fees are released when the artisan first replies in the chat. Inspection and consultancy fees are released when the artisan marks them done. Job payments are released when the customer approves, or automatically after proof of work: 24 hours for short jobs, 48 hours for normal jobs and 72 hours for large jobs.',
       you
         ? 'Before an automatic release you get a reminder. If something is wrong, open a dispute before the time runs out: the money is then frozen until it is resolved.'
@@ -281,7 +281,7 @@ function refundsAndSplits(who: Who): PolicySection[] {
     {
       heading: 'Refunds',
       body: [
-        'Full refund to the customer of everything held in Sleek Protect Pay: the artisan declines or never replies; the artisan cancels; the artisan doesn’t turn up; the person who arrives is not the verified artisan or assigned worker; the artisan asks for payment outside Sleek; the work is not done at all; or Sleek finds fraud by the artisan.',
+        'Full refund to the customer of everything in Sleek Protect Pay: the artisan declines or never replies; the artisan cancels; the artisan doesn’t turn up; the person who arrives is not the verified artisan or assigned worker; the artisan asks for payment outside Sleek; the work is not done at all; or Sleek finds fraud by the artisan.',
         'Partial refund (a split, see below): part of the work is done properly and part is not, or the job ends early for a reason that is not fully one side’s fault.',
         'No refund of the job price: the work was done as agreed and approved, or released automatically after proof of work with no dispute opened in time. Problems found later may be covered by Sleek Protection (see below).',
         'Fees: a booking fee is refundable only until the artisan replies in the chat (or if the artisan cancels or breaks these terms). An inspection or consultancy fee is refundable until the inspection or consultation is done.',
@@ -292,7 +292,7 @@ function refundsAndSplits(who: Who): PolicySection[] {
     {
       heading: 'Splits: when money is divided between both sides',
       body: [
-        'A split divides the money held in Sleek Protect Pay for a job between the customer (refund) and the artisan (payment). Sleek uses splits so that neither side loses everything when a job only partly worked out.',
+        'A split divides the money in Sleek Protect Pay for a job between the customer (refund) and the artisan (payment). Sleek uses splits so that neither side loses everything when a job only partly worked out.',
         'Situations that call for a split: (a) part of the work is finished and the rest is not; (b) the work is finished but has defects the artisan cannot or will not fix within a reasonable time; (c) the customer changes or reduces the work after it started; (d) the job has to stop for a reason outside anyone’s control after work began (for example a power outage, flooding, a curfew or a safety risk); (e) both sides share the blame; (f) the customer prevents the artisan from finishing (for example refuses access after the work started); (g) materials were bought for the job but not used, or were wrong; (h) the artisan damaged something during the work and the damage is offset against payment.',
         'How a split is worked out: the share of the agreed work that was actually completed to an acceptable standard, judged from the before and after photos, the chat, check-ins and any inspection; plus or minus costs that were reasonably spent (for example materials the artisan bought with receipts); minus the reasonable cost of fixing defects or damage caused by the artisan.',
         `Example: the agreed price is ₦50,000 for tiling two rooms. One room is finished well, the second is half done when the job stops. Completed work is about 75%, so ₦37,500 is released to the artisan${you ? '' : ' (you receive ₦30,000 after Sleek’s 20%)'} and ₦12,500 is refunded to the customer.`,
@@ -320,7 +320,7 @@ function refundsAndSplits(who: Who): PolicySection[] {
         'Children or vulnerable people at the address: an adult account holder must be present for the whole job unless the service itself is childcare, tutoring or caregiving that was booked for that purpose.',
         'A payment fails or is taken twice: the job does not progress until payment is confirmed. Duplicate payments are refunded automatically, usually within [5–10 working days].',
         'Sleek is down or the app doesn’t work: payment deadlines, auto-release timers and penalty timers are paused for the length of the outage. Nobody is penalised for something Sleek’s systems caused.',
-        'The death or serious incapacity of either side: Sleek pauses all timers, refunds unused fees and decides any held payment fairly with the family or representative.',
+        'The death or serious incapacity of either side: Sleek pauses all timers, refunds unused fees and decides any payment in Sleek Protect Pay fairly with the family or representative.',
       ],
     },
   ];
@@ -337,10 +337,10 @@ function disputes(who: Who): PolicySection {
       'The money for that job or order is frozen in Sleek Protect Pay until the dispute is resolved. Nobody can withdraw it.',
       'Each side has 48 hours to give their account and evidence. Sleek may ask both sides questions, ask for more photos, or arrange an inspection by another verified artisan. [Sleek to decide who pays for an independent inspection.]',
       'A member of the Sleek team reviews everything: the chat, the agreed price and scope, the job timeline, check-ins, before and after photos, voice notes, delivery photos and the history of both accounts. Messages sent outside Sleek cannot be verified and carry less weight.',
-      'Possible decisions: release the full amount to the artisan or seller; refund the customer in full; split the money (see Splits); ask the artisan to come back and fix the work within an agreed time before release; or arrange for another verified artisan to fix it, paid from the held money or under Sleek Protection.',
+      'Possible decisions: release the full amount to the artisan or seller; refund the customer in full; split the money (see Splits); ask the artisan to come back and fix the work within an agreed time before release; or arrange for another verified artisan to fix it, paid from the money in Sleek Protect Pay or under Sleek Protection.',
       'Sleek aims to decide within 3 working days of receiving both sides’ evidence, and tells both sides the decision and the reason in writing in the app. [Sleek to confirm the published decision time.]',
       'Appeal: either side can appeal once within 7 days, with new information. A senior member of the Sleek team who was not involved reviews it, and their decision is final within Sleek.',
-      'Sleek’s decision is about the money held in Sleek Protect Pay. It does not stop either side from going to the Federal Competition and Consumer Protection Commission (FCCPC), a consumer protection agency, mediation or the courts.',
+      'Sleek’s decision is about the money in Sleek Protect Pay. It does not stop either side from going to the Federal Competition and Consumer Protection Commission (FCCPC), a consumer protection agency, mediation or the courts.',
       'Lying, editing photos, threatening the other side or pressuring them to close a dispute leads to the dispute being decided against you and to suspension.',
     ],
   };
@@ -351,8 +351,8 @@ function guarantee(who: Who): PolicySection {
   return {
     heading: 'Sleek Protection and liability',
     body: [
-      'Sleek Protection is Sleek’s service guarantee on eligible jobs: after a job is approved (or released automatically), the customer has 7 days to claim if the work fails because of poor workmanship. Sleek can pay up to ₦50,000 per job (and never more than the job price) towards putting it right, by the same artisan or another verified one. Jobs above ₦300,000 need a custom contract. [Sleek to confirm with its lawyer and insurer, and to list exclusions such as misuse, normal wear, and parts or materials supplied by the customer.]',
-      you ? 'To claim, open the job and choose “Claim Sleek Protection” within 7 days, with photos. Sleek usually decides within 3 working days.' : 'An approved Sleek Protection claim caused by poor work counts as a lost dispute on your account. Sleek may ask you to put the work right first.',
+      'Sleek Protection is Sleek’s service guarantee on eligible jobs: after a job is approved (or released automatically), the customer has 14 days to claim if the work fails because of poor workmanship. Sleek can pay up to ₦50,000 per job (and never more than the job price) towards putting it right, by the same artisan or another verified one. Jobs above ₦300,000 need a custom contract. [Sleek to confirm with its lawyer and insurer, and to list exclusions such as misuse, normal wear, and parts or materials supplied by the customer.]',
+      you ? 'To claim, open the job and choose “Claim Sleek Protection” within 14 days, with photos. Sleek usually decides within 3 working days.' : 'An approved Sleek Protection claim caused by poor work counts as a lost dispute on your account. Sleek may ask you to put the work right first.',
       'Sleek runs the marketplace, verification, payments and dispute process. The work itself is done by the artisan (or seller or rider) as an independent professional, not as Sleek’s employee or agent. The artisan is responsible for doing the work safely, legally and with reasonable skill and care, and for having any licence their trade requires.',
       who === 'agency' || who === 'team' ? 'We strongly recommend public liability insurance for teams and agencies, and it may be required for some high-risk trades. Sleek Protection does not replace your own insurance.' : 'Sleek recommends that artisans in high-risk trades (for example electrical, gas, roofing and building work) hold suitable insurance.',
       'Sleek is responsible for doing what these terms say it will do, with reasonable skill and care. Sleek is not responsible for losses it could not reasonably foresee, or for losses caused by events outside its control, but nothing in these terms limits Sleek’s liability for death or personal injury caused by its negligence, for fraud, or for anything else the law does not allow it to limit. [Sleek to agree the wording of any liability cap with its lawyer.]',
@@ -414,7 +414,7 @@ function penalties(who: Who): PolicySection {
       body: [
         'Paid order not confirmed and packed within 24 hours: the order is cancelled, the customer refunded, and you get 1 strike.',
         'Wrong, damaged or misdescribed item: the customer is refunded, you pay the return delivery, and repeated cases lead to strikes.',
-        'Counterfeit, stolen or prohibited items: the listing is removed, the payout for that order is held, and the store is suspended pending review. A second offence leads to permanent removal, and Sleek may report it to the authorities.',
+        'Counterfeit, stolen or prohibited items: the listing is removed, the payout for that order is paused, and the store is suspended pending review. A second offence leads to permanent removal, and Sleek may report it to the authorities.',
         'Contact details in listings or photos, or asking for payment outside Sleek: see “Keeping everything on Sleek”.',
         '3 strikes in 30 days: store hidden for 7 days. 5 strikes in 90 days: account review, which can lead to removal.',
         PENALTY_NOTE,
@@ -458,7 +458,7 @@ const SUSPENSION: PolicySection = {
     'Sleek can suspend an account straight away to protect people or money (for example during a safety investigation, suspected fraud or a serious complaint). Otherwise Sleek warns you first and gives you a chance to respond.',
     'You are told the reason for a suspension or removal in the app and by email, unless telling you would put someone at risk or break the law.',
     'Appeals: reply through Support within 7 days. A member of the Sleek team who did not make the original decision reviews it and replies within [5 working days].',
-    'While suspended you cannot accept new work or bookings. Money already earned for completed work is still paid, unless it is held for an open dispute, chargeback or investigation.',
+    'While suspended you cannot accept new work or bookings. Money already earned for completed work is still paid, unless it is paused for an open dispute, chargeback or investigation.',
     'You can close your account at any time in Settings once you have no open jobs, orders, disputes or payouts. Sleek keeps some records after closure where the law requires it (see the Privacy Policy).',
     'Sleek can close an account for serious or repeated breaches of these terms, or if Sleek stops offering its service, with notice where possible. Money owed to you is paid out, less any amounts you owe under these terms.',
   ],

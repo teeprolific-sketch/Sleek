@@ -109,7 +109,7 @@ export function canDispute(job: Job): boolean {
 }
 
 export function release(escrow: Escrow, trusted: boolean, reason: NonNullable<Escrow['releaseReason']>, at: string, rate?: number): Escrow {
-  if (escrow.state !== 'held' && escrow.state !== 'frozen') throw new EscrowRuleError('No funds are held for this job.');
+  if (escrow.state !== 'held' && escrow.state !== 'frozen') throw new EscrowRuleError('Nothing is in Sleek Protect Pay for this job.');
   const { commission, payout } = commissionFor(escrow.amount, trusted, rate);
   return { ...escrow, state: 'released', releasedAt: at, commission, releasedToArtisan: payout, releaseReason: reason, refundedToCustomer: 0 };
 }
@@ -194,7 +194,7 @@ export function applyCancellation(job: Job, by: 'customer' | 'artisan' | 'admin'
 
 /** Resolve a dispute: artisanShare is the fraction of escrow paid to the artisan (commission applies to that part). */
 export function resolveDisputeEscrow(escrow: Escrow, artisanShare: number, trusted: boolean, at: string, rate?: number): Escrow {
-  if (escrow.state !== 'frozen' && escrow.state !== 'held') throw new EscrowRuleError('No funds are held for this job.');
+  if (escrow.state !== 'frozen' && escrow.state !== 'held') throw new EscrowRuleError('Nothing is in Sleek Protect Pay for this job.');
   const share = Math.min(1, Math.max(0, artisanShare));
   const gross = Math.round(escrow.amount * share);
   const { commission, payout } = commissionFor(gross, trusted, rate);

@@ -330,7 +330,7 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
             </Txt>
           ) : (
             <Txt v="small" color={c.success}>
-              {job.escrow.state === 'held' || job.escrow.state === 'frozen' ? 'Held in Sleek Protect Pay' : job.escrow.state.replace('_', ' ')}
+              {job.escrow.state === 'held' || job.escrow.state === 'frozen' ? 'Protected in Sleek Protect Pay' : job.escrow.state.replace('_', ' ')}
             </Txt>
           )}
         </Row>

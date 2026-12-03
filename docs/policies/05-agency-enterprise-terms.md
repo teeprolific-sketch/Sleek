@@ -1,15 +1,15 @@
-# Team Account Terms
+# Agency & Enterprise Terms
 
-_Version 2026-12-03b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
-For teams: full verification for the owner and every worker (no CAC needed), running jobs with workers, fees and Sleek’s 20%, refunds, splits, disputes and penalties.
+For agencies and companies: CAC and director verification, staff verification, larger contracts, fees and Sleek’s 20%, refunds, splits, disputes and penalties.
 
 ## About these terms
 
-- These are the Team Account Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as a team account. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
+- These are the Agency & Enterprise Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as an agency or enterprise account. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
 - By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.
-- You must be at least 16 years old to use Sleek, including to offer a service, sell or deliver. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]
-- You don’t need a registered business (CAC) to use Sleek as a team, a seller or a delivery partner. You can add a CAC number if you have one.
+- Agency and enterprise accounts must be opened by an adult (18 or over) with authority to bind the business, such as a director or owner.
+- You must use Sleek in your own name, or in the name of a business you are allowed to act for.
 - Sleek may update these terms. For changes that affect your rights or money, Sleek tells you in the app and by email at least 14 days before they take effect, and asks you to agree again where the law requires it. Changes needed by law, or to stop fraud or a safety risk, can take effect sooner. The version in force when a job or order was booked applies to that job or order.
 - Nothing in these terms takes away rights you have under Nigerian law that cannot be excluded, including your rights under the Federal Competition and Consumer Protection Act 2018 (FCCPA) and the Nigeria Data Protection Act 2023 (NDPA).
 - If any part of these terms is found to be invalid, the rest still applies. If Sleek does not enforce a rule straight away, it can still enforce it later.
@@ -50,32 +50,19 @@ For teams: full verification for the owner and every worker (no CAC needed), run
 - Liveness and face match. You follow random movements on camera (for example blink, turn left, smile) so a photo or recording cannot be used, and your face is matched with the photo on your ID.
 - Guarantor, phase 1. You name an adult who has known you for at least a year (for example an employer, the master who trained you, a trade association leader, a religious leader or a senior family member). Sleek texts them a code; you enter it to show they agreed. One person can guarantee only one Sleek account, and you cannot be your own guarantor.
 - Guarantor, phase 2. Sleek then sends your guarantor a private live link that expires after 48 hours. On camera they say their full name, their occupation and answer one random question (about themselves or about you), and they photograph their own physical ID. The Sleek team reviews it. If the link expires you can send a new one; if the guarantor is not accepted you can send a new link or choose someone else.
-- Skills. For each trade you offer, record a live video of real work in the Sleek app, between 30 seconds and 10 minutes, with your face visible at the start and end. Gallery uploads are not accepted and a video already used on another skill or account is refused. A member of the Sleek team watches every video and approves or rejects it. Some high-risk trades also need a certificate or licence photo. Teams do not need CAC registration and are not flagged without it. Instead, the team owner and every worker go through the full verification below.
+- Skills. For each trade you offer, record a live video of real work in the Sleek app, between 30 seconds and 10 minutes, with your face visible at the start and end. Gallery uploads are not accepted and a video already used on another skill or account is refused. A member of the Sleek team watches every video and approves or rejects it. Some high-risk trades also need a certificate or licence photo. Agencies must give their CAC registration (RC or BN number). If you are not registered yet you can still apply, but the account is flagged for review and Sleek may limit the number of active jobs until registration is confirmed.
 - You can open your account and set everything up once the onboarding checks are done, but you cannot receive jobs until the Sleek team has verified your guarantor’s live check and approved at least one skill video. Until then you are not shown to customers.
 - The Sleek team aims to decide every verification review within 24 hours of receiving it. If it takes longer, you are told why. [Sleek to confirm the published review time and staffing hours.]
 - One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money in Sleek Protect Pay for you is frozen while Sleek investigates, and the case may be reported to the police.
 - Sleek can ask you to verify again at any time, for example after a change of name, phone, payout account or device, after a safety report, or at random. Your identity or a skill can be revoked if a later review finds a problem; you are told the reason by email and can appeal.
 
-## Running a team on Sleek
+## Running an agency or enterprise account
 
-- The team owner is the account holder and is responsible to customers and to Sleek for every job the team takes, including the conduct and quality of every worker.
-- Teams do not need CAC registration, and a team without it is not flagged. Instead, the owner and every worker must pass full verification: ID with a photo of the physical card, liveness and face match, and live skill videos reviewed by the Sleek team. The owner also gives a guarantor who completes both phases.
-- Add every worker in the app. A worker can be assigned a job only for skills the Sleek team has approved for that worker. Remove workers who leave straight away.
-- Only the verified worker assigned to a job may attend. The customer sees that worker’s name and photo before they arrive.
-- Choose a shared calendar (everyone visible to the owner) or individual calendars. You are responsible for not double-booking workers.
-- How you pay your workers is between you and them. Sleek pays the team account. You must follow Nigerian labour law for anyone you employ.
-
-## If you are under 18
-
-- You can offer a service, sell or deliver on Sleek from age 16. If you are 16 or 17, these extra rules protect you. They apply automatically, using the date of birth you gave and confirmed by your ID.
-- Your guarantor must be your parent or legal guardian. In their live check they confirm who they are and that they consent to you working on Sleek, and they agree to these terms with you. They can withdraw their consent at any time through Support, which closes your account.
-- You can offer any trade except high-risk ones (for example electrical work, gas, roofing, building, security, driving, childcare and caregiving). These open on your 18th birthday once your skill video is approved.
-- You can only work between 7am and 7pm, and your working hours are kept inside that window. Customers can’t book you outside it. Work must not get in the way of your schooling or training.
-- Delivery partners under 18 deliver by bicycle only. Motorbikes, cars and vans need an adult driver’s licence.
-- Your earnings can be paid into your own bank account or your verified parent or guardian’s account.
-- Never go to a job where you feel unsafe. You can stop and leave any job without penalty after telling the customer and Sleek in the app. Use SOS if you are in danger. Sleek treats any report involving a young professional as urgent.
-- Your date of birth is seen only by the Sleek team, not by customers.
-- [Sleek’s lawyer to confirm these rules against the Child Rights Act 2003, state Child Rights Laws, the Labour Act and the NDPA before launch.]
+- Agencies must register with their CAC number (RC or BN). A director or owner passes full identity verification and gives a guarantor who completes both phases. Without CAC registration the account is flagged and Sleek may cap active jobs until it is confirmed.
+- Every worker passes full verification and has each skill approved by the Sleek team before being assigned. The agency is responsible for the conduct and quality of all its staff on Sleek jobs.
+- Agencies can take larger and multi-day jobs. Jobs above ₦300,000, and ongoing contracts, need a written custom contract agreed in the app. [Sleek to provide the custom contract template.]
+- If a business customer needs invoices, Sleek can issue them for the amounts paid through Sleek. [Sleek to confirm VAT invoicing.]
+- Repeated use of unverified staff, or fraud by staff, can lead to removal of the whole agency account.
 
 ## What Sleek expects from you as a professional
 

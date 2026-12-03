@@ -220,7 +220,7 @@ export default function RoleSelect() {
         Policies
       </Txt>
       <Txt v="small" muted style={{ marginBottom: space.sm }}>
-        Read each one. They cover your data, Sleek Protect Pay, fees and the penalties for lateness, no-shows and breaking the rules.
+        Read each one. They cover the rules for everyone, your data, Sleek Protect Pay, fees and the penalties for lateness, no-shows and breaking the rules.
       </Txt>
       {required.map((id) => {
         const on = !!agreed[id];

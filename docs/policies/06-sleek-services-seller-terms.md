@@ -1,12 +1,12 @@
-# Sleek Delivery Partner Terms
+# Sleek Services Seller Terms
 
-_Version 2026-12-03b · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
-For riders and drivers: verification, safe handling, timing, Sleek’s 20% of delivery fees, cancellations, lost or damaged items, disputes and penalties.
+For sellers on Sleek Services: verification, listings, orders and handover, Sleek’s 20%, returns, rentals, refunds, splits, disputes and penalties.
 
 ## About these terms
 
-- These are the Sleek Delivery Partner Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as a Sleek delivery partner. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
+- These are the Sleek Services Seller Terms between you and [Me AI legal entity name], RC [number], [registered address], Nigeria (“Sleek”, “we”, “us”). They apply when you use Sleek as a Sleek Services seller. Together with the Sleek Privacy Policy, they are the whole agreement between you and Sleek for that use.
 - By ticking “I agree” when you sign up, or by using Sleek afterwards, you accept these terms. Sleek records which version you agreed to and when. If you do not agree, do not use Sleek.
 - You must be at least 16 years old to use Sleek, including to offer a service, sell or deliver. If you are 16 or 17, the extra rules in “If you are under 18” apply, and your parent or legal guardian must agree to these terms with you. [Sleek’s lawyer to confirm the minimum age and the under-18 rules against the Child Rights Act 2003, state Child Rights Laws and the Labour Act.]
 - You don’t need a registered business (CAC) to use Sleek as a team, a seller or a delivery partner. You can add a CAC number if you have one.
@@ -29,13 +29,14 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - “Sleek team”: Sleek staff who review verifications, disputes, safety reports and support requests through the Sleek admin console. Every staff action is recorded in an audit log.
 - “Strike”: a recorded breach of the rules that counts towards suspension.
 
-## How Sleek Delivery works for you, step by step
+## How Sleek Services works for you, step by step
 
-- 1. Get verified (identity, two-phase guarantor, vehicle). You can go online only once the Sleek team has verified your guarantor.
-- 2. Go online to receive delivery requests near you. Each request shows the pickup area, the drop-off area and what you will earn.
-- 3. Accept only what you can complete. Go to the seller shown in the app, check the items against the order, and confirm pickup.
-- 4. Deliver only to the address in the app, to the customer or their artisan. Take the delivery photo in the app.
-- 5. You receive 80% of the delivery fee once delivery is confirmed. Never collect cash or transfers from anyone.
+- 1. Get verified and open your store (see Verification). You can add listings while your guarantor is being reviewed, but they are shown to customers only once you are fully verified.
+- 2. List products (to sell) or rentals (with a daily price and refundable deposit). Use honest titles, prices, stock and photos.
+- 3. A customer orders, either from the shop or through the live agent from an artisan’s materials list. The full amount is paid to Sleek before you are told; you never collect money yourself.
+- 4. Confirm and pack within 24 hours. A verified Sleek rider is assigned; check their name and plate number before handing over.
+- 5. The rider delivers to the customer or to their artisan, with a delivery photo. Delivery is confirmed in the app.
+- 6. You are paid 80% of the item price once delivery is confirmed (rental deposits are handled separately, see Rentals). Payouts go to a bank account in your verified name.
 
 ## Verification: before your account opens and before you can work
 
@@ -44,8 +45,8 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - Liveness and face match. You follow random movements on camera (for example blink, turn left, smile) so a photo or recording cannot be used, and your face is matched with the photo on your ID.
 - Guarantor, phase 1. You name an adult who has known you for at least a year (for example an employer, the master who trained you, a trade association leader, a religious leader or a senior family member). Sleek texts them a code; you enter it to show they agreed. One person can guarantee only one Sleek account, and you cannot be your own guarantor.
 - Guarantor, phase 2. Sleek then sends your guarantor a private live link that expires after 48 hours. On camera they say their full name, their occupation and answer one random question (about themselves or about you), and they photograph their own physical ID. The Sleek team reviews it. If the link expires you can send a new one; if the guarantor is not accepted you can send a new link or choose someone else.
-- Your account opens when the checks above are done and your vehicle is saved. Delivery partners also give their vehicle type, plate number and driver’s licence (except bicycles), which Sleek checks.
-- You can open your account and set everything up once the onboarding checks are done, but you cannot deliver until the Sleek team has verified your guarantor’s live check. Until then you are not shown to customers.
+- Your account opens when the checks above are done and your CAC step is complete. Sellers do not need CAC registration and the store is not flagged without it. You can add a CAC number if you have one.
+- You can open your account and set everything up once the onboarding checks are done, but you cannot sell until the Sleek team has verified your guarantor’s live check. Until then you are not shown to customers.
 - The Sleek team aims to decide every verification review within 24 hours of receiving it. If it takes longer, you are told why. [Sleek to confirm the published review time and staffing hours.]
 - One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money in Sleek Protect Pay for you is frozen while Sleek investigates, and the case may be reported to the police.
 - Sleek can ask you to verify again at any time, for example after a change of name, phone, payout account or device, after a safety report, or at random. Your identity or a skill can be revoked if a later review finds a problem; you are told the reason by email and can appeal.
@@ -62,18 +63,23 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - Your date of birth is seen only by the Sleek team, not by customers.
 - [Sleek’s lawyer to confirm these rules against the Child Rights Act 2003, state Child Rights Laws, the Labour Act and the NDPA before launch.]
 
-## Deliveries and handling
+## Listings
 
-- Ride or drive only the vehicle you registered, with a valid licence, insurance and papers as the law requires. Wear a helmet on a motorbike. Follow traffic laws.
-- Check items against the order at pickup and report anything missing or damaged before you leave.
-- Keep items safe and dry, and deliver only to the address in the app. If the customer isn’t available, follow the in-app steps (wait, message, and Sleek will tell you whether to return the items).
-- Customers and sellers see your name, photo, vehicle and plate number, and your phone number once the order is paid. Your live location is shared with the customer only while you are delivering their order.
-- Accidents: make sure everyone is safe, call emergency services if needed, then report it in the app. Sleek pauses your timers and decides the order fairly.
+- List only genuine items you have in stock or can supply within the time shown, with honest titles, descriptions, condition, prices and your own photos. Keep stock levels up to date.
+- Prohibited: counterfeit or stolen goods, weapons, drugs, hazardous chemicals without the required licence, expired products, items that break Standards Organisation of Nigeria (SON) rules, and anything illegal in Nigeria. [Sleek to publish the full prohibited items list.]
+- No phone numbers, links or social handles in listings or photos.
+- Sleek can hide a listing that breaks these rules, and tells you why.
+
+## Orders and handover
+
+- Confirm and pack each paid order within 24 hours. Pack items safely for the journey; you are responsible for damage caused by poor packing.
+- Hand items only to the verified rider shown in the app, after checking their name and plate number.
+- Orders for materials from an artisan’s list may be delivered to the customer or to the artisan’s job site, as shown in the order.
 
 ## Money: your prices, Sleek’s 20% and your payouts
 
-- Delivery fees are set by Sleek and shown before you accept.
-- Sleek takes 20% of every delivery fee on Sleek as its commission. You receive the other 80%. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
+- You set your own prices, stock and rental deposits.
+- Sleek takes 20% of every sale and rental fee on Sleek as its commission. You receive the other 80%. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
 - If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.
 - Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].
 - Sleek can pause a payout while a dispute, chargeback, fraud check or safety investigation is open, and only for the amount concerned. You are told why and for how long.
@@ -81,10 +87,18 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - Taxes. You are an independent professional, not a Sleek employee. You are responsible for your own income tax and any other tax on your earnings. Where the law requires Sleek to deduct tax or collect VAT, it will do so and show it on your statements. [Sleek to confirm withholding tax and VAT treatment with its tax adviser.]
 - You can download statements of your earnings, commission and payouts in the app.
 
+## Sleek Protect Pay: how protected payments work
+
+- Payments for jobs, fees and orders go into Sleek Protect Pay, which is processed by Sleek’s licensed payment partner, [name of licensed payment partner]. The money is protected: neither side can take it out on their own. [Sleek to confirm the account structure and licence with its payment partner and lawyer.]
+- Money in Sleek Protect Pay can end in only four ways: released to the artisan or seller; refunded to the customer; split between them; or, for rentals, the deposit refunded or kept against damage. Each outcome is shown in the job timeline.
+- Booking fees are released when the artisan first replies in the chat. Inspection and consultancy fees are released when the artisan marks them done. Job payments are released when the customer approves, or automatically after proof of work: 24 hours for short jobs, 48 hours for normal jobs and 72 hours for large jobs.
+- If the customer opens a dispute before release, the money is frozen until it is resolved. You can see the countdown to automatic release in the job.
+- Phone numbers and the exact address unlock only after the job price is in Sleek Protect Pay, so neither side can be pressured to deal outside Sleek.
+
 ## Cancellations
 
 - Customers can cancel a Sleek Services order free of charge until the seller confirms it. After the seller confirms and before pickup, the customer gets a full refund of the items and delivery fee, and the seller is not penalised. After pickup, the order can be refused at the door only for the reasons in “Returns, refunds and splits”.
-- If you must abandon a delivery after accepting it, tell the customer and Sleek in the app straight away. Unless the reason was outside your control (for example an accident, a breakdown or a safety risk), you get 1 strike.
+- If you cannot fulfil a paid order (out of stock, price error), cancel it in the app straight away. The customer is refunded in full and you get 1 strike unless the cause was outside your control.
 - If an order cannot be completed because of something outside anyone’s control (see “Other situations”), it is cancelled and refunded with no penalty.
 
 ## Returns, refunds and splits
@@ -129,15 +143,13 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 - You can refuse or stop any job where you feel unsafe, after telling the customer and Sleek in the app.
 - The Sleek safety team responds to SOS alerts [24 hours a day / hours to be confirmed], suspends accounts while it investigates serious reports, and cooperates with the police where the law allows.
 
-## Penalties for delivery partners
+## Penalties for sellers
 
-- Picking up more than 30 minutes after accepting without telling the seller in the app: a warning and lower priority for new deliveries.
-- Accepting and then abandoning a delivery without a valid reason: 1 strike.
-- Lost or damaged items caused by careless handling: after review, the cost may be deducted from your earnings, up to the value of the items.
-- Asking for extra money, collecting cash, or delivering anywhere other than the address in the app: permanent removal.
-- Letting someone else use your account, or using a different vehicle from the one you registered: permanent removal.
-- Dangerous riding or driving reported with evidence, or breaking traffic laws while delivering: suspension pending review.
-- 3 strikes in 30 days: suspended for 7 days. 5 strikes in 90 days: account review.
+- Paid order not confirmed and packed within 24 hours: the order is cancelled, the customer refunded, and you get 1 strike.
+- Wrong, damaged or misdescribed item: the customer is refunded, you pay the return delivery, and repeated cases lead to strikes.
+- Counterfeit, stolen or prohibited items: the listing is removed, the payout for that order is paused, and the store is suspended pending review. A second offence leads to permanent removal, and Sleek may report it to the authorities.
+- Contact details in listings or photos, or asking for payment outside Sleek: see “Keeping everything on Sleek”.
+- 3 strikes in 30 days: store hidden for 7 days. 5 strikes in 90 days: account review, which can lead to removal.
 - Penalties are Sleek’s standard defaults. Sleek can change them with at least 14 days’ notice in the app and by email, and applies them the same way to everyone, using the job timeline, chat history, check-ins, photos and payment records. You can appeal any penalty through Support within 14 days (see “Suspension, appeals and closing your account”).
 
 ## Suspension, appeals and closing your account

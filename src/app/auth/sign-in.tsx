@@ -193,9 +193,17 @@ export default function SignIn() {
         <Txt v="small" muted>
           By continuing you agree to the
         </Txt>
-        <Pressable onPress={() => router.push('/policies')}>
+        <Pressable onPress={() => router.push({ pathname: '/policies/[id]', params: { id: 'terms' } })} accessibilityRole="link">
           <Txt v="small" color={c.primary} style={{ fontWeight: '700' }}>
-            Sleek policies
+            Terms
+          </Txt>
+        </Pressable>
+        <Txt v="small" muted>
+          and
+        </Txt>
+        <Pressable onPress={() => router.push({ pathname: '/policies/[id]', params: { id: 'privacy' } })} accessibilityRole="link">
+          <Txt v="small" color={c.primary} style={{ fontWeight: '700' }}>
+            Privacy Policy
           </Txt>
         </Pressable>
       </Row>

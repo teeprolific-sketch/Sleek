@@ -11,9 +11,11 @@
  * each set of terms explains them from that side's point of view.
  */
 
-export const POLICY_VERSION = '2026-12-03b';
+import { TERMS_SECTIONS } from './terms';
 
-export type PolicyId = 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
+export const POLICY_VERSION = '2026-12-03c';
+
+export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
 
 export interface PolicySection {
@@ -608,6 +610,12 @@ function proTerms(who: Pro, title: string, summary: string, extra: PolicySection
 
 export const POLICIES: Policy[] = [
   {
+    id: 'terms',
+    title: 'Sleek Terms and Conditions',
+    summary: 'The general rules for everyone who uses Sleek: who can use it, what Sleek is and isn’t, accounts, payments and Sleek Protect Pay, content, conduct, AI features, liability, complaints and law. Your account’s own terms add the detail.',
+    sections: TERMS_SECTIONS,
+  },
+  {
     id: 'privacy',
     title: 'Sleek Privacy Policy',
     summary: 'What Sleek collects about everyone who uses it (including guarantors), why, who sees it, how long it is kept and your rights. Applies to every account.',
@@ -731,10 +739,10 @@ export const POLICIES: Policy[] = [
 
 export const policy = (id: PolicyId) => POLICIES.find((p) => p.id === id)!;
 
-/** Each account agrees to (and can see) only the Privacy Policy and its own terms. */
+/** Everyone agrees to the Terms and Conditions and the Privacy Policy, plus (and can see only) their own account terms. */
 export function policiesFor(kind: AccountKind): PolicyId[] {
   const own: Record<AccountKind, PolicyId> = { customer: 'customer', individual: 'artisan', team: 'team', agency: 'agency', seller: 'seller', rider: 'rider' };
-  return ['privacy', own[kind]];
+  return ['terms', 'privacy', own[kind]];
 }
 
 /** The account kind of a signed-in user, for policy visibility. */

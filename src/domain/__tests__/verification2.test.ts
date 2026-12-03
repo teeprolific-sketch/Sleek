@@ -111,9 +111,9 @@ describe('no work until the Sleek team has verified the guarantor and a skill', 
 
 describe('policies: every account sees only its own', () => {
   it('gives each account the privacy policy plus its own terms', () => {
-    expect(policiesFor('customer')).toEqual(['privacy', 'customer']);
-    expect(policiesFor('team')).toEqual(['privacy', 'team']);
-    expect(policiesFor('rider')).toEqual(['privacy', 'rider']);
+    expect(policiesFor('customer')).toEqual(['terms', 'privacy', 'customer']);
+    expect(policiesFor('team')).toEqual(['terms', 'privacy', 'team']);
+    expect(policiesFor('rider')).toEqual(['terms', 'privacy', 'rider']);
     expect(accountKindOf({ role: 'artisan', accountType: 'agency' })).toBe('agency');
   });
   it('explains refunds, splits and disputes, with unknowns in brackets', () => {
@@ -264,5 +264,15 @@ describe('appeals', () => {
     expect(all).not.toMatch(/appeal[^.]{0,60}within 7 days|Appeals: reply through Support within 7 days/i);
     expect(all).toContain('appeal once within 14 days');
     expect(all).toContain('Appeals: reply through Support within 14 days');
+  });
+});
+
+describe('terms and conditions', () => {
+  it('apply to everyone and cover the essentials', () => {
+    const t = ALL_POLICIES.find((p) => p.id === 'terms')!;
+    expect(t.sections.length).toBeGreaterThanOrEqual(25);
+    const txt = JSON.stringify(t);
+    for (const w of ['at least 16', 'marketplace', 'Sleek Protect Pay', '14 days', 'Nigeria', 'English version applies']) expect(txt).toContain(w);
+    expect(txt).not.toMatch(/20%|Sleek holds|held by Sleek/);
   });
 });

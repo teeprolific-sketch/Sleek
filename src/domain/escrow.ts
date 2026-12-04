@@ -1,3 +1,4 @@
+import { DEFAULT_COMMISSION_BPS, splitNaira } from './money';
 import type { CancellationRecord, Escrow, Job, JobSize, JobStatus } from './types';
 
 /**
@@ -12,8 +13,10 @@ import type { CancellationRecord, Escrow, Job, JobSize, JobStatus } from './type
  *   requested ─(artisan declines)→ declined
  */
 
-export const COMMISSION_RATE = 0.1; // 10% standard
-export const TRUSTED_COMMISSION_RATE = 0.08; // Trusted artisans pay less
+/** Sleek commission: 20% of every transaction line (Section 1a). The live value comes from config. */
+export const COMMISSION_RATE = DEFAULT_COMMISSION_BPS / 10_000;
+/** Kept for API compatibility: Trusted artisans pay the same 20%. */
+export const TRUSTED_COMMISSION_RATE = COMMISSION_RATE;
 
 export const AUTO_RELEASE_HOURS: Record<JobSize, number> = {
   short: 24,
@@ -69,10 +72,10 @@ export function autoReleaseAt(submittedAt: string, size: JobSize): string {
   return new Date(new Date(submittedAt).getTime() + AUTO_RELEASE_HOURS[size] * HOUR).toISOString();
 }
 
-export function commissionFor(amount: number, trusted: boolean): { commission: number; payout: number } {
-  const rate = trusted ? TRUSTED_COMMISSION_RATE : COMMISSION_RATE;
-  const commission = Math.round(amount * rate);
-  return { commission, payout: amount - commission };
+export function commissionFor(amount: number, trusted: boolean, rateOverride?: number): { commission: number; payout: number } {
+  const rate = rateOverride ?? (trusted ? TRUSTED_COMMISSION_RATE : COMMISSION_RATE);
+  const { commission, toArtisan } = splitNaira('job', amount, rate);
+  return { commission, payout: toArtisan };
 }
 
 /** Location is shown to the artisan only after escrow is funded (and hidden again if the job is cancelled). */
@@ -86,7 +89,7 @@ export function canFund(job: Job): boolean {
 }
 
 export function fundEscrow(job: Job, paymentRef: string, at: string): Escrow {
-  if (!canFund(job)) throw new EscrowRuleError('Agree a price in the Price Pool before paying into escrow.');
+  if (!canFund(job)) throw new EscrowRuleError('Agree a price in the Price Pool before paying into Sleek Protect Pay.');
   return { state: 'held', amount: job.pricePool.locked!.amount, fundedAt: at, paymentRef };
 }
 
@@ -107,9 +110,9 @@ export function canDispute(job: Job): boolean {
   return (job.status === 'in_progress' || job.status === 'proof_submitted' || job.status === 'funded') && job.escrow.state === 'held';
 }
 
-export function release(escrow: Escrow, trusted: boolean, reason: NonNullable<Escrow['releaseReason']>, at: string): Escrow {
-  if (escrow.state !== 'held' && escrow.state !== 'frozen') throw new EscrowRuleError('No funds are held for this job.');
-  const { commission, payout } = commissionFor(escrow.amount, trusted);
+export function release(escrow: Escrow, trusted: boolean, reason: NonNullable<Escrow['releaseReason']>, at: string, rate?: number): Escrow {
+  if (escrow.state !== 'held' && escrow.state !== 'frozen') throw new EscrowRuleError('Nothing is in Sleek Protect Pay for this job.');
+  const { commission, payout } = commissionFor(escrow.amount, trusted, rate);
   return { ...escrow, state: 'released', releasedAt: at, commission, releasedToArtisan: payout, releaseReason: reason, refundedToCustomer: 0 };
 }
 
@@ -135,6 +138,7 @@ export interface CancellationQuote {
  * - Before escrow: free, nothing to refund.
  * - Customer cancels after funding, ≥24h before start: 100% refund.
  * - Customer cancels after funding, <24h before start: 90% refund, 10% to artisan for the reserved slot.
+ *   That 10% is a cancellation fee line, so Sleek's usual commission applies to it (Section 1a).
  * - Artisan cancels after funding: 100% refund, artisan trust penalty.
  * - Once work has started, cancellation is not possible — open a dispute instead.
  */
@@ -173,18 +177,19 @@ export function quoteCancellation(job: Job, by: 'customer' | 'artisan', now: num
   };
 }
 
-export function applyCancellation(job: Job, by: 'customer' | 'artisan' | 'admin', reason: string, now: number): { escrow: Escrow; record: CancellationRecord } {
+export function applyCancellation(job: Job, by: 'customer' | 'artisan' | 'admin', reason: string, now: number, rate = COMMISSION_RATE): { escrow: Escrow; record: CancellationRecord } {
   const q = by === 'admin' ? { allowed: true, refundAmount: job.escrow.amount, artisanCompensation: 0 } : quoteCancellation(job, by, now);
   if (!q.allowed) throw new EscrowRuleError((q as CancellationQuote).reason ?? 'Cancellation not allowed.');
   const at = new Date(now).toISOString();
+  const fee = splitNaira('cancellation_fee', q.artisanCompensation, rate);
   const escrow: Escrow =
     job.escrow.state === 'held'
       ? {
           ...job.escrow,
           state: q.artisanCompensation > 0 ? 'partially_refunded' : 'refunded',
           refundedToCustomer: q.refundAmount,
-          releasedToArtisan: q.artisanCompensation,
-          commission: 0,
+          releasedToArtisan: fee.toArtisan,
+          commission: fee.commission,
           releasedAt: at,
         }
       : job.escrow;
@@ -192,11 +197,11 @@ export function applyCancellation(job: Job, by: 'customer' | 'artisan' | 'admin'
 }
 
 /** Resolve a dispute: artisanShare is the fraction of escrow paid to the artisan (commission applies to that part). */
-export function resolveDisputeEscrow(escrow: Escrow, artisanShare: number, trusted: boolean, at: string): Escrow {
-  if (escrow.state !== 'frozen' && escrow.state !== 'held') throw new EscrowRuleError('No funds are held for this job.');
+export function resolveDisputeEscrow(escrow: Escrow, artisanShare: number, trusted: boolean, at: string, rate?: number): Escrow {
+  if (escrow.state !== 'frozen' && escrow.state !== 'held') throw new EscrowRuleError('Nothing is in Sleek Protect Pay for this job.');
   const share = Math.min(1, Math.max(0, artisanShare));
   const gross = Math.round(escrow.amount * share);
-  const { commission, payout } = commissionFor(gross, trusted);
+  const { commission, payout } = commissionFor(gross, trusted, rate);
   const refund = escrow.amount - gross;
   return {
     ...escrow,

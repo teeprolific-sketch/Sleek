@@ -1,12 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { Select } from '../../components/Select';
+import { Banner, Button, Card, Field, Icon, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { guarantorStage, hoursLeft, linkExpired } from '../../domain/guarantor';
+import { idSummary } from '../../domain/idDocuments';
+import type { Guarantor } from '../../domain/types';
+import { DEMO_CAPTURE } from '../../utils/demo';
 import { CATEGORIES, category } from '../../data/categories';
 import { identityVerified } from '../../domain/trust';
 import type { SkillVerification } from '../../domain/types';
-import { nextIdentityStep, SKILL_STATUS_LABEL } from '../../domain/verification';
-import { useMyArtisan } from '../../store';
+import { isMinor } from '../../domain/age';
+import { MAX_SKILL_VIDEO_SEC, nextIdentityStep, reviewHoursLeft, SKILL_STATUS_LABEL } from '../../domain/verification';
+import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
+import { allDone, artisanSteps, courierSteps, readyForWork, sellerSteps, workBlockers, type Step } from '../../domain/activation';
+import { showMessage } from '../../components/domain';
 import { space, useTheme } from '../../theme';
 
 const TONE: Record<SkillVerification['status'], 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = {
@@ -23,13 +32,18 @@ export default function VerifyHub() {
   const { c } = useTheme();
   const { workerId } = useLocalSearchParams<{ workerId?: string }>();
   const me = useMyArtisan();
-  const [adding, setAdding] = useState(false);
-  const [q, setQ] = useState('');
+  const seller = useMySeller();
+  const courier = useMyCourier();
+
   const worker = me?.workers.find((w) => w.id === workerId);
   const identity = worker?.identity ?? me?.identity;
   const skills = worker?.skills ?? me?.skills ?? [];
-  const list = useMemo(() => CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id) && x.name.toLowerCase().includes(q.toLowerCase())), [skills, q]);
+  const minor = !worker && isMinor(me);
+  const tradeOptions = useMemo(() => CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id) && !(minor && x.risk === 'high')).map((x) => ({ value: x.id, label: x.name, group: x.group, icon: x.icon, hint: x.risk === 'high' ? 'High-risk: certificate may be needed' : undefined })).sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)), [skills, minor]);
+  if (seller) return <SellerVerify />;
+  if (courier) return <RiderVerify />;
   if (!me || !identity) return null;
+  const liveSkills = [...me.skills, ...me.workers.flatMap((w) => w.skills)].filter((k) => k.status === 'approved').length;
   const step = nextIdentityStep(identity);
   const stepIndex = { nin: 0, liveness: 1, face_match: 1, done: 3 }[step];
   const verified = identityVerified(identity);
@@ -37,18 +51,30 @@ export default function VerifyHub() {
   const wq = workerId ? { workerId } : {};
 
   return (
-    <Screen title={worker ? `Verify ${worker.name}` : 'Verification'} subtitle="Strict checks keep fake skills and scams off Sleek">
-      <Section title="1. Identity" style={{ marginTop: 0 }}>
+    <Screen title={worker ? `Verify ${worker.name}` : 'Verification'} subtitle="Every check must pass before your account opens" back={!!worker || !!me.activatedAt}>
+      {!worker ? (
+        <Row gap={space.md} style={{ marginBottom: space.sm }}>
+          <WhyRule id="verification" label="Why so many checks?" />
+          <WhyRule id="reviewFirst" label="Why wait for a review?" />
+        </Row>
+      ) : null}
+      {!worker ? <Checklist steps={artisanSteps(me)} active={!!me.activatedAt} kind="artisan" blockers={workBlockers(me)} /> : null}
+      {!worker && me.activatedAt && readyForWork(me) ? (
+        <View style={{ marginBottom: space.md }}>
+          <Banner tone="success" icon="rocket-outline" title="You’re live on Sleek" body={`${liveSkills} approved skill${liveSkills === 1 ? '' : 's'}. Go online to start receiving jobs.`} action="Go to dashboard" onAction={() => router.replace('/dashboard')} />
+        </View>
+      ) : null}
+      <Section title="1. Identity">
         <Card>
-          <Steps current={stepIndex} steps={['NIN check with NIMC', 'Face liveness (random movements)', 'Face match with NIN photo']} />
+          <Steps current={stepIndex} steps={ID_STEPS} />
           {verified ? (
             <View style={{ marginTop: space.md }}>
-              <Banner tone="success" title="Identity verified" body={`Face match ${Math.round((identity.faceMatchScore ?? 0) * 100)}% · NIN ending ${identity.ninLast4}`} />
+              <Banner tone="success" title="Identity verified" body={`Face match ${Math.round((identity.faceMatchScore ?? 0) * 100)}% · ${idSummary(identity.idType, identity.ninLast4)}`} />
             </View>
           ) : (
             <Button
               style={{ marginTop: space.md }}
-              title={step === 'nin' ? 'Verify NIN' : 'Start face check'}
+              title={step === 'nin' ? 'Verify your ID' : 'Start face check'}
               icon={step === 'nin' ? 'id-card-outline' : 'scan-outline'}
               onPress={() => router.push({ pathname: step === 'nin' ? '/verify/nin' : '/verify/liveness', params: wq })}
             />
@@ -61,9 +87,25 @@ export default function VerifyHub() {
         </Card>
       </Section>
 
-      <Section title="2. Skills — one video per skill">
+      {!worker ? <GuarantorSection guarantor={me.guarantor} n={2} /> : null}
+      {!worker && me.accountType !== 'individual' ? (
+        <Section title={me.accountType === 'team' ? '3. Team details' : '3. Business registration (CAC)'}>
+          <Card>
+            <Txt v="small" muted>
+              {me.business?.completedOnboarding
+                ? `${me.business.cacNumber ? `CAC ${me.business.cacNumber} · ` : me.business.cacPending ? 'Not registered yet: flagged for review · ' : ''}areas: ${me.business.serviceAreas.join(', ')}`
+                : me.accountType === 'team'
+                  ? 'Add your service areas and team size. Teams don’t need CAC registration: every worker goes through full verification instead.'
+                  : 'Add your CAC number, service areas and team size.'}
+            </Txt>
+            <Button small style={{ marginTop: space.sm }} variant={me.business?.completedOnboarding ? 'ghost' : 'primary'} title={me.business?.completedOnboarding ? 'Edit business details' : 'Add business details'} onPress={() => router.push('/onboarding-business')} />
+          </Card>
+        </Section>
+      ) : null}
+
+      <Section title={`${!worker && me.accountType !== 'individual' ? 4 : worker ? 2 : 3}. Skills — one live video per skill`}>
         <Txt v="small" muted style={{ marginBottom: space.sm }}>
-          For each skill {who} want{worker ? 's' : ''} to offer, record a live video of real work in the app. Your face must be visible and match your identity. Each skill is approved separately.
+          For each skill {who} want{worker ? 's' : ''} to offer, record a live video of real work in the app (30 seconds to {MAX_SKILL_VIDEO_SEC / 60} minutes). Your face must be visible and match your ID. The Sleek team watches every video and decides within 24 hours. The skill shows on the platform, and you can receive jobs for it, only after it’s approved.
         </Txt>
         {skills.length ? (
           skills.map((s) => {
@@ -79,9 +121,13 @@ export default function VerifyHub() {
                       <Txt v="small" muted>
                         {s.reviewerNote}
                       </Txt>
+                    ) : s.status === 'approved' ? (
+                      <Txt v="small" muted>
+                        Approved by the Sleek team{s.reviewedBy ? ` (${s.reviewedBy})` : ''} · shows on your profile
+                      </Txt>
                     ) : s.status === 'in_review' ? (
                       <Txt v="small" muted>
-                        {cat.risk === 'high' ? 'High-risk trade: human review + certificate check.' : 'A reviewer is checking your video.'}
+                        The Sleek team is watching your video. {s.submittedAt ? (reviewHoursLeft(s.submittedAt) > 0 ? `Decision within ${reviewHoursLeft(s.submittedAt)} hours.` : 'Decision due now.') : 'Decision within 24 hours.'}
                       </Txt>
                     ) : null}
                   </View>
@@ -98,25 +144,10 @@ export default function VerifyHub() {
           </Card>
         )}
         {verified ? (
-          adding ? (
-            <Card style={{ marginTop: space.sm }}>
-              <Field placeholder="Search a trade (60 available)" value={q} onChangeText={setQ} autoFocus />
-              {list.slice(0, 8).map((cat) => (
-                <ListItem
-                  key={cat.id}
-                  icon={cat.icon}
-                  title={cat.name}
-                  subtitle={cat.risk === 'high' ? 'High-risk · extra review & certificate' : cat.group}
-                  onPress={() => {
-                    setAdding(false);
-                    router.push({ pathname: '/verify/skill', params: { categoryId: cat.id, ...wq } });
-                  }}
-                />
-              ))}
-            </Card>
-          ) : (
-            <Button style={{ marginTop: space.sm }} variant="secondary" icon="add" title="Add a skill" onPress={() => setAdding(true)} />
-          )
+          <View style={{ marginTop: space.sm }}>
+            {minor ? <Banner tone="info" icon="information-circle-outline" body="You’re under 18, so high-risk trades (for example electrical, gas, roofing, security and driving) aren’t available yet. You can work between 7am and 7pm." /> : null}
+            <Select label="Add a skill" placeholder={`Choose a trade (${tradeOptions.length} available)`} title="Choose a trade" options={tradeOptions} value="" searchable onChange={(id) => router.push({ pathname: '/verify/skill', params: { categoryId: id, ...wq } })} />
+          </View>
         ) : (
           <Banner tone="neutral" body="Finish identity verification to add skills." />
         )}
@@ -131,8 +162,217 @@ export default function VerifyHub() {
         </Section>
       ) : null}
       <View style={{ marginTop: space.xl }}>
-        <Banner tone="primary" icon="lock-closed" body="Your NIN and face data are encrypted, sent only to our licensed verification partner, and never shown to customers. Sleek keeps only the result." />
+        <Banner tone="primary" icon="lock-closed" body="Your ID, ID photo and face data are encrypted, sent only to our licensed verification partner and the Sleek team, and never shown to customers. Sleek keeps only the results." />
       </View>
+    </Screen>
+  );
+}
+
+/** Sleek Services sellers verify their identity only; the store opens the moment it passes. */
+function SellerVerify() {
+  const seller = useMySeller()!;
+  const identity = seller.identity;
+  const step = nextIdentityStep(identity);
+  const verified = identityVerified(identity);
+  return (
+    <Screen title="Verification" subtitle="Every check must pass before your store opens" back={!!seller.activatedAt}>
+      <Checklist steps={sellerSteps(seller)} active={!!seller.activatedAt} kind="seller" blockers={workBlockers(seller)} />
+      <Section title="1. Identity">
+      <Card>
+        <Steps current={{ nin: 0, liveness: 1, face_match: 1, done: 3 }[step]} steps={ID_STEPS} />
+        {verified ? (
+          <View style={{ marginTop: space.md }}>
+            <Banner tone="success" icon="checkmark-circle" title="Identity verified" body={`Face match ${Math.round((identity.faceMatchScore ?? 0) * 100)}% · ${idSummary(identity.idType, identity.ninLast4)}.`} />
+          </View>
+        ) : (
+          <Button style={{ marginTop: space.md }} title={step === 'nin' ? 'Verify your ID' : 'Start face check'} icon={step === 'nin' ? 'id-card-outline' : 'scan-outline'} onPress={() => router.push(step === 'nin' ? '/verify/nin' : '/verify/liveness')} />
+        )}
+      </Card>
+      </Section>
+      <GuarantorSection guarantor={seller.guarantor} n={2} />
+      <SellerCac />
+      <View style={{ marginTop: space.lg }}>
+        <Banner tone="primary" icon="lock-closed" body="Your ID and face data go only to our licensed verification partner and the Sleek team. One ID can open only one Sleek account." />
+      </View>
+    </Screen>
+  );
+}
+
+/** The onboarding checklist, the button that opens the account, and what's still needed before work. */
+function Checklist({ steps, active, kind, blockers }: { steps: Step[]; active: boolean; kind: 'artisan' | 'seller' | 'rider'; blockers: string[] }) {
+  const { c } = useTheme();
+  const activate = useStore((s) => s.activateAccount);
+  const demoReview = useStore((s) => s.demoSleekReview);
+  const ready = allDone(steps);
+  const open = steps.filter((st) => !st.beforeJobs);
+  const beforeWork = steps.filter((st) => st.beforeJobs);
+  const work = kind === 'seller' ? 'sell' : kind === 'rider' ? 'deliver' : 'receive jobs';
+  const row = (st: Step, i: number) => (
+    <Row key={`${st.key}${i}`} gap={8}>
+      <Icon name={st.done ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={st.done ? c.success : c.textMuted} />
+      <View style={{ flex: 1 }}>
+        <Txt v="small">{st.label}</Txt>
+        {st.note ? (
+          <Txt v="tiny" muted>
+            {st.note}
+          </Txt>
+        ) : null}
+      </View>
+    </Row>
+  );
+  return (
+    <Card style={{ marginBottom: space.md, borderColor: active && !blockers.length ? c.success : ready ? c.primary : c.border, borderWidth: 1.5 }}>
+      <Txt v="bodyStrong">{active ? (kind === 'seller' ? 'Your store is open' : 'Your account is open') : `Before your ${kind === 'seller' ? 'store' : 'account'} opens`}</Txt>
+      <View style={{ marginTop: space.sm, gap: 6 }}>{open.map(row)}</View>
+      <Txt v="bodyStrong" style={{ marginTop: space.md }}>
+        Before you can {work}
+      </Txt>
+      <Txt v="tiny" muted>
+        Checked by the Sleek team, within 24 hours.
+      </Txt>
+      <View style={{ marginTop: space.sm, gap: 6 }}>{beforeWork.map(row)}</View>
+      {!active ? (
+        <Button
+          style={{ marginTop: space.md }}
+          title={ready ? (kind === 'seller' ? 'Open my store' : 'Open my account') : 'Finish the steps below'}
+          icon={ready ? 'rocket-outline' : undefined}
+          disabled={!ready}
+          onPress={() => {
+            const r = activate();
+            if (!r.ok) return showMessage('Not yet', r.error);
+            showMessage(kind === 'seller' ? 'Your store is open' : 'Your account is open', blockers.filter((b) => b !== 'Finish verification').length ? `You can set everything up now. You can ${work} once the Sleek team has approved: ${blockers.filter((b) => b !== 'Finish verification').join('; ').toLowerCase()}.` : 'Every check passed. We’ve emailed you a confirmation.');
+            router.replace(kind === 'artisan' ? '/dashboard' : kind === 'seller' ? '/seller' : '/rider');
+          }}
+        />
+      ) : null}
+      {DEMO_CAPTURE && blockers.some((b) => /review|reviewing/i.test(b)) ? (
+        <Button
+          small
+          variant="ghost"
+          style={{ marginTop: space.sm }}
+          icon="flask-outline"
+          title="Demo: approve as the Sleek team"
+          onPress={() => {
+            const r = demoReview();
+            showMessage(r.ok ? 'Approved (demo)' : 'Nothing to review', r.ok ? `The Sleek team approved: ${r.value}.` : r.error);
+          }}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+const ID_STEPS = ['ID check with the issuing authority, plus a photo of the physical card', 'Face liveness (random movements)', 'Face match with the ID photo'];
+
+function GuarantorSection({ guarantor, n }: { guarantor?: Guarantor; n: number }) {
+  const { c } = useTheme();
+  const resend = useStore((s) => s.sendGuarantorLink);
+  const stage = guarantorStage(guarantor);
+  const phase2 = guarantor?.status === 'confirmed';
+  const expired = !!guarantor && linkExpired(guarantor);
+  return (
+    <Section title={`${n}. Guarantor`}>
+      <Card>
+        {!guarantor || guarantor.status !== 'confirmed' ? (
+          <>
+            <Txt v="small" muted>
+              {guarantor ? `${guarantor.name} hasn’t confirmed the SMS code yet.` : 'Someone who has known you for at least a year vouches for you. First they confirm a code by SMS, then they complete a short live check from a private link.'}
+            </Txt>
+            <Button small style={{ marginTop: space.sm }} title={guarantor ? 'Finish the SMS code step' : 'Add a guarantor'} icon="people-outline" onPress={() => router.push('/verify/guarantor')} />
+          </>
+        ) : (
+          <>
+            <Row gap={8}>
+              <Icon name="checkmark-circle" size={18} color={c.success} />
+              <Txt v="small" style={{ flex: 1 }}>
+                {guarantor.name} · {guarantor.relationship} · SMS code confirmed
+              </Txt>
+            </Row>
+            <Row gap={8} style={{ marginTop: 6 }}>
+              <Icon name={guarantor.check === 'verified' ? 'checkmark-circle' : 'time-outline'} size={18} color={guarantor.check === 'verified' ? c.success : guarantor.check === 'rejected' || expired ? c.danger : c.warning} />
+              <Txt v="small" style={{ flex: 1 }}>
+                Live check: {stage.label}
+              </Txt>
+            </Row>
+            {guarantor.reviewNote && guarantor.check === 'rejected' ? (
+              <Txt v="small" color={c.danger} style={{ marginTop: 6 }}>
+                Reason: {guarantor.reviewNote}
+              </Txt>
+            ) : null}
+            {guarantor.check === 'link_sent' && !expired ? (
+              <Txt v="tiny" muted style={{ marginTop: 6 }}>
+                We texted {guarantor.name.split(' ')[0]} a private link. On camera they say their full name, their occupation and answer one random question, then photograph their own ID card or passport. It expires in {hoursLeft(guarantor)} hours.
+              </Txt>
+            ) : null}
+            {phase2 && guarantor.check !== 'verified' && guarantor.check !== 'submitted' ? (
+              <Row gap={8} style={{ marginTop: space.sm }} wrap>
+                <Button small variant={expired || guarantor.check === 'rejected' ? 'primary' : 'ghost'} full={false} title={guarantor.check === 'link_sent' && !expired ? 'Resend link' : 'Send a new link'} icon="send-outline" onPress={() => { const r = resend(); showMessage(r.ok ? 'Link sent' : 'Not sent', r.ok ? `A new link went to ${guarantor.name.split(' ')[0]}. It lasts 48 hours.` : r.error); }} />
+                <Button small variant="ghost" full={false} title="Change guarantor" onPress={() => router.push('/verify/guarantor')} />
+              </Row>
+            ) : null}
+            {DEMO_CAPTURE && guarantor.check === 'link_sent' && guarantor.link && !expired ? (
+              <View style={{ marginTop: space.sm }}>
+                <Banner tone="info" icon="chatbox-ellipses-outline" title="Simulated SMS to your guarantor" body={`Sleek: ${guarantor.name.split(' ')[0]}, please complete your guarantor check (48 hours): sleek.app/g/${guarantor.link.token}`} action="Open the guarantor’s link (demo)" onAction={() => router.push({ pathname: '/g/[token]', params: { token: guarantor.link!.token } })} />
+              </View>
+            ) : null}
+          </>
+        )}
+      </Card>
+    </Section>
+  );
+}
+
+function SellerCac() {
+  const seller = useMySeller()!;
+  const setReg = useStore((s) => s.setBusinessRegistration);
+  const [cac, setCac] = useState(seller.cacNumber ?? '');
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Section title="Business registration (optional)">
+      <Card>
+        <Txt v="small" muted style={{ marginBottom: space.sm }}>
+          You don’t need a registered business to sell on Sleek, and your store isn’t flagged without one. If you have a CAC number, you can add it.
+        </Txt>
+        <Field label="CAC number (optional)" value={cac} onChangeText={setCac} placeholder="e.g. RC 1234567 or BN 1234567" autoCapitalize="characters" error={error} />
+        {cac.trim() ? <Button small variant="ghost" title={seller.cacNumber ? 'Update' : 'Save'} onPress={() => { const r = setReg({ cacNumber: cac, notRegistered: false }); setError(r.ok ? null : r.error); if (r.ok) showMessage('Saved', 'CAC number checked.'); }} /> : null}
+      </Card>
+    </Section>
+  );
+}
+
+/** Delivery partners: identity, guarantor and vehicle, then the account opens. */
+function RiderVerify() {
+  const me = useMyCourier()!;
+  const setVehicle = useStore((s) => s.setVehicle);
+  const [type, setType] = useState<'motorbike' | 'car' | 'van' | 'bicycle'>(me.vehicle?.type ?? 'motorbike');
+  const [plate, setPlate] = useState(me.vehicle?.plate ?? '');
+  const [licence, setLicence] = useState(me.vehicle?.licence ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const identity = me.identity;
+  const step = nextIdentityStep(identity);
+  const verified = identityVerified(identity);
+  return (
+    <Screen title="Verification" subtitle="Every check must pass before you can deliver" back={!!me.activatedAt}>
+      <Checklist steps={courierSteps(me)} active={!!me.activatedAt} kind="rider" blockers={workBlockers(me)} />
+      <Section title="1. Identity">
+        <Card>
+          <Steps current={{ nin: 0, liveness: 1, face_match: 1, done: 3 }[step]} steps={ID_STEPS} />
+          {verified ? <View style={{ marginTop: space.md }}><Banner tone="success" icon="checkmark-circle" title="Identity verified" body={`${idSummary(identity.idType, identity.ninLast4)}.`} /></View> : <Button style={{ marginTop: space.md }} title={step === 'nin' ? 'Verify your ID' : 'Start face check'} icon={step === 'nin' ? 'id-card-outline' : 'scan-outline'} onPress={() => router.push(step === 'nin' ? '/verify/nin' : '/verify/liveness')} />}
+        </Card>
+      </Section>
+      <GuarantorSection guarantor={me.guarantor} n={2} />
+      <Section title="3. Vehicle">
+        <Card>
+          <Select label="Vehicle type" options={[{ value: 'motorbike', label: 'Motorbike' }, { value: 'car', label: 'Car' }, { value: 'van', label: 'Van' }, { value: 'bicycle', label: 'Bicycle' }]} value={type} onChange={setType} />
+          {type !== 'bicycle' ? (
+            <>
+              <Field label="Plate number" value={plate} onChangeText={setPlate} placeholder="e.g. LSR 412 KJ" autoCapitalize="characters" />
+              <Field label="Driver’s licence number" value={licence} onChangeText={setLicence} autoCapitalize="characters" error={error} />
+            </>
+          ) : null}
+          <Button small title={me.vehicle ? 'Update vehicle' : 'Save vehicle'} onPress={() => { const r = setVehicle({ type, plate: type === 'bicycle' ? 'BICYCLE' : plate, licence: type === 'bicycle' ? 'N/A' : licence }); setError(r.ok ? null : r.error); if (r.ok) showMessage('Saved', 'Vehicle details checked.'); }} />
+        </Card>
+      </Section>
     </Screen>
   );
 }

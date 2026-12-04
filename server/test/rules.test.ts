@@ -81,7 +81,8 @@ describe('trust rules on the server', () => {
     assert.equal(r.body.status, 'cancelled');
     assert.deepEqual(h.gw.refunds.slice(before).map((x) => x.amount), [27000]);
     const earn = await h.call('GET', '/v1/earnings', musa);
-    assert.ok(earn.body.ledger.some((l: any) => l.type === 'cancellation_fee' && l.amount === 3000));
+    // The ₦3,000 cancellation fee is a transaction line: the artisan gets 80% (Section 1a).
+    assert.ok(earn.body.ledger.some((l: any) => l.type === 'cancellation_fee' && l.amount === 2400));
   });
 
   it('freezes escrow on dispute; admin split refunds the customer and pays the artisan', async () => {
@@ -164,12 +165,37 @@ describe('trust rules on the server', () => {
     const short = await upload(h, a, 'skill_video', undefined, 'video/mp4');
     assert.equal((await h.call('POST', '/v1/verification/skills', a, { categoryId: 'cleaner', mediaId: short, durationSec: 10 })).status, 422);
     const vid = await upload(h, a, 'skill_video', undefined, 'video/mp4');
-    const sk = await h.call('POST', '/v1/verification/skills', a, { categoryId: 'cleaner', mediaId: vid, durationSec: 60 });
-    assert.equal(sk.body.status, 'in_review');
+    const sk = await h.call('POST', '/v1/verification/skills', a, { categoryId: 'cleaner', mediaId: vid, durationSec: 540 });
+    assert.equal(sk.body.status, 'in_review', 'a video that passes the automatic checks (up to 10 minutes) goes to the Sleek team');
+    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 422, 'no work before the Sleek team approves');
+    // Guarantor phase 1 (SMS code) then phase 2 (48-hour live link: video + photo of their physical ID)
+    const g = await h.call('POST', '/v1/verification/guarantor', a, { name: 'Musa Danjuma', phone: '08051112222', relationship: 'Former employer', occupation: 'Engineer' });
+    assert.ok(g.body.devCode);
+    assert.equal((await h.call('POST', '/v1/verification/guarantor/confirm', a, { code: '000000' })).status, 422);
+    const conf = await h.call('POST', '/v1/verification/guarantor/confirm', a, { code: g.body.devCode });
+    const token = conf.body.devToken;
+    assert.ok(token, JSON.stringify(conf.body));
+    const info = await h.call('GET', `/v1/guarantor/${token}`);
+    assert.equal(info.body.personName, 'Kemi Bello');
+    assert.ok(info.body.question);
+    const gv = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'guarantor_video', contentType: 'video/mp4' });
+    const screen = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'id_document', contentType: 'image/jpeg' });
+    const sub = { statedName: 'Musa Danjuma', statedOccupation: 'Engineer', answer: 'I live on Allen Avenue', videoMediaId: gv.body.mediaId, videoSec: 35, idType: 'ng_passport', idNumber: 'A12345678', idPhotoMediaId: screen.body.mediaId };
+    assert.equal((await h.call('POST', `/v1/guarantor/${token}`, undefined, { ...sub, statedName: 'Someone Else' })).status, 422, 'the name said must match the guarantor');
+    const gv2 = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'guarantor_video', contentType: 'video/mp4' });
+    const photo2 = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'id_document', contentType: 'image/jpeg' });
+    const done = await h.call('POST', `/v1/guarantor/${token}`, undefined, { ...sub, videoMediaId: gv2.body.mediaId, idPhotoMediaId: photo2.body.mediaId });
+    assert.equal(done.body.status, 'submitted', JSON.stringify(done.body));
+    const gq = await h.call('GET', '/v1/admin/guarantors', admin);
+    const mine = gq.body.find((q: any) => q.userId === reg.body.userId);
+    assert.ok(mine?.videoUrl && mine.idPhotoUrl, 'the reviewer gets short-lived links to watch the video and see the ID photo');
+    assert.equal((await h.call('POST', '/v1/admin/guarantors/decision', admin, { userId: reg.body.userId, decision: 'verified' })).status, 200);
+    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 422, 'still waiting for the skill review');
     const queue = await h.call('GET', '/v1/admin/verifications', admin);
-    assert.ok(queue.body.some((q: any) => q.artisanId === reg.body.userId));
+    const sv = queue.body.find((q: any) => q.artisanId === reg.body.userId);
+    assert.ok(sv?.videoUrl, 'the Sleek team watches every skill video (signed link)');
     assert.equal((await h.call('POST', '/v1/admin/verifications/decision', admin, { artisanId: reg.body.userId, categoryId: 'cleaner', decision: 'approved', quality: 4 })).status, 200);
-    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).body.online, true);
+    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).body.online, true, 'live once the guarantor and a skill are approved');
     // a second account with the same NIN is refused
     const otp2 = await h.call('POST', '/v1/auth/otp', undefined, { phone: '07031234568' });
     const ver2 = await h.call('POST', '/v1/auth/verify', undefined, { phone: '07031234568', code: otp2.body.devCode });

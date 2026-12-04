@@ -60,7 +60,7 @@ export default function SkillVideo() {
       setResult(null);
       return;
     }
-    showMessage('Video submitted', cat.risk === 'high' ? `${cat.name} is a high-risk trade. A reviewer will check your video and may ask for a certificate.` : 'A reviewer will check your video, usually within 24 hours.');
+    showMessage('Video sent for review', `Your ${cat.name} video passed the automatic checks. A member of the Sleek team will watch it and decide within 24 hours. ${cat.name} shows on your profile, and you can receive jobs for it, once it’s approved.`);
     router.replace({ pathname: '/verify', params: workerId ? { workerId } : {} });
   };
 

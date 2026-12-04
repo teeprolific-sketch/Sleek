@@ -5,7 +5,7 @@
 import NetInfo from '@react-native-community/netinfo';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import type { Job } from '../domain/types';
 import { useT } from '../i18n';
 import { useStore } from '../store';
@@ -21,6 +21,19 @@ export function useNetworkWatcher() {
     if (simulate) {
       setNetwork({ online: false, weak: false });
       return;
+    }
+    // On the web, NetInfo's reachability check pings the page's own address. Hosts that block or redirect
+    // that request (embedded previews, some CDNs) would make the app look offline when it isn't, so the
+    // browser's own online/offline signal is used instead.
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const update = () => setNetwork({ online: navigator.onLine !== false, weak: false });
+      update();
+      window.addEventListener('online', update);
+      window.addEventListener('offline', update);
+      return () => {
+        window.removeEventListener('online', update);
+        window.removeEventListener('offline', update);
+      };
     }
     const unsub = NetInfo.addEventListener((st) => {
       const online = st.isConnected !== false && st.isInternetReachable !== false;
@@ -67,7 +80,7 @@ export function NetworkBanner() {
   );
 }
 
-/** "Escrow Protected" badge shown on every job. */
+/** "Sleek Protect Pay Protected" badge shown on every job. */
 export function EscrowBadge({ job, compact }: { job: Job; compact?: boolean }) {
   const { c } = useTheme();
   const t = useT();
@@ -143,7 +156,7 @@ export function CoachTip({ id, title, body, icon = 'bulb-outline' }: { id: strin
   const dismiss = useStore((s) => s.dismissTip);
   if (seen) return null;
   return (
-    <View style={{ borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: c.primary, backgroundColor: c.primarySoft, padding: space.md, marginVertical: space.sm }}>
+    <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md, marginVertical: space.sm }}>
       <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
         <Icon name={icon} size={18} color={c.primary} />
         <View style={{ flex: 1 }}>

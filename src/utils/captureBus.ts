@@ -17,6 +17,10 @@ export const PURPOSE_PROMPT: Record<UploadPurpose, { title: string; hint: string
   dispute_evidence: { title: 'Dispute evidence', hint: 'Show exactly what is wrong. This goes to the Sleek Trust team.' },
   delivery_confirmation: { title: 'Delivery confirmation', hint: 'Photo of the delivered items.' },
   certificate: { title: 'Trade certificate or licence', hint: 'Lay it flat in good light. All text must be readable.' },
+  portfolio: { title: 'Photo of your work', hint: 'Show the finished job clearly. No phone numbers, signs or contact details in the shot.' },
+  profile_photo: { title: 'Your profile photo', hint: 'Face the camera in good light. This is what customers see first.' },
+  cover_photo: { title: 'Your cover picture', hint: 'Your workshop, your tools or a job you’re proud of. No contact details in the shot.' },
+  id_document: { title: 'Photo of your physical ID', hint: 'The real card or passport, not a screen, scan or photocopy. Fit all four corners in the frame.' },
 };
 
 export function requestCapture(purpose: UploadPurpose, onDone: Handler, jobId?: string) {
@@ -29,4 +33,20 @@ export function resolveCapture(key: string, uri: string) {
   const h = handlers.get(key);
   handlers.delete(key);
   h?.(uri);
+}
+
+type VideoHandler = (uri: string, durationSec: number) => void;
+const videoHandlers = new Map<string, VideoHandler>();
+
+/** Live in-app video (no gallery), e.g. a work video for the shop page. */
+export function requestVideoCapture(onDone: VideoHandler, maxSec = 90) {
+  const key = `video_${Date.now()}`;
+  videoHandlers.set(key, onDone);
+  router.push({ pathname: '/capture-video', params: { key, maxSec: String(maxSec) } });
+}
+
+export function resolveVideoCapture(key: string, uri: string, durationSec: number) {
+  const h = videoHandlers.get(key);
+  videoHandlers.delete(key);
+  h?.(uri, durationSec);
 }

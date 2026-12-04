@@ -55,7 +55,8 @@ describe('price pool', () => {
   });
 
   it('rejects invalid amounts', () => {
-    expect(() => propose({ offers: [] }, 'artisan', 500, 'o', 't')).toThrow(/minimum/);
+    expect(() => propose({ offers: [] }, 'artisan', 0, 'o', 't')).toThrow(/above ₦0/);
+    expect(() => propose({ offers: [] }, 'artisan', 500, 'o', 't')).not.toThrow(); // Sleek sets no minimum price
     expect(() => propose({ offers: [] }, 'artisan', 1000.5, 'o', 't')).toThrow(/whole/);
   });
 });
@@ -102,7 +103,7 @@ describe('availability', () => {
 });
 
 describe('ranking & trust', () => {
-  const artisans = seedArtisans();
+  const artisans = seedArtisans().map(asVerified);
 
   it('never returns offline artisans', () => {
     const res = searchAvailable(artisans, [], {}, base + 2 * H);
@@ -159,3 +160,8 @@ describe('verification', () => {
     expect(checkSkillVideo({ ...v, livenessPassed: false }).ok).toBe(false);
   });
 });
+
+/** Seeded artisans as the app stores them: onboarded, guarantor verified by the Sleek team. */
+function asVerified<T extends { joinedAt: string; identity: { faceMatch: string } }>(a: T): T {
+  return a.identity.faceMatch === 'passed' ? { ...a, activatedAt: a.joinedAt, guarantor: { name: 'G One', phone: '0803', relationship: 'x', occupation: 'y', status: 'confirmed', check: 'verified' } } : a;
+}

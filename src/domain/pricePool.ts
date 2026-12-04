@@ -8,8 +8,12 @@ import type { PriceOffer, PricePool } from './types';
  * - Once accepted the price is locked forever for that job.
  */
 
-export const MIN_JOB_PRICE = 1_000;
-export const MAX_JOB_PRICE = 50_000_000;
+/**
+ * Sleek sets no minimum or maximum price (Section 1a). The only checks are that the
+ * amount is a real, positive whole-naira number. Very large amounts are allowed but
+ * flagged for a fraud check (`needsFraudReview` in money.ts).
+ */
+export const MIN_JOB_PRICE = 1;
 
 export type Party = 'customer' | 'artisan';
 
@@ -24,8 +28,8 @@ export function latestPending(pool: PricePool): PriceOffer | undefined {
 
 export function validateAmount(amount: number): string | null {
   if (!Number.isFinite(amount) || !Number.isInteger(amount)) return 'Enter a whole Naira amount.';
-  if (amount < MIN_JOB_PRICE) return `The minimum job price is ₦${MIN_JOB_PRICE.toLocaleString('en-NG')}.`;
-  if (amount > MAX_JOB_PRICE) return 'That amount is above the single-job limit. Contact support for large contracts.';
+  if (amount < MIN_JOB_PRICE) return 'Enter a price above ₦0.';
+  if (!Number.isSafeInteger(amount * 100)) return 'That amount is too large to process.';
   return null;
 }
 

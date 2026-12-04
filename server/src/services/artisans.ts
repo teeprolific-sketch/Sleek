@@ -2,10 +2,11 @@
 import { category, categoryName } from '../../../src/data/categories';
 import { bookableFor, suggestSlots } from '../../../src/domain/availability';
 import { moderateMessage } from '../../../src/domain/moderation';
+import { readyForWork, workBlockers } from '../../../src/domain/activation';
 import { searchAvailable } from '../../../src/domain/ranking';
 import { badgesFor, displayRating, trustScore } from '../../../src/domain/trust';
 import type { Artisan, IdentityVerification, Review, SkillVerification, TimeWindow, Worker } from '../../../src/domain/types';
-import { checkSkillVideo, emptyIdentity, FACE_MATCH_THRESHOLD, isValidNIN, pickChallenges, statusAfterAutoCheck } from '../../../src/domain/verification';
+import { checkSkillVideo, emptyIdentity, FACE_MATCH_THRESHOLD, isValidNIN, pickChallenges, reviewDueAt, statusAfterAutoCheck } from '../../../src/domain/verification';
 import type { Session } from '../auth';
 import type { Deps } from '../context';
 import { badRequest, forbidden, notFound, ruleViolation } from '../errors';
@@ -81,8 +82,8 @@ async function mutate(deps: Deps, s: Session, fn: (a: Artisan) => void | Promise
 export const setOnline = (deps: Deps, s: Session, online: boolean) =>
   mutate(deps, s, (a) => {
     if (online && a.identity.faceMatch !== 'passed') throw ruleViolation('Complete identity verification before going online.', 'not_verified');
-    const hasSkill = a.skills.some((k) => k.status === 'approved') || a.workers.some((w) => w.skills.some((k) => k.status === 'approved'));
-    if (online && !hasSkill) throw ruleViolation('Get at least one skill verified before going online.', 'not_verified');
+    // No work until the Sleek team has verified the guarantor's live check and approved a skill.
+    if (online && !readyForWork(a)) throw ruleViolation(`You can go online once: ${workBlockers(a).join('; ').toLowerCase()}.`, 'not_verified');
     a.online = online;
   });
 
@@ -188,13 +189,16 @@ export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: 
     submittedAt: iso(deps),
     reviewerNote: ok ? undefined : check.problems.join(' '),
     certificateRequired: cat.risk === 'high',
+    decidedAt: ok ? undefined : iso(deps),
+    // The Sleek team watches every video and decides within 24 hours; the skill is live only after approval.
+    reviewDueAt: ok ? reviewDueAt(iso(deps)) : undefined,
   };
   await mutate(deps, s, (a) => {
     const id = identityOf(a, i.workerId);
     id.setSkills([...id.skills().filter((k) => k.categoryId !== i.categoryId), entry]);
   });
   if (!ok) throw ruleViolation(check.problems.join(' '), 'video_rejected');
-  for (const admin of await adminIds(deps)) await notify(deps, admin, 'Skill video to review', `${a0.businessName ?? a0.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, '/admin/verifications');
+  for (const admin of await adminIds(deps)) await notify(deps, admin, 'Skill video to review (due in 24h)', `${a0.businessName ?? a0.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, '/admin/verifications');
   return { status: entry.status };
 }
 
@@ -224,7 +228,7 @@ export const setWorkerActive = (deps: Deps, s: Session, workerId: string, active
 export async function earnings(deps: Deps, s: Session) {
   if (s.role !== 'artisan') throw forbidden();
   const [bal] = await deps.db.query<{ balance: string }>('SELECT COALESCE(SUM(amount), 0) AS balance FROM ledger WHERE artisan_id = $1', [s.userId]);
-  const ledger = await deps.db.query('SELECT id, job_id, type, amount::int AS amount, note, created_at FROM ledger WHERE artisan_id = $1 ORDER BY created_at DESC LIMIT 100', [s.userId]);
+  const ledger = await deps.db.query('SELECT id, job_id, type, amount::float8 AS amount, note, created_at FROM ledger WHERE artisan_id = $1 ORDER BY created_at DESC LIMIT 100', [s.userId]);
   const [held] = await deps.db.query<{ held: string }>("SELECT COALESCE(SUM((data->'escrow'->>'amount')::bigint), 0) AS held FROM jobs WHERE artisan_id = $1 AND data->'escrow'->>'state' IN ('held','frozen')", [s.userId]);
   const payouts = (await deps.db.query<{ data: unknown }>('SELECT data FROM payouts WHERE artisan_id = $1 ORDER BY created_at DESC LIMIT 50', [s.userId])).map((r) => r.data);
   return { balance: Number(bal.balance), heldInEscrow: Number(held.held), ledger, payouts };

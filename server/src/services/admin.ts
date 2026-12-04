@@ -13,13 +13,16 @@ function requireAdmin(s: Session) {
 
 export async function verificationQueue(deps: Deps, s: Session) {
   requireAdmin(s);
-  const rows = await deps.db.query<{ data: Artisan }>("SELECT data FROM users WHERE role = 'artisan' AND data::text LIKE '%\"in_review\"%'");
+  const rows = await deps.db.query<{ data: Artisan }>("SELECT data FROM users WHERE role = 'artisan' AND (data::text LIKE '%\"in_review\"%' OR data::text LIKE '%\"postReview\": \"pending\"%' OR data::text LIKE '%\"postReview\":\"pending\"%')");
+  const waiting = (k: SkillVerification) => k.status === 'in_review' || (k.status === 'approved' && k.postReview === 'pending');
   const out: { artisanId: string; name: string; workerId?: string; workerName?: string; skill: SkillVerification; highRisk: boolean }[] = [];
   for (const { data: a } of rows) {
-    for (const k of a.skills) if (k.status === 'in_review') out.push({ artisanId: a.id, name: a.businessName ?? a.name, skill: k, highRisk: category(k.categoryId).risk === 'high' });
-    for (const w of a.workers) for (const k of w.skills) if (k.status === 'in_review') out.push({ artisanId: a.id, name: a.businessName ?? a.name, workerId: w.id, workerName: w.name, skill: k, highRisk: category(k.categoryId).risk === 'high' });
+    for (const k of a.skills) if (waiting(k)) out.push({ artisanId: a.id, name: a.businessName ?? a.name, skill: k, highRisk: category(k.categoryId).risk === 'high' });
+    for (const w of a.workers) for (const k of w.skills) if (waiting(k)) out.push({ artisanId: a.id, name: a.businessName ?? a.name, workerId: w.id, workerName: w.name, skill: k, highRisk: category(k.categoryId).risk === 'high' });
   }
-  return out.sort((x, y) => (x.skill.submittedAt ?? '').localeCompare(y.skill.submittedAt ?? ''));
+  out.sort((x, y) => (x.skill.submittedAt ?? '').localeCompare(y.skill.submittedAt ?? ''));
+  // Reviewers watch every video: give each one a short-lived signed link (10 minutes), never the raw storage address.
+  return Promise.all(out.map(async (q) => ({ ...q, skill: { ...q.skill, video: q.skill.video && { ...q.skill.video, uri: undefined } }, videoUrl: q.skill.video ? (await deps.storage.signDownload({ objectUri: q.skill.video.uri })).url : undefined })));
 }
 
 export async function reviewSkill(deps: Deps, s: Session, i: { artisanId: string; workerId?: string; categoryId: string; decision: 'approved' | 'rejected' | 'needs_more'; quality?: number; note: string; certificateChecked?: boolean }) {
@@ -31,8 +34,9 @@ export async function reviewSkill(deps: Deps, s: Session, i: { artisanId: string
     const a = await getArtisan(deps, i.artisanId, c, true);
     const list = i.workerId ? a.workers.find((w) => w.id === i.workerId)?.skills : a.skills;
     const k = list?.find((x) => x.categoryId === i.categoryId);
-    if (!k || k.status !== 'in_review') throw notFound('No skill video waiting for review.');
-    Object.assign(k, { status: i.decision, qualityScore: i.decision === 'approved' ? Math.min(5, Math.max(1, i.quality ?? 4)) : undefined, reviewerNote: i.note.trim() || undefined, decidedAt: iso(deps), certificateProvided: k.certificateRequired ? !!i.certificateChecked : undefined });
+    const isAudit = k?.status === "approved" && k.postReview === "pending";
+    if (!k || (k.status !== "in_review" && !isAudit)) throw notFound('No skill video waiting for review.');
+    Object.assign(k, { postReview: i.decision === 'approved' ? 'confirmed' : 'revoked', status: i.decision, qualityScore: i.decision === 'approved' ? Math.min(5, Math.max(1, i.quality ?? 4)) : undefined, reviewerNote: i.note.trim() || undefined, decidedAt: iso(deps), certificateProvided: k.certificateRequired ? !!i.certificateChecked : undefined });
     await saveUser(deps, a, c);
     const msg = { approved: `You are now verified for ${cat.name}.`, rejected: `Your ${cat.name} video was not approved. ${i.note}`, needs_more: `We need another ${cat.name} video. ${i.note}` }[i.decision];
     await notify(deps, a.id, i.decision === 'approved' ? 'Skill verified' : 'Skill review update', msg, '/verify', c);
@@ -91,7 +95,9 @@ export async function metrics(deps: Deps, s: Session) {
   const [m] = await deps.db.query<Record<string, string>>(`
     SELECT
       (SELECT COALESCE(SUM((data->'escrow'->>'amount')::bigint),0) FROM jobs WHERE data->'escrow'->>'state' IN ('held','frozen')) AS in_escrow,
-      (SELECT COALESCE(SUM((data->'escrow'->>'commission')::bigint),0) FROM jobs) AS commission,
+      (SELECT COALESCE(SUM(gross),0) / 100.0 FROM ledger_lines) AS gmv,
+      (SELECT COALESCE(SUM(sleek_commission),0) / 100.0 FROM ledger_lines) AS revenue,
+      (SELECT COALESCE(SUM(reserve),0) / 100.0 FROM ledger_lines) AS guarantee_reserve,
       (SELECT count(*) FROM jobs WHERE status IN ('requested','price_agreed','funded','in_progress','proof_submitted','disputed')) AS active_jobs,
       (SELECT count(*) FROM users WHERE role = 'artisan') AS artisans,
       (SELECT count(*) FROM users WHERE role = 'artisan' AND online) AS online,

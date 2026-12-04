@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { showMessage } from '../components/domain';
+import { LocationSelect, Select } from '../components/Select';
 import { Banner, Button, Field, KeyValue, Screen, Section, Txt } from '../components/ui';
 import { categoryName } from '../data/categories';
 import { moderateMessage } from '../domain/moderation';
@@ -12,6 +13,7 @@ export default function EditProfile() {
   const update = useStore((s) => s.updateArtisanProfile);
   const [bio, setBio] = useState(me?.bio ?? '');
   const [area, setArea] = useState(me?.area ?? '');
+  const [city, setCity] = useState(me?.city ?? 'Lagos');
   const [years, setYears] = useState(String(me?.yearsExperience ?? 1));
   const [prices, setPrices] = useState<Record<string, string>>(Object.fromEntries(Object.entries(me?.startingPrices ?? {}).map(([k, v]) => [k, String(v)])));
   if (!me) return null;
@@ -23,6 +25,7 @@ export default function EditProfile() {
     update({
       bio: bio.trim(),
       area: area.trim(),
+      city,
       yearsExperience: Math.max(0, Number(years) || 0),
       startingPrices: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, Number(v.replace(/\D/g, '')) || 0]).filter(([, v]) => (v as number) > 0)),
     });
@@ -32,8 +35,8 @@ export default function EditProfile() {
   return (
     <Screen title="Edit public profile" footer={<Button title="Save" onPress={save} />}>
       <Field label="About you" multiline value={bio} onChangeText={setBio} placeholder="What you do best, tools you bring, areas you cover." />
-      <Field label="Area" value={area} onChangeText={setArea} />
-      <Field label="Years of experience" value={years} onChangeText={setYears} keyboardType="number-pad" />
+      <LocationSelect city={city} area={area} onChange={(v) => { setCity(v.city); setArea(v.area); }} />
+      <Select label="Years of experience" options={Array.from({ length: 41 }, (_, i) => ({ value: String(i), label: i === 0 ? 'Less than a year' : i === 40 ? '40 years or more' : `${i} year${i === 1 ? '' : 's'}` }))} value={years} onChange={setYears} />
       <Section title="Starting prices (guide only)">
         <Txt v="small" muted style={{ marginBottom: space.sm }}>
           Shown on your profile. The real price is always agreed in the job’s Price Pool.

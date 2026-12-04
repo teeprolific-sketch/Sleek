@@ -1,11 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { PriceGuide } from '../components/PriceGuide';
+import { CITY_OPTIONS, Select, TRADE_LIST, type SelectOption } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ArtisanCard } from '../components/domain';
 import { CoachTip } from '../components/feedback';
 import { NearbyMap } from '../components/NearbyMap';
 import { Banner, Chip, EmptyState, Field, IconButton, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
-import { CATEGORIES, category, categoryName, CITIES, POPULAR_CATEGORY_IDS } from '../data/categories';
+import { CATEGORIES, category, categoryName } from '../data/categories';
 import { activePreferenceCount, applyPreferences, DEFAULT_PREFS } from '../domain/matching';
 import { searchAvailable } from '../domain/ranking';
 import type { MatchingPrefs, TimeWindow } from '../domain/types';
@@ -18,6 +20,8 @@ const PERIODS = [
   { id: 'afternoon', label: 'Afternoon', start: 12, end: 16 },
   { id: 'evening', label: 'Evening', start: 16, end: 19 },
 ];
+
+const TRADE_OPTIONS: SelectOption[] = [{ value: 'all', label: 'All trades' }, ...TRADE_LIST];
 
 export default function Search() {
   const params = useLocalSearchParams<{ q?: string; categoryId?: string }>();
@@ -78,32 +82,29 @@ export default function Search() {
       right={<IconButton icon="options-outline" label="Filters and preferences" badge={nPrefs} onPress={() => router.push('/preferences')} />}
     >
       <Field placeholder="Search by trade, name or area" value={q} onChangeText={(t) => { setQ(t); if (categoryId) setCategoryId(undefined); }} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        <Chip label="All" selected={!effectiveCat} onPress={() => { setCategoryId(undefined); setQ(''); }} />
-        {[...new Set([...(effectiveCat ? [effectiveCat] : []), ...POPULAR_CATEGORY_IDS])].map((id) => (
-          <Chip key={id} label={category(id).name} icon={category(id).icon} selected={effectiveCat === id} onPress={() => { setCategoryId(id); setQ(''); }} />
-        ))}
-        <Chip label="More…" onPress={() => router.push('/categories')} />
-      </ScrollView>
-      <Spacer />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {CITIES.map((x) => (
-          <Chip key={x} label={x} icon="location-outline" selected={city === x} onPress={() => setCity(x)} />
-        ))}
-      </ScrollView>
-      <Spacer />
-      <Segmented value={when} onChange={setWhen} options={[{ value: 'now', label: 'Available now' }, { value: 'later', label: 'Book for later' }]} />
+      <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <Select label="Trade" title="Choose a trade" placeholder="All trades" options={TRADE_OPTIONS} value={effectiveCat ?? 'all'} searchable onChange={(id) => { setCategoryId(id === 'all' ? undefined : id); setQ(''); }} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Select label="City" title="Choose a city" options={CITY_OPTIONS} value={city} searchable onChange={setCity} />
+        </View>
+      </Row>
+      {effectiveCat ? (
+        <View style={{ marginBottom: space.md }}>
+          <PriceGuide categoryId={effectiveCat} city={city} area={me?.city === city ? me?.area : undefined} />
+        </View>
+      ) : null}
+      <Select value={when} onChange={setWhen} options={[{ value: 'now', label: 'Available now' }, { value: 'later', label: 'Book for later' }]} />
       {when === 'later' ? (
         <View style={{ marginTop: space.md }}>
-          <Row wrap gap={8}>
-            {[0, 1, 2, 3, 4, 5, 6].map((o) => (
-              <Chip key={o} label={day(new Date(Date.now() + o * 86_400_000))} selected={dayOffset === o} onPress={() => setDayOffset(o)} />
-            ))}
-          </Row>
-          <Row wrap gap={8} style={{ marginTop: 8 }}>
-            {PERIODS.map((p) => (
-              <Chip key={p.id} label={`${p.label} ${p.start > 12 ? p.start - 12 : p.start}${p.start >= 12 ? 'pm' : 'am'}–${p.end > 12 ? p.end - 12 : p.end}${p.end >= 12 ? 'pm' : 'am'}`} selected={period === p.id} onPress={() => setPeriod(p.id)} />
-            ))}
+          <Row gap={space.sm}>
+            <View style={{ flex: 1 }}>
+              <Select label="Day" options={[0, 1, 2, 3, 4, 5, 6].map((o) => ({ value: String(o), label: day(new Date(Date.now() + o * 86_400_000)) }))} value={String(dayOffset)} onChange={(v) => setDayOffset(Number(v))} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Select label="Time" options={PERIODS.map((p) => ({ value: p.id, label: `${p.label} ${p.start > 12 ? p.start - 12 : p.start}${p.start >= 12 ? 'pm' : 'am'}–${p.end > 12 ? p.end - 12 : p.end}${p.end >= 12 ? 'pm' : 'am'}` }))} value={period} onChange={setPeriod} />
+            </View>
           </Row>
           {!effectiveCat ? (
             <Txt v="small" muted style={{ marginTop: 8 }}>

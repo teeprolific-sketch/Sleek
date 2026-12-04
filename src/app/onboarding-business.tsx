@@ -1,18 +1,14 @@
 import { router } from 'expo-router';
+import { areasIn } from '../data/locations';
+import { Select } from '../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Chip, Field, Icon, ListItem, Row, Screen, Steps, Txt } from '../components/ui';
-import { CITIES } from '../data/categories';
+import { Banner, Button, Card, Field, Icon, ListItem, Row, Screen, Steps, Txt } from '../components/ui';
 import { identityVerified } from '../domain/trust';
 import { useMyArtisan, useStore } from '../store';
 import { space, useTheme } from '../theme';
 
-const AREAS: Record<string, string[]> = {
-  Lagos: ['Yaba', 'Surulere', 'Ikeja', 'Lekki Phase 1', 'Victoria Island', 'Ikoyi', 'Ajah', 'Magodo', 'Gbagada', 'Festac', 'Ikorodu', 'Apapa'],
-  Abuja: ['Wuse 2', 'Garki', 'Maitama', 'Gwarinpa', 'Asokoro', 'Jabi', 'Kubwa', 'Lugbe'],
-  'Port Harcourt': ['GRA Phase 2', 'Rumuola', 'Trans-Amadi'],
-};
 const SIZES = [2, 3, 5, 10, 20, 50];
 
 /**
@@ -28,20 +24,21 @@ export default function BusinessOnboarding() {
   const [cac, setCac] = useState(me?.business?.cacNumber ?? '');
   const [areas, setAreas] = useState<string[]>(me?.business?.serviceAreas ?? (me ? [me.area] : []));
   const [size, setSize] = useState(me?.business?.teamSize ?? 3);
+  const [notRegistered, setNotRegistered] = useState(!!me?.business?.cacPending);
   if (!me || me.accountType === 'individual') return <Screen title="Business setup">{<Txt>For Team and Agency accounts.</Txt>}</Screen>;
   const isAgency = me.accountType === 'agency';
   const verified = identityVerified(me.identity);
   const activeWorkers = me.workers.filter((w) => w.active).length;
   const STEPS = ['Business details', 'Verify yourself (owner)', 'Add your first workers', 'Payout account', 'Calendar mode'];
-  const cityAreas = AREAS[me.city] ?? [me.area];
+  const cityAreas = [...new Set([...areasIn(me.city), ...areas, me.area])];
 
   const finish = () => {
-    const r = complete({ cacNumber: cac.trim() || undefined, serviceAreas: areas, teamSize: size, completedOnboarding: true });
+    const r = complete({ cacNumber: notRegistered && isAgency ? undefined : cac.trim() || undefined, cacPending: isAgency && notRegistered, serviceAreas: areas, teamSize: size, completedOnboarding: true });
     if (!r.ok) {
       setStep(0);
       return showMessage('Check your business details', r.error);
     }
-    router.replace('/dashboard');
+    router.replace('/verify');
   };
 
   return (
@@ -53,24 +50,21 @@ export default function BusinessOnboarding() {
         {step === 0 ? (
           <>
             <Txt v="h2">Business details</Txt>
-            <Field label={isAgency ? 'CAC registration number (required)' : 'CAC registration number (optional)'} placeholder="e.g. RC 1234567 or BN 1234567" value={cac} onChangeText={setCac} autoCapitalize="characters" />
-            <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
-              Areas you serve in {me.city}
-            </Txt>
-            <Row wrap gap={8} style={{ marginBottom: space.md }}>
-              {cityAreas.map((a) => (
-                <Chip key={a} label={a} selected={areas.includes(a)} onPress={() => setAreas(areas.includes(a) ? areas.filter((x) => x !== a) : [...areas, a])} />
-              ))}
-            </Row>
-            <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
-              How many workers do you have?
-            </Txt>
-            <Row wrap gap={8}>
-              {SIZES.map((n) => (
-                <Chip key={n} label={n === 50 ? '50+' : String(n)} selected={size === n} onPress={() => setSize(n)} />
-              ))}
-            </Row>
-            <Button title="Continue" style={{ marginTop: space.xl }} disabled={!areas.length || (isAgency && !cac.trim())} onPress={() => setStep(1)} />
+            {isAgency ? (
+              <>
+                <Select label="Registered with CAC?" options={[{ value: 'yes', label: 'Yes, we have a CAC number' }, { value: 'no', label: 'Not registered yet' }]} value={notRegistered ? 'no' : 'yes'} onChange={(v) => setNotRegistered(v === 'no')} />
+                {!notRegistered ? <Field label="CAC registration number" placeholder="e.g. RC 1234567 or BN 1234567" value={cac} onChangeText={setCac} autoCapitalize="characters" hint="We check it against the CAC register." /> : null}
+                {notRegistered ? <Banner tone="warning" icon="alert-circle-outline" body="You can still apply. Agencies need CAC registration, so the account is flagged for review and job volume may be limited until you add it." /> : null}
+              </>
+            ) : (
+              <>
+                <Banner tone="info" icon="information-circle-outline" body="Teams don’t need CAC registration, and your account won’t be flagged without it. Instead, you and every worker go through the full verification: ID, liveness and face match, a guarantor, and a live skill video reviewed by the Sleek team." />
+                <Field label="CAC number (optional)" placeholder="e.g. BN 1234567" value={cac} onChangeText={setCac} autoCapitalize="characters" style={{ marginTop: space.md }} />
+              </>
+            )}
+            <Select multiple label={`Areas you serve in ${me.city}`} placeholder="Choose your areas" options={cityAreas} value={areas} onChange={setAreas} allowCustom />
+            <Select label="How many workers do you have?" options={SIZES.map((n) => ({ value: String(n), label: n === 50 ? '50 or more' : `${n}` }))} value={String(size)} onChange={(v) => setSize(Number(v))} />
+            <Button title="Continue" style={{ marginTop: space.xl }} disabled={!areas.length || (isAgency && !notRegistered && !cac.trim())} onPress={() => setStep(1)} />
           </>
         ) : null}
         {step === 1 ? (

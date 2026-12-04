@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Banner, Card, Chip, Icon, IconButton, Pill, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
+import { Banner, Card, Icon, IconButton, Pill, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
 import { categoryName } from '../data/categories';
-import { SERVICE_ITEMS } from '../data/seed';
 import type { ServiceItemKind } from '../domain/types';
 import { useStore } from '../store';
 import { radius, space, useTheme } from '../theme';
@@ -20,30 +20,42 @@ export default function ServicesHome() {
   const job = useStore((s) => s.jobs.find((j) => j.id === params.jobId));
   const [kind, setKind] = useState<ServiceItemKind>('product');
   const [group, setGroup] = useState<string | null>(null);
+  const allProducts = useStore((s) => s.products);
+  const sellers = useStore((s) => s.sellers);
+  const SERVICE_ITEMS = useMemo(() => allProducts.filter((p) => p.status !== 'unlisted' && !sellers.find((x) => x.id === p.sellerId)?.suspended), [allProducts, sellers]);
 
-  const groups = useMemo(() => [...new Set(SERVICE_ITEMS.filter((i) => i.kind === kind).map((i) => i.group))], [kind]);
+  const groups = useMemo(() => [...new Set(SERVICE_ITEMS.filter((i) => i.kind === kind).map((i) => i.group))], [kind, SERVICE_ITEMS]);
   const items = useMemo(() => {
     let list = SERVICE_ITEMS.filter((i) => i.kind === kind && (!group || i.group === group));
     if (params.categoryId) list = [...list].sort((a, b) => Number(b.relatedCategoryIds.includes(params.categoryId!)) - Number(a.relatedCategoryIds.includes(params.categoryId!)));
     return list;
-  }, [kind, group, params.categoryId]);
+  }, [kind, group, params.categoryId, SERVICE_ITEMS]);
 
   return (
     <Screen title="Sleek Services" subtitle="Tools, materials & rentals" back={!!params.jobId} right={<IconButton icon="cart-outline" label="Cart" badge={cartCount} onPress={() => router.push({ pathname: '/cart', params: { jobId: params.jobId ?? '' } })} />}>
       {job ? (
         <Banner tone="primary" icon="link-outline" title={`For your job: ${job.title}`} body={`Showing items useful for ${categoryName(job.categoryId)} first. You can deliver straight to your artisan.`} />
       ) : (
-        <Banner tone="primary" icon="pricetag-outline" body="Partner prices from verified vendors. Delivery to you or to your artisan." />
+        <Banner tone="primary" icon="pricetag-outline" body="Verified sellers, protected payment, and a Sleek rider delivers to you or your artisan." />
       )}
+      <Card onPress={() => router.push({ pathname: '/assistant', params: params.jobId ? { jobId: params.jobId } : {} })} style={{ marginTop: space.sm }}>
+        <Row gap={space.md}>
+          <Icon name="sparkles" color={c.primary} />
+          <View style={{ flex: 1 }}>
+            <Txt v="bodyStrong">Have a list? Let the live agent order it</Txt>
+            <Txt v="small" muted>
+              Paste what you need. Sleek finds it, you pay once, a rider delivers.
+            </Txt>
+          </View>
+          <Icon name="chevron-forward" color={c.textMuted} />
+        </Row>
+      </Card>
       <Spacer />
       <Segmented value={kind} onChange={(k) => { setKind(k); setGroup(null); }} options={[{ value: 'product', label: 'Shop tools & materials' }, { value: 'rental', label: 'Rentals' }]} />
       <Spacer />
-      <Row wrap gap={8}>
-        <Chip label="All" selected={!group} onPress={() => setGroup(null)} />
-        {groups.map((g) => (
-          <Chip key={g} label={g} selected={group === g} onPress={() => setGroup(g)} />
-        ))}
-      </Row>
+      <View style={{ marginTop: space.md }}>
+        <Select label={kind === 'rental' ? 'What do you want to rent?' : 'Category'} options={[{ value: 'all', label: kind === 'rental' ? 'All rentals' : 'All products' }, ...groups.map((g) => ({ value: g, label: g }))]} value={group ?? 'all'} onChange={(v) => setGroup(v === 'all' ? null : v)} />
+      </View>
       <Spacer />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {items.map((it) => {

@@ -1,19 +1,34 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { category, categoryName } from '../data/categories';
+import { category, categoryName, defaultFeeType } from '../data/categories';
+import { directoryArtisans, directoryReviews, PRISTINE } from '../data/directory';
+import { demoShop, MAX_PORTFOLIO, MAX_PORTFOLIO_VIDEO_SEC } from '../data/shop';
+import { stateOf } from '../data/locations';
+import { checkGuarantorSubmission, linkExpiresAt, pickQuestion } from '../domain/guarantor';
+import { checkDocPhoto, cleanIdNumber, idSummary, idType as idTypeInfo, validateIdNumber, type IdTypeId } from '../domain/idDocuments';
+import { readyForWork, workBlockers } from '../domain/activation';
+import { reviewDueAt } from '../domain/verification';
+import type { Lang } from '../i18n';
+import { supportAgent, supportCopy } from '../i18n/support';
+import { ageProblem, GUARDIAN_RELATIONSHIP, isMinor, minorHoursProblem, tradeAllowedFor } from '../domain/age';
 import {
   DEMO_ADMIN_ID,
   DEMO_ARTISAN_ID,
   DEMO_CUSTOMER_ID,
+  DEMO_SELLER_ID,
+  DEMO_RIDER_ID,
+  RIDERS,
+  seedCouriers,
   SEED_ADMIN,
+  seedProducts,
+  seedSellers,
   seedArtisans,
   seedCustomers,
   seedJobs,
   seedCustomerReviews,
   seedDisputes,
   seedReviews,
-  serviceItem,
 } from '../data/seed';
 import { validateCustomerReview } from '../domain/customerRating';
 import { extensionClashes, pendingExtension, validateExtension } from '../domain/extensions';
@@ -21,7 +36,7 @@ import { DEFAULT_PREFS } from '../domain/matching';
 import { categoryFromLink, DEFAULT_NOTIFICATION_PREFS, shouldPush } from '../domain/notifications';
 import { autoPayoutDue, DEFAULT_SCHEDULE } from '../domain/payouts';
 import { protectionCover, protectionEligible, protectionWindow } from '../domain/protection';
-import { makeReferralCode, referralQualifies, REFERRAL_REWARD } from '../domain/referrals';
+import { makeReferralCode, referralQualifies, REFERRAL_REWARD, WELCOME_REWARD } from '../domain/referrals';
 import { canMarkEnRoute } from '../domain/timeline';
 import { validateTip } from '../domain/tips';
 import { bookableFor, freeWorkersFor, workerFreeFor, workerSkillApproved } from '../domain/availability';
@@ -31,6 +46,8 @@ import * as Pool from '../domain/pricePool';
 import { isTrusted } from '../domain/trust';
 import type {
   Admin,
+  Guarantor,
+  ShopProfile,
   AdminNote,
   AppNotification,
   BusinessDetails,
@@ -69,8 +86,26 @@ import type {
   UploadPurpose,
   User,
   Worker,
+  EmailMessage,
+  PlatformConfig,
+  ProviderEvent,
+  ProviderKey,
+  Seller,
+  ServiceItem,
+  SupportTicket,
+  TicketCategory,
+  IdentityVerification,
+  TradeFees,
+  MaterialLine,
+  JobFee,
+  Courier,
+  AuthProvider,
+  PolicyConsent,
 } from '../domain/types';
-import { checkSkillVideo, emptyIdentity, statusAfterAutoCheck } from '../domain/verification';
+import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/activation';
+import { bookingFeeOf, chatOpen, FEE_LABEL, FEE_LINE, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees, validateFeeAmount } from '../domain/fees';
+import { checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
+import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
 import { payments, type PaymentMethod } from '../services/payments';
 import type { UgentActionName, UgentRequest } from '../ugent/types';
@@ -93,7 +128,7 @@ export interface Settings {
   notifications: boolean;
   dataSaver: boolean;
   ugentLinked: boolean;
-  language: 'en' | 'pcm';
+  language: 'en' | 'pcm' | 'yo' | 'ha' | 'ig';
   /** First-run tooltips already dismissed. */
   seenTips: string[];
   /** Demo/QA: force the offline experience regardless of the real connection. */
@@ -137,6 +172,36 @@ interface Data {
   /** Chat messages written while offline; sent automatically when the network returns. */
   outbox: OutboxMessage[];
   network: { online: boolean; weak: boolean };
+  sellers: Seller[];
+  /** Sleek Services delivery partners. */
+  couriers: Courier[];
+  /** Sleek Services catalogue (seller listings). */
+  products: ServiceItem[];
+  tickets: SupportTicket[];
+  /** Simulated email outbox (Resend in production). */
+  emails: EmailMessage[];
+  /** Every simulated provider call, newest first. */
+  providerLog: ProviderEvent[];
+  platformConfig: PlatformConfig;
+}
+
+export const DEFAULT_CONFIG: PlatformConfig = {
+  commissionRate: Esc.COMMISSION_RATE,
+  offAppStrikesToSuspend: 5,
+  autoReleaseHours: { ...Esc.AUTO_RELEASE_HOURS },
+  protectionDays: 14,
+  protectionCap: 50_000,
+};
+
+/** Who is acting in the admin console. Never persisted and never set by the mobile app. */
+export interface AdminActor {
+  id: string;
+  name: string;
+  role: string;
+}
+let adminActor: AdminActor | null = null;
+export function setAdminActor(a: AdminActor | null) {
+  adminActor = a;
 }
 
 export interface NewJobInput {
@@ -147,14 +212,63 @@ export interface NewJobInput {
   window: TimeWindow;
   addressIndex: number;
   issuePhotos: CapturedMedia[];
-  origin?: 'app' | 'ugent';
+  origin?: 'app' | 'ugent' | 'match';
   workerId?: ID;
+  voiceNote?: Job['voiceNote'];
+}
+
+/** Any accepted ID: type, number, the name on it and a photo of the physical document. */
+export interface IdInput {
+  idType: IdTypeId;
+  country: string;
+  number: string;
+  name: string;
+  docPhotoUri: string;
+  /** Taken with the Sleek camera (gallery uploads are refused). */
+  capturedInApp: boolean;
+}
+
+export interface GuarantorCheckInput {
+  statedName: string;
+  statedOccupation: string;
+  answer: string;
+  videoUri: string;
+  videoSec: number;
+  idType: IdTypeId;
+  idNumber: string;
+  idPhotoUri: string;
+  capturedInApp: boolean;
+  /** Parent or guardian of an under-18 professional: consents to them working on Sleek. */
+  guardianConsent?: boolean;
+}
+
+/** The professional who named this guarantor, found by the link token. */
+export function findByGuarantorToken(s: { artisans: Artisan[]; sellers: Seller[]; couriers: Courier[] }, token: string): Artisan | Seller | Courier | undefined {
+  return [...s.artisans, ...s.sellers, ...s.couriers].find((u) => u.guarantor?.link?.token === token);
 }
 
 export interface Actions {
   completeOnboarding(): void;
-  signInDemo(kind: 'customer' | 'artisan' | 'team' | 'agency' | 'admin'): void;
-  register(input: { phone: string; name: string; role: 'customer' | 'artisan'; accountType?: ArtisanAccountType; businessName?: string; city: string; area: string; referralCode?: string }): Result;
+  signInDemo(kind: 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider'): void;
+  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; dateOfBirth?: string; guardian?: { name: string; phone: string }; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[] }): Result;
+  /** Guarantor for professional accounts; they confirm with an SMS code. Returns the (simulated) code sent to them. */
+  setGuarantor(g: { name: string; phone: string; relationship: string; occupation: string }): Result<string>;
+  confirmGuarantor(code: string): Result;
+  /** Phase 2: (re)send the guarantor their private live link (valid 48 hours). */
+  sendGuarantorLink(): Result<{ token: string; url: string }>;
+  /** Called from the guarantor's own link page (no sign-in). */
+  submitGuarantorCheck(token: string, input: GuarantorCheckInput): Promise<Result>;
+  adminReviewGuarantor(userId: ID, decision: 'verified' | 'rejected', note: string): Result;
+  /** Demo builds only: plays the Sleek team and decides everything waiting for review on this account. */
+  demoSleekReview(): Result<string>;
+  /** CAC details for teams, agencies and sellers. `notRegistered` is allowed but flagged for review. */
+  setBusinessRegistration(i: { cacNumber?: string; notRegistered: boolean; serviceAreas?: string[]; teamSize?: number }): Result;
+  /** Opens the account once every verification step has passed. */
+  activateAccount(): Result;
+  /** Sends a simulated sign-in code by SMS (Termii) and returns it for the demo. */
+  sendSignInCode(phone: string): string;
+  /** Sends a simulated email code (Resend) and returns it for the demo. */
+  sendEmailCode(email: string): string;
   signOut(): void;
   setTheme(mode: ThemeMode): void;
   updateSettings(p: Partial<Settings>): void;
@@ -183,8 +297,15 @@ export interface Actions {
   // Artisan
   setOnline(online: boolean): Result;
   setWorkingHours(day: number, hours: { start: number; end: number } | null): void;
+  /** Shop page: profile photo, cover, colour theme and tagline. */
+  updateShop(p: Partial<Pick<ShopProfile, 'photoUri' | 'coverUri' | 'theme' | 'tagline'>>): Result;
+  addPortfolioItem(item: { kind: 'photo' | 'video'; uri: string; caption: string; categoryId?: ID; durationSec?: number; fromJobId?: ID }): Result<ID>;
+  removePortfolioItem(id: ID): void;
+  /** Put a job's proof-of-work photos on the artisan's shop page (marked “Sleek job”). Returns how many were added. */
+  addProofToShop(jobId: ID): Result<number>;
+  movePortfolioItemFirst(id: ID): void;
   updateArtisanProfile(p: Partial<Pick<Artisan, 'bio' | 'area' | 'city' | 'yearsExperience' | 'businessName' | 'startingPrices' | 'calendarMode'>>): void;
-  verifyNIN(nin: string, name: string, workerId?: ID): Promise<Result>;
+  verifyId(input: IdInput, workerId?: ID): Promise<Result>;
   completeLiveness(frames: string[], challenges: string[], workerId?: ID): Promise<Result>;
   submitSkillVideo(input: { categoryId: ID; uri: string; durationSec: number; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
   addWorker(name: string): Result<ID>;
@@ -245,6 +366,56 @@ export interface Actions {
   addAdminNote(targetType: AdminNote['targetType'], targetId: ID, text: string): Result;
   decideGuaranteeClaim(id: ID, approve: boolean, payout: number): Result;
 
+  // Upfront fees (booking / consultancy / inspection)
+  setArtisanFees(categoryId: ID, fees: TradeFees): Result;
+  /** The artisan accepts a request; the chat opens (after the booking fee, if they charge one). */
+  acceptRequest(jobId: ID): Result;
+  /** In chat: the artisan asks for an inspection or consultancy fee; it is agreed like the job price. */
+  requestFee(jobId: ID, type: 'inspection' | 'consultancy', amount: number): Result;
+  counterFee(jobId: ID, feeId: ID, amount: number): Result;
+  acceptFee(jobId: ID, feeId: ID): Result;
+  payFee(jobId: ID, feeId: ID, method: PaymentMethod): Promise<Result>;
+  /** Artisan marks the inspection or consultation done; that fee is released. */
+  markFeeDone(jobId: ID, feeId: ID): Result;
+  sendMaterials(jobId: ID, lines: MaterialLine[]): Result;
+
+  // Customer verification (simple: NIN with matching name)
+  verifyCustomer(input: IdInput): Promise<Result>;
+
+  // Support (in-app help desk)
+  openTicket(input: { subject: string; category: TicketCategory; text: string; jobId?: ID; orderId?: ID; language?: Lang }): Result<ID>;
+  replyTicket(ticketId: ID, text: string): Result;
+  closeTicket(ticketId: ID): Result;
+
+  // Sleek Services sellers
+  addProduct(p: Pick<ServiceItem, 'kind' | 'name' | 'group' | 'price' | 'unit' | 'description' | 'stock'> & { deposit?: number }): Result<ID>;
+  updateProduct(id: ID, p: Partial<Pick<ServiceItem, 'price' | 'stock' | 'status' | 'description'>>): Result;
+  sellerConfirmOrder(orderId: ID): Result;
+  setSellerPayoutAccount(acct: PayoutAccount): void;
+  /** The seller sets their own delivery fee per order (₦0 = free delivery). */
+  setSellerDeliveryFee(amount: number): Result;
+
+  // Sleek Services delivery partners
+  setVehicle(v: NonNullable<Courier['vehicle']>): Result;
+  setCourierOnline(online: boolean): Result;
+  acceptDelivery(orderId: ID): Result;
+  markPickedUp(orderId: ID): Result;
+  markDelivered(orderId: ID): Result;
+
+  // Providers
+  logProvider(provider: ProviderKey, action: string, summary: string, ok?: boolean): void;
+
+  // Admin console (actor set with setAdminActor; refused otherwise)
+  adminSetSuspended(userId: ID, suspended: boolean, reason: string): Result;
+  adminSetIdentityReview(userId: ID, review: 'confirmed' | 'revoked' | 'pending', reason: string, workerId?: ID): Result;
+  adminSetSkillReview(artisanId: ID, categoryId: ID, review: 'confirmed' | 'revoked' | 'pending', reason: string, workerId?: ID): Result;
+  adminSetProductStatus(productId: ID, status: 'live' | 'unlisted', reason: string): Result;
+  adminReplyTicket(ticketId: ID, text: string): Result;
+  adminSetTicketStatus(ticketId: ID, status: SupportTicket['status']): Result;
+  adminSetConfig(p: Partial<PlatformConfig>): Result;
+  adminRefundJob(jobId: ID, reason: string): Result;
+  adminSetOrderStatus(orderId: ID, status: Order['status'], reason: string): Result;
+
   // Ugent
   queueUgentRequest(action: UgentActionName, args: Record<string, unknown>, summary: string): UgentRequest;
   decideUgentRequest(id: ID, decision: 'confirmed' | 'rejected', result?: unknown, error?: string): void;
@@ -254,10 +425,60 @@ export type State = Data & Actions & { hydrated: boolean };
 
 const nowIso = () => new Date().toISOString();
 
+/** Recently verified artisans the Trust team hasn't audited yet (instant verification, reviewed afterwards). */
+function withAuditQueue(list: Artisan[]): Artisan[] {
+  const fresh: Record<string, string> = { art_kelechi: 'kelechi.eze@example.com', art_femi: 'femi.ogunleye@example.com', art_sola: 'sola.akinwale@example.com' };
+  return list.map((a) =>
+    fresh[a.id]
+      ? { ...a, email: fresh[a.id], identity: { ...a.identity, postReview: a.id === 'art_sola' ? 'confirmed' : 'pending' }, skills: a.skills.map((k, i) => (k.status === 'approved' && (i === 0 || a.id === 'art_femi') ? { ...k, postReview: 'pending' as const, decidedAt: new Date(Date.now() - (i + 1) * 3_600_000).toISOString() } : k)) }
+      : a,
+  );
+}
+
+/** Seeded professionals already passed every onboarding check (guarantor included). */
+function withOnboarding<T extends Artisan | Seller>(list: T[]): T[] {
+  return list.map((u) => (u.identity.faceMatch === 'passed' ? { ...u, activatedAt: u.joinedAt, phoneVerified: true, emailVerified: true, guarantor: { name: 'Adebayo Ogunleye', phone: `+23481${u.id.length}0000${String(u.joinedAt.length).padStart(3, '0')}`, relationship: 'Former employer', occupation: 'Trade association chairman', status: 'confirmed' as const, confirmedAt: u.joinedAt, check: 'verified' as const, reviewedAt: u.joinedAt, reviewedBy: 'Sleek Verification' } } : u));
+}
+
+/** Demo stand-in for a guarantor's photo of their physical ID card (clearly marked as a sample). */
+const SAMPLE_ID_PHOTO = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280"><rect width="440" height="280" rx="18" fill="#E7EEF8"/><rect x="0" y="0" width="440" height="54" rx="18" fill="#0B3D91"/><rect x="0" y="36" width="440" height="18" fill="#0B3D91"/><text x="20" y="35" font-family="Arial" font-size="18" font-weight="700" fill="#fff">DRIVER\'S LICENCE (SAMPLE)</text><rect x="20" y="76" width="110" height="140" rx="8" fill="#9DB0CC"/><circle cx="75" cy="128" r="28" fill="#E7EEF8"/><rect x="40" y="166" width="70" height="40" rx="20" fill="#E7EEF8"/><g font-family="Arial" fill="#0C2340"><text x="150" y="96" font-size="13" fill="#5A6B82">NAME</text><text x="150" y="116" font-size="17" font-weight="700">OGHENEKARO IYAMU</text><text x="150" y="146" font-size="13" fill="#5A6B82">LICENCE NO.</text><text x="150" y="166" font-size="17" font-weight="700">•••• •••• 7A21</text><text x="150" y="196" font-size="13" fill="#5A6B82">EXPIRES</text><text x="150" y="216" font-size="17" font-weight="700">2029</text></g><text x="220" y="262" text-anchor="middle" font-family="Arial" font-size="13" fill="#B45309">Sample photo for the demo only</text></svg>')}`;
+
+/** A few things waiting for the Sleek team in the demo: skill videos and guarantor live checks (due within 24 hours). */
+function withReviewQueue(list: Artisan[]): Artisan[] {
+  const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  return list.map((a) => {
+    // Seeded skills still in review were sent a few hours ago.
+    const fresh = (k: SkillVerification, h: number, sec: number): SkillVerification => (k.status === 'in_review' ? { ...k, submittedAt: ago(h), reviewDueAt: ago(h - 24), video: k.video ?? { id: `vid_${a.id}_${k.categoryId}`, uri: 'demo-skill-video', durationSec: sec, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.92, recordedAt: ago(h), captureHash: `demo_${a.id}_${k.categoryId}` } } : k);
+    if ([...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.status === 'in_review')) return { ...a, skills: a.skills.map((k) => fresh(k, 5, 312)), workers: a.workers.map((w) => ({ ...w, skills: w.skills.map((k) => fresh(k, 9, 228)) })) };
+    if (a.id === 'art_d_plumber_2' && a.guarantor) {
+      return { ...a, guarantor: { ...a.guarantor, check: 'submitted' as const, link: { token: 'gdemo_plumber', sentAt: ago(20), expiresAt: ago(20 - 48) }, question: 'What is the name of the street you live on?', submission: { statedName: a.guarantor.name, statedOccupation: a.guarantor.occupation, question: 'What is the name of the street you live on?', answer: 'I live on Adeniran Ogunsanya Street', videoSec: 41, livenessPassed: true, faceMatchScore: 0.91, idType: 'ng_drivers_licence', idLast4: '7A21', idPhotoUri: SAMPLE_ID_PHOTO, idPhotoOk: true, submittedAt: ago(3) }, reviewedAt: undefined, reviewedBy: undefined } };
+    }
+    if (a.id === 'art_d_tiler_2') {
+      return { ...a, skills: a.skills.map((k) => ({ ...k, status: 'in_review' as const, decidedAt: undefined, reviewedBy: undefined, submittedAt: ago(21), reviewDueAt: ago(-3), video: { id: 'vid_demo_tiler', uri: 'demo-skill-video', durationSec: 486, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.9, recordedAt: ago(21), captureHash: 'demo2' } })) };
+    }
+    return a;
+  });
+}
+
+/** Seed artisans set their own fees, like real ones would. */
+function withFees(list: Artisan[]): Artisan[] {
+  return list.map((a, i) => {
+    const fees: Record<string, TradeFees> = {};
+    for (const k of a.skills) {
+      const usual = defaultFeeType(k.categoryId);
+      fees[k.categoryId] = usual === 'booking' ? { booking: [1500, 2000, 2500, 3000][i % 4] } : usual === 'inspection' ? { booking: 0, inspection: [3000, 5000, 4000][i % 3] } : { booking: 0, consultancy: [5000, 10000][i % 2] };
+    }
+    return { ...a, fees };
+  });
+}
+
 function initialData(): Data {
-  const artisans = seedArtisans();
+  const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(seedArtisans()))).map((a) => (a.identity.faceMatch === 'passed' ? { ...a, shop: demoShop(a) } : a)), ...directoryArtisans()]);
   const customers = seedCustomers();
-  const { jobs, messages } = seedJobs(customers[0]);
+  const seeded = seedJobs(customers[0]);
+  // Demo: requests were accepted 10–40 minutes after they came in.
+  const jobs = seeded.jobs.map((j, i) => ({ ...j, acceptedAt: j.acceptedAt ?? new Date(new Date(j.createdAt).getTime() + (10 + i * 7) * 60_000).toISOString() }));
+  const messages = seeded.messages;
   return {
     onboarded: false,
     session: {},
@@ -267,16 +488,19 @@ function initialData(): Data {
     admins: [SEED_ADMIN],
     jobs,
     messages,
-    reviews: seedReviews(artisans),
+    reviews: [...seedReviews(artisans.filter((a) => !PRISTINE.has(a) && !a.id.startsWith('art_d_'))), ...directoryReviews()],
     disputes: seedDisputes(),
-    violations: [],
+    violations: [
+      { id: 'vio_demo1', userId: 'art_sola', role: 'artisan', jobId: 'job_demo_ac', types: ['phone_number'], excerpt: 'call me on 0 8 0 [number removed]', at: new Date(Date.now() - 2 * 3_600_000).toISOString(), reviewed: false },
+      { id: 'vio_demo2', userId: DEMO_CUSTOMER_ID, role: 'customer', jobId: 'job_demo_ac', types: ['off_app_payment'], excerpt: 'can I just [payment request removed] directly', at: new Date(Date.now() - 26 * 3_600_000).toISOString(), reviewed: false },
+    ],
     notifications: [
-      { id: 'n_welcome', userId: DEMO_CUSTOMER_ID, title: 'Welcome to Sleek', body: 'Your money is protected by escrow until you approve the work.', at: nowIso(), read: false },
+      { id: 'n_welcome', userId: DEMO_CUSTOMER_ID, title: 'Welcome to Sleek', body: 'Your money is protected by Sleek Protect Pay until you approve the work.', at: nowIso(), read: false },
       { id: 'n_offer', userId: DEMO_CUSTOMER_ID, title: 'New price offer', body: 'Femi proposed ₦18,000 for “AC not cooling”.', at: nowIso(), read: false, link: '/chat/job_demo_ac' },
       { id: 'n_art', userId: 'art_femi', title: 'New job request', body: 'Amaka Johnson needs AC Repair & Install.', at: nowIso(), read: false, link: '/chat/job_demo_ac' },
     ],
     cart: [],
-    orders: [],
+    orders: seedOrders(),
     ledger: [
       { id: 'l1', artisanId: DEMO_ARTISAN_ID, type: 'escrow_release', amount: 16200, at: new Date(Date.now() - 3 * 86_400_000).toISOString(), note: 'Brake pad replacement' },
       { id: 'l2', artisanId: DEMO_ARTISAN_ID, type: 'escrow_release', amount: 27000, at: new Date(Date.now() - 6 * 86_400_000).toISOString(), note: 'Engine diagnosis & plugs' },
@@ -286,7 +510,7 @@ function initialData(): Data {
     ugentRequests: [],
     uploadLog: [],
     customerReviews: seedCustomerReviews(),
-    safetyAlerts: [],
+    safetyAlerts: [{ id: 'sos_demo1', userId: 'cus_ngozi', role: 'customer', kind: 'unsafe', note: 'Artisan arrived with a second person I did not expect.', at: new Date(Date.now() - 40 * 60_000).toISOString(), status: 'open' }],
     guaranteeClaims: [],
     referrals: [
       { id: 'ref_demo1', code: makeReferralCode('Amaka Johnson', DEMO_CUSTOMER_ID), referrerId: DEMO_CUSTOMER_ID, refereeId: 'cus_demo_friend', refereeName: 'Tolu A.', refereeRole: 'customer', status: 'qualified', reward: REFERRAL_REWARD.customer, at: new Date(Date.now() - 20 * 86_400_000).toISOString(), qualifiedAt: new Date(Date.now() - 12 * 86_400_000).toISOString() },
@@ -296,7 +520,85 @@ function initialData(): Data {
     notificationPrefs: {},
     outbox: [],
     network: { online: true, weak: false },
+    sellers: withOnboarding(seedSellers()),
+    couriers: seedCouriers(),
+    products: seedProducts(),
+    tickets: seedTickets(),
+    emails: [],
+    providerLog: [],
+    platformConfig: { ...DEFAULT_CONFIG },
   };
+}
+
+function seedOrders(): Order[] {
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  return [
+    {
+      id: 'ord_demo_brakes',
+      userId: DEMO_CUSTOMER_ID,
+      lines: [{ itemId: 'p_brake_pads', qty: 1 }],
+      subtotal: 16000,
+      deposit: 0,
+      deliveryFee: 2500,
+      total: 18500,
+      deliverTo: 'customer',
+      deliveryAddress: '12 Herbert Macaulay Way, Yaba',
+      status: 'confirmed',
+      placedAt: ago(6),
+      confirmedAt: ago(1),
+      timeline: [{ at: ago(6), label: 'Order placed and paid' }, { at: ago(1), label: 'Ladipo Spares packed your order. Finding a Sleek rider' }],
+      eta: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+    },
+    {
+      id: 'ord_demo_toolbox',
+      userId: 'cus_tobi',
+      lines: [{ itemId: 'p_toolbox', qty: 1 }],
+      subtotal: 42000,
+      deposit: 0,
+      deliveryFee: 2500,
+      total: 44500,
+      deliverTo: 'customer',
+      deliveryAddress: 'Surulere, Lagos',
+      status: 'delivered',
+      placedAt: ago(3 * 24 * 60),
+      timeline: [{ at: ago(3 * 24 * 60), label: 'Order placed and paid' }, { at: ago(3 * 24 * 60 - 90), label: 'Delivered' }],
+      rider: RIDERS[1],
+    },
+  ];
+}
+
+function seedTickets(): SupportTicket[] {
+  const t = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  return [
+    {
+      id: 'tk_demo1',
+      userId: DEMO_CUSTOMER_ID,
+      userRole: 'customer',
+      subject: 'How long does a refund take?',
+      category: 'payment',
+      status: 'resolved',
+      priority: 'normal',
+      assignedTo: 'Sleek Support',
+      messages: [
+        { id: 'tm1', from: 'user', text: 'My job was cancelled yesterday. When will I get my money back?', at: t(30) },
+        { id: 'tm2', from: 'agent', name: 'Zainab (Sleek Support)', text: 'Hi Amaka, refunds go back to your original payment method within 24 hours. Yours was sent this morning.', at: t(29) },
+      ],
+      createdAt: t(30),
+      updatedAt: t(29),
+    },
+    {
+      id: 'tk_demo2',
+      userId: DEMO_ARTISAN_ID,
+      userRole: 'artisan',
+      subject: 'Change my payout bank',
+      category: 'account',
+      status: 'open',
+      priority: 'normal',
+      messages: [{ id: 'tm3', from: 'user', text: 'I want to move my payouts from GTBank to Opay. What do I need to do?', at: t(3) }],
+      createdAt: t(3),
+      updatedAt: t(3),
+    },
+  ];
 }
 
 export const useStore = create<State>()(
@@ -327,6 +629,77 @@ export const useStore = create<State>()(
           return { notifications: [{ id: uid('n'), userId, title, body, at: nowIso(), read: false, link, category: cat, silent }, ...s.notifications] };
         });
       const adminIds = () => get().admins.map((a) => a.id);
+      const sellerById = (id: ID) => get().sellers.find((x) => x.id === id);
+      const courierById = (id: ID) => get().couriers.find((x) => x.id === id);
+      const patchCourier = (id: ID, fn: (x: Courier) => Partial<Courier>) => set((st) => ({ couriers: st.couriers.map((x) => (x.id === id ? { ...x, ...fn(x) } : x)) }));
+      const logProvider = (provider: ProviderKey, action: string, summary: string, okFlag = true) =>
+        set((s) => ({ providerLog: [{ id: uid('pv'), provider, action, summary, ok: okFlag, at: nowIso() }, ...s.providerLog].slice(0, 300) }));
+      const sendEmail = (to: string | undefined, subject: string, body: string, userId?: ID) => {
+        if (!to) return;
+        set((s) => ({ emails: [{ id: uid('em'), to, userId, subject, body, at: nowIso() }, ...s.emails].slice(0, 200) }));
+        logProvider('email', 'send', `${providerInfo('email').name}: “${subject}” to ${to}`);
+      };
+      const rate = () => get().platformConfig?.commissionRate ?? Esc.COMMISSION_RATE;
+      const isSuspended = (id?: ID) => !!id && !!(get().customers.find((c) => c.id === id)?.suspended || artisanById(id)?.suspended || sellerById(id)?.suspended || courierById(id)?.suspended);
+      const SUSPENDED = 'Your account is suspended. Open Help to talk to Sleek Support.';
+      const requireAdmin = (): Result<AdminActor> => (adminActor ? ok(adminActor) : fail('Only Sleek staff can do this, from the admin console.'));
+      const patchGuarantor = (id: ID, fn: (g: Guarantor) => Guarantor) => {
+        if (artisanById(id)) patchArtisan(id, (a) => ({ guarantor: a.guarantor && fn(a.guarantor) }));
+        else if (courierById(id)) patchCourier(id, (x) => ({ guarantor: x.guarantor && fn(x.guarantor) }));
+        else set((st) => ({ sellers: st.sellers.map((x) => (x.id === id && x.guarantor ? { ...x, guarantor: fn(x.guarantor) } : x)) }));
+      };
+      /** Phase 2: a fresh private link for the guarantor, valid for 48 hours. */
+      const issueGuarantorLink = (id: ID) => {
+        const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
+        const token = `g${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+        const sentAt = nowIso();
+        const url = `/g/${token}`;
+        patchGuarantor(id, (g) => ({ ...g, check: 'link_sent', link: { token, sentAt, expiresAt: linkExpiresAt(sentAt) }, question: pickQuestion(token, owner?.name ?? ''), submission: undefined, reviewNote: undefined }));
+        const d = owner?.guarantor?.phone.replace(/\D/g, '') ?? '';
+        logProvider('sms', 'guarantor_link', `${providerInfo('sms').name}: guarantor live link sent to •••• ${d.slice(-4)} (expires in 48 hours)`);
+        notify(id, 'Live link sent to your guarantor', 'They have 48 hours to record a short video and photograph their ID. You can keep setting up meanwhile, but you can’t receive work until they’re verified.', '/verify', 'verification');
+        return { token, url };
+      };
+      const guarantorDecided = (id: ID, decision: 'verified' | 'rejected', note: string) => {
+        const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
+        if (!owner) return;
+        if (decision === 'verified') {
+          const ready = readyForWork(owner);
+          notify(id, 'Guarantor verified', ready ? 'You can now receive work on Sleek.' : `Still to do before work: ${workBlockers(owner).join('; ').toLowerCase()}.`, '/verify', 'verification');
+          sendEmail(owner.email, 'Your guarantor is verified', `Hi ${owner.name.split(' ')[0]}, the Sleek team verified ${owner.guarantor?.name}. ${ready ? 'You can now receive work on Sleek.' : `Still to do before you can receive work: ${workBlockers(owner).join('; ').toLowerCase()}.`}`, id);
+        } else {
+          notify(id, 'Guarantor check not accepted', `Reason: ${note}. Send them a new link or choose another guarantor.`, '/verify', 'verification');
+          sendEmail(owner.email, 'Action needed: your guarantor', `Hi ${owner.name.split(' ')[0]}, the Sleek team could not accept ${owner.guarantor?.name}'s live check. Reason: ${note}. Open Verification in the app to send a new link or choose another guarantor.`, id);
+        }
+      };
+      /** Identity of whoever is verifying: the artisan, one of their workers, or a seller. */
+      const identityOwner = (workerId?: ID): { kind: 'artisan' | 'worker' | 'seller' | 'rider'; name: string; identity: IdentityVerification; email?: string } | null => {
+        const id = me().userId;
+        if (!id) return null;
+        const cr = courierById(id);
+        if (cr) return { kind: 'rider', name: cr.name, identity: cr.identity, email: cr.email };
+        const sel = sellerById(id);
+        if (sel) return { kind: 'seller', name: sel.name, identity: sel.identity, email: sel.email };
+        const a = artisanById(id);
+        if (!a) return null;
+        if (workerId) {
+          const w = a.workers.find((x) => x.id === workerId);
+          return w ? { kind: 'worker', name: w.name, identity: w.identity, email: a.email } : null;
+        }
+        return { kind: 'artisan', name: a.name, identity: a.identity, email: a.email };
+      };
+      const patchIdentity = (workerId: ID | undefined, fn: (i: IdentityVerification) => IdentityVerification) => {
+        const id = me().userId!;
+        if (sellerById(id)) return set((s) => ({ sellers: s.sellers.map((x) => (x.id === id ? { ...x, identity: fn(x.identity) } : x)) }));
+        if (courierById(id)) return patchCourier(id, (x) => ({ identity: fn(x.identity) }));
+        if (workerId) patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: fn(w.identity) } : w)) }));
+        else patchArtisan(id, (a) => ({ identity: fn(a.identity) }));
+      };
+      const allIdentities = () => [
+        ...get().artisans.flatMap((a) => [{ owner: a.id, identity: a.identity }, ...a.workers.map((w) => ({ owner: `${a.id}/${w.id}`, identity: w.identity }))]),
+        ...get().sellers.map((x) => ({ owner: x.id, identity: x.identity })),
+        ...get().couriers.map((x) => ({ owner: x.id, identity: x.identity })),
+      ];
       const isOffline = () => !get().network.online;
       const OFFLINE = 'You’re offline. Connect to the internet to do this — nothing has been charged.';
       const OFFLINE_ACTION = 'You’re offline. This needs a connection — try again when you’re back online.';
@@ -342,12 +715,20 @@ export const useStore = create<State>()(
           set((s) => ({ customers: s.customers.map((c) => (c.id === r.referrerId ? { ...c, credit: (c.credit ?? 0) + r.reward } : c)) }));
         }
         notify(r.referrerId, 'You earned a referral reward', `${r.refereeName} qualified — ${naira(r.reward)} added${artisanById(r.referrerId) ? ' to your earnings' : ' as Sleek credit'}.`, '/referrals', 'referrals');
+        // The person who joined is rewarded too.
+        const welcome = WELCOME_REWARD[role];
+        if (artisanById(refereeId)) {
+          set((s) => ({ ledger: [{ id: uid('led'), artisanId: refereeId, type: 'referral_bonus', amount: welcome, at: nowIso(), note: 'Welcome bonus for joining with a referral code' }, ...s.ledger] }));
+        } else {
+          set((s) => ({ customers: s.customers.map((c) => (c.id === refereeId ? { ...c, credit: (c.credit ?? 0) + welcome } : c)) }));
+        }
+        notify(refereeId, 'Welcome bonus unlocked', `${naira(welcome)} added${artisanById(refereeId) ? ' to your earnings' : ' as Sleek credit'} for joining with a friend’s code.`, '/referrals', 'referrals');
       };
       const nameOf = (id: ID) => get().customers.find((c) => c.id === id)?.name ?? artisanById(id)?.businessName ?? artisanById(id)?.name ?? 'User';
 
       const releaseToArtisan = (j: Job, reason: 'customer_approved' | 'auto_release') => {
         const a = artisanById(j.artisanId)!;
-        const escrow = Esc.release(j.escrow, isTrusted(a, Date.now()), reason, nowIso());
+        const escrow = Esc.release(j.escrow, isTrusted(a, Date.now()), reason, nowIso(), rate());
         patchJob(j.id, (x) => ({
           status: 'completed',
           escrow,
@@ -364,6 +745,45 @@ export const useStore = create<State>()(
         notify(j.customerId, reason === 'auto_release' ? 'Payment auto-released' : 'Job completed', `“${j.title}” is complete. Please rate your artisan.`, `/review/${j.id}`);
       };
 
+      const patchFee = (jobId: ID, feeId: ID, fn: (f: JobFee) => Partial<JobFee>) => patchJob(jobId, (x) => ({ fees: (x.fees ?? []).map((f) => (f.id === feeId ? { ...f, ...fn(f) } : f)) }));
+      const releaseFee = (jobId: ID, feeId: ID, why: string) => {
+        const j = job(jobId);
+        const f = j?.fees?.find((x) => x.id === feeId);
+        if (!j || !f || f.status !== 'held') return;
+        const { commission, toArtisan } = feeSplit(f.amount, rate(), FEE_LINE[f.type]);
+        const at = nowIso();
+        patchFee(jobId, feeId, () => ({ status: 'released', releasedAt: at, commission, toArtisan }));
+        patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} released to the artisan (${why})`, 'system') }));
+        set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'fee_release', amount: toArtisan, at, note: `${FEE_LABEL[f.type]}: ${j.title}` }, ...st.ledger] }));
+        notify(j.artisanId, `${FEE_LABEL[f.type]} released`, `${naira(toArtisan)} for “${j.title}” is in your earnings (after ${Math.round(rate() * 100)}% Sleek commission).`, '/earnings', 'payments');
+      };
+      const refundFee = (jobId: ID, feeId: ID, why: string) => {
+        const j = job(jobId);
+        const f = j?.fees?.find((x) => x.id === feeId);
+        if (!j || !f || f.status !== 'held') return;
+        patchFee(jobId, feeId, () => ({ status: 'refunded', refundedAt: nowIso() }));
+        patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} refunded (${why})`, 'system') }));
+        logProvider('payments', 'refund', `${providerInfo('payments').name}: ${FEE_LABEL[f.type].toLowerCase()} of ${naira(f.amount)} refunded`);
+        notify(j.customerId, `${FEE_LABEL[f.type]} refunded`, `${naira(f.amount)} for “${j.title}” is on its way back to you.`, `/job/${jobId}`, 'payments');
+      };
+      /** Close a job's fees: refund what's held (unless already the artisan's), drop what was never paid. */
+      const settleFeesOnClose = (jobId: ID, why: string) => {
+        const j = job(jobId);
+        for (const f of j?.fees ?? []) if (f.status === 'held') refundFee(jobId, f.id, why);
+        patchJob(jobId, (x) => ({ fees: (x.fees ?? []).filter((f) => f.status !== 'negotiating' && f.status !== 'unpaid') }));
+      };
+      const engaged = (jobId: ID, why: string) => {
+        const b = bookingFeeOf(job(jobId) ?? {});
+        if (b && feeReleasable(b, 'engaged')) releaseFee(jobId, b.id, why);
+      };
+      const chatLocked = (j: Job, party: 'customer' | 'artisan'): string | null => {
+        if (chatOpen(j)) return null;
+        const a = artisanById(j.artisanId);
+        if (!j.acceptedAt) return party === 'customer' ? `Waiting for ${a?.businessName ?? a?.name.split(' ')[0] ?? 'the artisan'} to accept your request.` : 'Accept the request to open the chat.';
+        const b = bookingFeeOf(j)!;
+        return party === 'customer' ? `Pay the ${naira(b.amount)} booking fee to open the chat.` : `The chat opens when the customer pays your ${naira(b.amount)} booking fee.`;
+      };
+
       return {
         ...initialData(),
         hydrated: false,
@@ -376,11 +796,49 @@ export const useStore = create<State>()(
             artisan: { userId: DEMO_ARTISAN_ID, role: 'artisan' as const, phone: '+2348000000000' },
             team: { userId: 'art_brightclean', role: 'artisan' as const, phone: '+2348000000002' },
             agency: { userId: 'art_buildpro', role: 'artisan' as const, phone: '+2348000000003' },
-            admin: { userId: DEMO_ADMIN_ID, role: 'admin' as const, phone: '+2348000000009' },
+            seller: { userId: DEMO_SELLER_ID, role: 'seller' as const, phone: '+2348000000004' },
+            rider: { userId: DEMO_RIDER_ID, role: 'rider' as const, phone: '+2348000000201' },
           };
           set({ session: { ...map[kind], token: uid('tok') }, onboarded: true });
         },
-        register: ({ phone, name, role, accountType, businessName, city, area, referralCode }) => {
+        sendSignInCode: (phone) => {
+          const code = demoCode(`sms:${phone}:${Math.floor(Date.now() / 300_000)}`);
+          logProvider('sms', 'otp', `${providerInfo('sms').name}: sign-in code sent to •••• ${phone.replace(/\D/g, '').slice(-4)}`);
+          return code;
+        },
+        sendEmailCode: (email) => {
+          const code = demoCode(`email:${email.toLowerCase()}:${Math.floor(Date.now() / 600_000)}`);
+          sendEmail(email.trim(), 'Your Sleek confirmation code', `Your code is ${code}. It expires in 10 minutes. Sleek staff will never ask you for it.`);
+          return code;
+        },
+        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents, dateOfBirth, guardian }) => {
+          const tooYoung = ageProblem(role === 'customer' ? 'customer' : role === 'seller' ? 'seller' : role === 'rider' ? 'rider' : accountType ?? 'individual', dateOfBirth);
+          if (tooYoung) return fail(tooYoung);
+          const digits = rawPhone.replace(/\D/g, '');
+          const phone = digits ? (digits.startsWith('234') ? `+${digits}` : `+234${digits.replace(/^0/, '')}`) : rawPhone;
+          const everyone = [...get().customers, ...get().artisans, ...get().sellers, ...get().couriers];
+          const taken = everyone.some((u) => u.phone.replace(/\D/g, '').slice(-10) === digits.slice(-10));
+          if (digits && taken) return fail('An account already uses this phone number. Sign in instead. One person, one account.');
+          if (email && everyone.some((u) => 'email' in u && u.email?.toLowerCase() === email.trim().toLowerCase())) return fail('An account already uses this email. Sign in instead.');
+          const meta = { authProvider: authProvider ?? 'phone', consents: consents ?? [], phoneVerified: true, emailVerified: !!email, dateOfBirth };
+          if (role !== 'customer' && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email ?? '')) return fail('Enter a valid email address. We send your verification results there.');
+          if (role === 'rider') {
+            const rid = uid('rd');
+            const cr: Courier = { id: rid, role: 'rider', name, phone, email: email!.trim(), area, city, joinedAt: nowIso(), identity: emptyIdentity(), online: false, avatarColor: '#0284C7', rating: 5, deliveries: 0, ...meta };
+            set((st) => ({ couriers: [...st.couriers, cr], session: { userId: rid, role: 'rider', phone, token: uid('tok') }, onboarded: true }));
+            notify(rid, 'Welcome to Sleek Delivery', 'Finish verification to start delivering: identity, guarantor and vehicle.', '/verify');
+            sendEmail(cr.email, 'Welcome to Sleek Delivery', `Hi ${name.split(' ')[0]}, finish verification in the app (your ID and face check, a guarantor and your vehicle details) to start delivering Sleek Services orders.`, rid);
+            return ok(undefined);
+          }
+          if (role === 'seller') {
+            // No registered business needed: the shop name defaults to the seller's own name.
+            const sid = uid('sel');
+            const sel: Seller = { id: sid, role: 'seller', name, businessName: businessName?.trim() || `${name.split(' ')[0]}’s Shop`, phone, email: email!.trim(), area, city, joinedAt: nowIso(), identity: emptyIdentity(), storeLive: false, avatarColor: '#0284C7', ...meta };
+            set((s) => ({ sellers: [...s.sellers, sel], session: { userId: sid, role: 'seller', phone, token: uid('tok') }, onboarded: true }));
+            notify(sid, 'Welcome to Sleek Services', 'Finish verification to open your store: identity and a guarantor. No registered business (CAC) is needed.', '/verify');
+            sendEmail(sel.email, 'Welcome to Sleek Services', `Hi ${name.split(' ')[0]}, finish verification in the app (your ID and face check, and a guarantor) to open ${sel.businessName} on Sleek Services. You don’t need a registered business.`, sid);
+            return ok(undefined);
+          }
           let referrer: { id: ID; name: string } | undefined;
           if (referralCode?.trim()) {
             const code = referralCode.trim().toUpperCase();
@@ -388,15 +846,25 @@ export const useStore = create<State>()(
             if (!referrer) return fail('That referral code wasn’t found. Check it, or leave it empty.');
           }
           const id = uid(role === 'customer' ? 'cus' : 'art');
+          let guardianRec: Customer['guardian'];
+          if (role === 'customer' && isMinor({ dateOfBirth })) {
+            // 16–17: a parent or guardian consents (NDPA) and is told by SMS.
+            const gd = (guardian?.phone ?? '').replace(/\D/g, '');
+            if ((guardian?.name ?? '').trim().split(/\s+/).length < 2) return fail('You’re under 18: enter your parent or guardian’s full name.');
+            if (!/^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(gd)) return fail('Enter your parent or guardian’s Nigerian mobile number.');
+            if (gd.slice(-10) === digits.slice(-10)) return fail('Your parent or guardian’s number must be different from yours.');
+            guardianRec = { name: guardian!.name.trim(), phone: guardian!.phone.trim(), consentAt: nowIso() };
+            logProvider('sms', 'guardian_notice', `${providerInfo('sms').name}: parent/guardian told about ${name.split(' ')[0]}’s new Sleek customer account (•••• ${gd.slice(-4)})`);
+          }
           if (role === 'customer') {
-            const c: Customer = { id, role: 'customer', name, phone, area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: city }] };
+            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, guardian: guardianRec, identity: emptyIdentity(), area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: stateOf(city) }] };
             set((s) => ({ customers: [...s.customers, c] }));
           } else {
             const a: Artisan = {
               id,
               role: 'artisan',
               accountType: accountType ?? 'individual',
-              businessName,
+              businessName: businessName?.trim() || (accountType === 'team' ? `${name.split(' ')[0]}’s Team` : undefined),
               name,
               phone,
               bio: '',
@@ -412,14 +880,17 @@ export const useStore = create<State>()(
               calendarMode: accountType && accountType !== 'individual' ? 'shared' : undefined,
               workingHours: { 0: null, 1: { start: 8, end: 18 }, 2: { start: 8, end: 18 }, 3: { start: 8, end: 18 }, 4: { start: 8, end: 18 }, 5: { start: 8, end: 18 }, 6: { start: 9, end: 15 } },
               joinedAt: nowIso(),
+              email: email?.trim(),
+              ...meta,
               avatarColor: '#0EA5E9',
               business: accountType && accountType !== 'individual' ? { serviceAreas: [area], teamSize: 1, completedOnboarding: false } : undefined,
             };
             set((s) => ({ artisans: [...s.artisans, a] }));
-            notify(id, 'Welcome to Sleek', 'Verify your identity and each skill to start receiving jobs.', '/verify');
+            notify(id, 'Welcome to Sleek', 'Finish verification to open your account: identity, guarantor and a live skill video.', '/verify');
+            sendEmail(a.email, 'Welcome to Sleek', `Hi ${name.split(' ')[0]}, finish verification in the app: your ID and face check, a guarantor${accountType === 'agency' ? ', your CAC registration' : ''} and a live video for each skill. The Sleek team reviews within 24 hours.`, id);
           }
           if (referrer) {
-            const ref: Referral = { id: uid('ref'), code: referralCode!.trim().toUpperCase(), referrerId: referrer.id, refereeId: id, refereeName: `${name.split(' ')[0]} ${name.split(' ')[1]?.[0] ?? ''}.`, refereeRole: role, status: 'pending', reward: REFERRAL_REWARD[role], at: nowIso() };
+            const ref: Referral = { id: uid('ref'), code: referralCode!.trim().toUpperCase(), referrerId: referrer.id, refereeId: id, refereeName: `${name.split(' ')[0]} ${name.split(' ')[1]?.[0] ?? ''}.`, refereeRole: role === 'customer' ? 'customer' : 'artisan', status: 'pending', reward: REFERRAL_REWARD[role === 'customer' ? 'customer' : 'artisan'], at: nowIso() };
             set((s) => ({ referrals: [ref, ...s.referrals] }));
             notify(referrer.id, 'Your friend joined Sleek', `${ref.refereeName} signed up with your code. You’ll earn ${naira(ref.reward)} when they qualify.`, '/referrals', 'referrals');
           }
@@ -487,13 +958,13 @@ export const useStore = create<State>()(
           const a = artisanById(j.artisanId)!;
           if (!protectionEligible(j, a, category(j.categoryId), Date.now()).eligible) return fail('This job is not covered by Sleek Protection.');
           const w = protectionWindow(j);
-          if (!w.open || new Date(w.until!).getTime() < Date.now()) return fail('The 7-day protection window for this job has closed.');
+          if (!w.open || new Date(w.until!).getTime() < Date.now()) return fail('The 14-day protection window for this job has closed.');
           if (j.guaranteeClaimId) return fail('You already made a claim for this job.');
           if (details.trim().length < 20) return fail('Describe what went wrong (at least 20 characters).');
           const c: GuaranteeClaim = { id: uid('gc'), jobId, customerId: j.customerId, details: details.trim(), evidence, status: 'submitted', at: nowIso() };
           set((s) => ({ guaranteeClaims: [c, ...s.guaranteeClaims] }));
           patchJob(jobId, (x) => ({ guaranteeClaimId: c.id, timeline: timeline(x, 'Sleek Protection claim submitted', 'customer') }));
-          for (const id of adminIds()) notify(id, 'Protection claim', `${j.title} — up to ${naira(protectionCover(j))}`, '/safety-queue', 'disputes');
+          for (const id of adminIds()) notify(id, 'Protection claim', `${j.title} — up to ${naira(protectionCover(j))}`, undefined, 'disputes');
           notify(j.artisanId, 'Protection claim on a past job', `The customer reported a problem with “${j.title}”. Sleek may contact you in chat.`, `/job/${jobId}`, 'disputes');
           return ok(c.id);
         },
@@ -511,7 +982,7 @@ export const useStore = create<State>()(
         markEnRoute: (jobId) => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
-          if (!canMarkEnRoute(j, Date.now())) return fail('You can mark “on my way” from 3 hours before the job, once escrow is funded.');
+          if (!canMarkEnRoute(j, Date.now())) return fail('You can mark “on my way” from 3 hours before the job, once Sleek Protect Pay is funded.');
           patchJob(jobId, (x) => ({ enRouteAt: nowIso(), timeline: timeline(x, 'Artisan is on the way', 'artisan') }));
           sys(jobId, 'The artisan is on the way.');
           notify(j.customerId, 'Your artisan is on the way', `For “${j.title}”.`, `/job/${jobId}`, 'job_progress');
@@ -574,9 +1045,12 @@ export const useStore = create<State>()(
         completeBusinessOnboarding: (d) => {
           const a = artisanById(me().userId!);
           if (!a || a.accountType === 'individual') return fail('Team and Agency accounts only.');
-          if (a.accountType === 'agency' && !/^(RC|BN)?\s?\d{5,8}$/i.test((d.cacNumber ?? '').trim())) return fail('Agencies need a valid CAC registration number (e.g. RC 1234567).');
+          const cacNo = (d.cacNumber ?? '').trim();
+          if (cacNo && !/^(RC|BN)?\s?\d{5,8}$/i.test(cacNo)) return fail('Enter a valid CAC number (e.g. RC 1234567), or leave it empty.');
+          // Agencies need CAC (or are flagged). Teams don't need it at all and are never flagged.
+          if (a.accountType === 'agency' && !d.cacPending && !cacNo) return fail('Enter your CAC number (e.g. RC 1234567), or choose “Not registered yet”.');
           if (!d.serviceAreas.length) return fail('Add at least one area you serve.');
-          patchArtisan(a.id, () => ({ business: { ...d, completedOnboarding: true } }));
+          patchArtisan(a.id, () => ({ business: { ...d, cacNumber: cacNo ? cacNo.toUpperCase() : undefined, cacPending: a.accountType === 'agency' ? !cacNo && !!d.cacPending : false, completedOnboarding: true } }));
           return ok(undefined);
         },
         submitCertificate: (categoryId, media, workerId) => {
@@ -585,7 +1059,7 @@ export const useStore = create<State>()(
           const upd = (skills: SkillVerification[]) => skills.map((k) => (k.categoryId === categoryId ? { ...k, certificate: media, status: k.status === 'needs_more' || k.status === 'rejected' ? ('in_review' as const) : k.status } : k));
           if (workerId) patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, skills: upd(w.skills) } : w)) }));
           else patchArtisan(id, (a) => ({ skills: upd(a.skills) }));
-          for (const adm of adminIds()) notify(adm, 'Certificate uploaded', `${nameOf(id)} — ${category(categoryId).name}`, '/admin/verifications', 'verification');
+          for (const adm of adminIds()) notify(adm, 'Certificate uploaded', `${nameOf(id)} — ${category(categoryId).name}`, undefined, 'verification');
           return ok(undefined);
         },
 
@@ -596,7 +1070,7 @@ export const useStore = create<State>()(
           set((s) => ({ safetyAlerts: [alert, ...s.safetyAlerts] }));
           if (jobId) patchJob(jobId, (x) => ({ safetyAlertIds: [...(x.safetyAlertIds ?? []), alert.id] }));
           if (kind !== 'shared_with_contact') {
-            for (const id of adminIds()) notify(id, kind === 'sos' ? '🚨 SOS from a user' : 'Safety concern reported', `${nameOf(alert.userId)}${jobId ? ` · job ${jobId.slice(-6).toUpperCase()}` : ''}${note ? ` — ${note.slice(0, 60)}` : ''}`, '/safety-queue', 'safety');
+            for (const id of adminIds()) notify(id, kind === 'sos' ? '🚨 SOS from a user' : 'Safety concern reported', `${nameOf(alert.userId)}${jobId ? ` · job ${jobId.slice(-6).toUpperCase()}` : ''}${note ? ` — ${note.slice(0, 60)}` : ''}`, undefined, 'safety');
             notify(alert.userId, 'Sleek Safety has been alerted', 'A safety agent will contact you in the app within minutes. If you are in danger, call 112.', '/trust-safety', 'safety');
           }
           return alert;
@@ -636,17 +1110,17 @@ export const useStore = create<State>()(
         // ---- admin extras ------------------------------------------------------
         updateSafetyAlert: (id, status) => {
           const a = get().safetyAlerts.find((x) => x.id === id);
-          set((s) => ({ safetyAlerts: s.safetyAlerts.map((x) => (x.id === id ? { ...x, status, handledBy: s.session.userId, handledAt: nowIso() } : x)) }));
+          set((s) => ({ safetyAlerts: s.safetyAlerts.map((x) => (x.id === id ? { ...x, status, handledBy: adminActor?.name ?? 'Sleek Safety', handledAt: nowIso() } : x)) }));
           if (a && status === 'acknowledged') notify(a.userId, 'Sleek Safety is on it', 'A safety agent has seen your alert and is following up.', '/trust-safety', 'safety');
         },
         addAdminNote: (targetType, targetId, text) => {
-          if (me().role !== 'admin') return fail('Admins only.');
+          if (!adminActor) return fail('Only Sleek staff can add notes.');
           if (text.trim().length < 3) return fail('Write a note.');
-          set((s) => ({ adminNotes: [{ id: uid('an'), targetType, targetId, by: s.session.userId!, text: text.trim(), at: nowIso() }, ...s.adminNotes] }));
+          set((s) => ({ adminNotes: [{ id: uid('an'), targetType, targetId, by: adminActor!.name, text: text.trim(), at: nowIso() }, ...s.adminNotes] }));
           return ok(undefined);
         },
         decideGuaranteeClaim: (id, approve, payout) => {
-          if (me().role !== 'admin') return fail('Admins only.');
+          if (!adminActor) return fail('Only Sleek staff can decide claims.');
           const c = get().guaranteeClaims.find((x) => x.id === id);
           const j = c && job(c.jobId);
           if (!c || !j) return fail('Claim not found.');
@@ -662,6 +1136,16 @@ export const useStore = create<State>()(
           if (isOffline()) return fail(OFFLINE_ACTION);
           const s = me();
           if (s.role !== 'customer' || !s.userId) return fail('Only customers can book artisans.');
+          if (isSuspended(s.userId)) return fail(SUSPENDED);
+          if (artisanById(input.artisanId)?.suspended) return fail('This artisan is not taking bookings right now.');
+          if (artisanById(input.artisanId) && !readyForWork(artisanById(input.artisanId)!)) return fail('This artisan is still being verified by Sleek and can’t take bookings yet.');
+          if (isMinor(artisanById(input.artisanId))) {
+            const hrs = minorHoursProblem(new Date(input.window.start), new Date(input.window.end));
+            // Never reveal that the professional is under 18: customers just see their working hours.
+            if (hrs) return fail('This professional works between 7am and 7pm. Choose a time in that window.');
+          }
+          const cust0 = get().customers.find((c) => c.id === s.userId);
+          if (cust0?.identity?.nin !== 'passed') return fail('Verify your account first (ID check, about a minute). Go to Profile → Verify my account.');
           const customer = get().customers.find((c) => c.id === s.userId)!;
           const a = artisanById(input.artisanId);
           if (!a) return fail('Artisan not found.');
@@ -688,13 +1172,31 @@ export const useStore = create<State>()(
             updatedAt: at,
             timeline: [{ at, label: input.origin === 'ugent' ? 'Request sent by Ugent (confirmed by you)' : `Request sent to ${a.businessName ?? a.name}`, by: input.origin === 'ugent' ? 'ugent' : 'customer' }],
             origin: input.origin ?? 'app',
+            fees: [newBookingFee(tradeFees(a, input.categoryId).booking, uid('fee'))].filter((f): f is JobFee => !!f),
+            voiceNote: input.voiceNote,
+            feeSuggestion: suggestFee(input.categoryId, `${input.title} ${input.description} ${input.voiceNote?.transcript ?? ''}`, get().platformConfig?.tradeFeeTypes),
+            acceptedAt: input.origin === 'match' ? at : undefined,
           };
+          if (input.origin === 'match') {
+            j.timeline = [{ at, label: `Sleek matched you with ${a.businessName ?? a.name}`, by: 'system' }];
+            const start = a.startingPrices[input.categoryId];
+            if (start) {
+              try {
+                j.pricePool = Pool.propose(j.pricePool, 'artisan', start, uid('off'), at, 'Starting price. Tell me more and I can confirm.');
+              } catch {
+                // no opening offer
+              }
+            }
+          }
           set((st) => ({ jobs: [j, ...st.jobs] }));
-          sys(id, 'Chat is protected by Sleek. Phone numbers, emails, links and off-app contact are blocked. Your exact address is shared only after you fund escrow.');
+          sys(id, 'Chat is protected by Sleek. Phone numbers, emails, links and off-app contact are blocked here. Your exact address and both phone numbers unlock as soon as the payment is secured in Sleek Protect Pay.');
           if (input.issuePhotos.length) {
             for (const m of input.issuePhotos) set((st) => ({ messages: [...st.messages, { id: uid('msg'), jobId: id, from: 'customer', kind: 'media', text: 'Photo of the issue', at, media: m }] }));
           }
-          notify(a.id, 'New job request', `${customer.name} needs ${categoryName(input.categoryId)} — ${j.title}.`, `/chat/${id}`);
+          if (j.pricePool.offers.length) set((st) => ({ messages: [...st.messages, { id: uid('msg'), jobId: id, from: 'artisan', kind: 'price', text: `Proposed ${naira(j.pricePool.offers[0].amount)}`, at, offerId: j.pricePool.offers[0].id }] }));
+          if (input.voiceNote) set((st) => ({ messages: [...st.messages, { id: uid('msg'), jobId: id, from: 'customer', kind: 'voice', text: input.voiceNote!.transcript ?? 'Voice note', at, voice: { durationSec: input.voiceNote!.durationSec, transcript: input.voiceNote!.transcript } }] }));
+          if (input.voiceNote) logProvider('storage', 'upload', `${providerInfo('storage').name}: voice note stored privately (${input.voiceNote.durationSec}s)`);
+          notify(a.id, input.origin === 'match' ? 'You accepted a matched job' : 'New job request', `${customer.name} needs ${categoryName(input.categoryId)}: “${j.description.slice(0, 60)}”${input.origin === 'match' ? '' : '. Accept to open the chat.'}`, `/chat/${id}`);
           return ok(id);
         },
 
@@ -705,8 +1207,20 @@ export const useStore = create<State>()(
           if (!j || !party) return { ...res, allowed: false, warning: 'You are not part of this job.' };
           if (!text.trim()) return { ...res, allowed: false, warning: undefined };
           if (['completed', 'resolved', 'cancelled', 'declined'].includes(j.status)) return { ...res, allowed: false, warning: 'This job is closed. Chat is read-only.' };
+          if (isSuspended(me().userId)) return { ...res, allowed: false, warning: SUSPENDED };
+          const locked = chatLocked(j, party);
+          if (locked) return { ...res, allowed: false, warning: locked };
           if (!res.allowed) {
             const userId = me().userId!;
+            const strikes = get().violations.filter((v) => v.userId === userId && Date.now() - new Date(v.at).getTime() < 30 * 86_400_000).length + 1;
+            if (strikes >= (get().platformConfig?.offAppStrikesToSuspend ?? 5)) {
+              const reason = `Automatic: ${strikes} attempts to share contact details or move off Sleek in 30 days.`;
+              set((s) => ({
+                customers: s.customers.map((c) => (c.id === userId ? { ...c, suspended: true, suspendedReason: reason } : c)),
+                artisans: s.artisans.map((x) => (x.id === userId ? { ...x, suspended: true, suspendedReason: reason, online: false } : x)),
+              }));
+              for (const adm of adminIds()) notify(adm, 'Account auto-suspended', `${nameOf(userId)} — ${strikes} off-app attempts`, undefined, 'safety');
+            }
             set((s) => ({ violations: [{ id: uid('vio'), userId, role: party, jobId, types: res.violations, excerpt: res.redacted, at: nowIso(), reviewed: false }, ...s.violations] }));
             if (party === 'artisan') patchArtisan(userId, (a) => ({ stats: { ...a.stats, ruleViolations: a.stats.ruleViolations + 1, lastViolationAt: nowIso() } }));
             return res;
@@ -717,6 +1231,7 @@ export const useStore = create<State>()(
             return res;
           }
           set((s) => ({ messages: [...s.messages, { id: uid('msg'), jobId, from: party, kind: 'text', text: text.trim(), at: nowIso() }] }));
+          if (party === 'artisan') engaged(jobId, 'artisan replied in chat');
           return res;
         },
 
@@ -726,6 +1241,8 @@ export const useStore = create<State>()(
           const party = j && myParty(j);
           if (!j || !party) return fail('Job not found.');
           if (j.status !== 'requested') return fail('The price can only be negotiated before it is locked.');
+          const lockedP = chatLocked(j, party);
+          if (lockedP) return fail(lockedP);
           if (note) {
             const m = moderateMessage(note);
             if (!m.allowed) return fail(m.warning!);
@@ -737,6 +1254,7 @@ export const useStore = create<State>()(
             patchJob(jobId, () => ({ pricePool: pool }));
             set((s) => ({ messages: [...s.messages, { id: uid('msg'), jobId, from: party, kind: 'price', text: `${counter ? 'Counter-offer' : 'Proposed'} ${naira(amount)}`, at: nowIso(), offerId }] }));
             notify(party === 'customer' ? j.artisanId : j.customerId, counter ? 'Counter-offer received' : 'New price offer', `${naira(amount)} for “${j.title}”.`, `/chat/${jobId}`);
+            if (party === 'artisan') engaged(jobId, 'artisan sent a price');
             return ok(undefined);
           } catch (e) {
             return fail((e as Error).message);
@@ -753,7 +1271,9 @@ export const useStore = create<State>()(
             const amount = pool.locked!.amount;
             const size = Esc.classifyJobSize(amount, j.window.start, j.window.end, category(j.categoryId).defaultSize);
             patchJob(jobId, (x) => ({ pricePool: pool, status: 'price_agreed', size, timeline: timeline(x, `Price locked at ${naira(amount)}`, party) }));
-            sys(jobId, `Price locked at ${naira(amount)}. This is now permanent for this job. Next: the customer pays into Sleek Escrow.`);
+            sys(jobId, `Price locked at ${naira(amount)}. This is now permanent for this job. Next: the customer pays into Sleek Protect Pay.`);
+            const bf = bookingFeeOf(j);
+            if (bf && feeReleasable(bf, 'price_agreed')) releaseFee(jobId, bf.id, 'price agreed');
             notify(party === 'customer' ? j.artisanId : j.customerId, 'Price agreed', `${naira(amount)} locked for “${j.title}”.`, `/job/${jobId}`);
             return ok(undefined);
           } catch (e) {
@@ -779,14 +1299,16 @@ export const useStore = create<State>()(
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can decline.');
           if (j.status !== 'requested' && j.status !== 'price_agreed') return fail('This job can no longer be declined. Use cancel instead.');
           patchJob(jobId, (x) => ({ status: 'declined', timeline: timeline(x, `Artisan declined: ${reason}`, 'artisan') }));
-          sys(jobId, 'The artisan declined this request. No payment was taken.');
+          const heldAny = (j.fees ?? []).some((f) => f.status === 'held');
+          settleFeesOnClose(jobId, 'artisan declined');
+          sys(jobId, heldAny ? 'The artisan declined this request. Your fee is being refunded.' : 'The artisan declined this request. No payment was taken.');
           notify(j.customerId, 'Request declined', `“${j.title}” was declined. Try another available artisan.`, `/job/${jobId}`);
           return ok(undefined);
         },
 
         fundEscrow: async (jobId, method) => {
           const j = job(jobId);
-          if (!j || myParty(j) !== 'customer') return fail('Only the customer can fund escrow.');
+          if (!j || myParty(j) !== 'customer') return fail('Only the customer can pay into Sleek Protect Pay.');
           if (!Esc.canFund(j)) return fail('Agree a price in the Price Pool first.');
           const a = artisanById(j.artisanId)!;
           // Re-check capacity at payment time — another customer may have booked the slot.
@@ -800,13 +1322,15 @@ export const useStore = create<State>()(
             return fail('The artisan was just booked for an overlapping time. Please choose another time.');
           }
           if (isOffline()) return fail(OFFLINE);
+          if (isSuspended(me().userId)) return fail(SUSPENDED);
           const res = await payments.fundEscrow({ jobId, amount: j.pricePool.locked!.amount, method });
+          logProvider('payments', 'charge', `${providerInfo('payments').name}: ${method} charge of ${naira(j.pricePool.locked!.amount)} into Sleek Protect Pay ${res.ok ? 'succeeded' : 'failed'}`, res.ok);
           if (!res.ok) return fail(res.error ?? 'Payment failed. You have not been charged.');
           const fresh = job(jobId)!;
           const escrow = Esc.fundEscrow(fresh, res.reference!, nowIso());
-          patchJob(jobId, (x) => ({ escrow, status: 'funded', workerId, timeline: timeline(x, `${naira(escrow.amount)} paid into Sleek Escrow`, 'customer') }));
-          sys(jobId, `Escrow funded: ${naira(escrow.amount)} is held safely by Sleek. The job address is now shared with the artisan.`);
-          notify(a.id, 'Escrow funded — job confirmed', `${naira(escrow.amount)} is held for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
+          patchJob(jobId, (x) => ({ escrow, status: 'funded', workerId, timeline: timeline(x, `${naira(escrow.amount)} paid into Sleek Protect Pay`, 'customer') }));
+          sys(jobId, `Paid into Sleek Protect Pay: ${naira(escrow.amount)} is protected. The job address and both phone numbers are now unlocked on the job page.`);
+          notify(a.id, 'Paid into Sleek Protect Pay — job confirmed', `${naira(escrow.amount)} is protected for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
           return ok(res.reference!);
         },
 
@@ -826,7 +1350,7 @@ export const useStore = create<State>()(
         startJob: (jobId) => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can start the job.');
-          if (!Esc.canStart(j, Date.now())) return fail('You can start from 1 hour before the agreed time, once escrow is funded.');
+          if (!Esc.canStart(j, Date.now())) return fail('You can start from 1 hour before the agreed time, once Sleek Protect Pay is funded.');
           patchJob(jobId, (x) => ({ status: 'in_progress', startedAt: nowIso(), enRouteAt: x.enRouteAt, timeline: timeline(x, 'Artisan started work', 'artisan') }));
           sys(jobId, 'The artisan has started work.');
           notify(j.customerId, 'Work started', `Your artisan has started “${j.title}”.`, `/job/${jobId}`);
@@ -835,6 +1359,8 @@ export const useStore = create<State>()(
 
         logCapture: (purpose, uri, jobId) => {
           const m: CapturedMedia = { id: uid('med'), uri, purpose, capturedAt: nowIso(), loggedBy: me().userId ?? 'anon' };
+          logProvider('vision', 'scan', `${providerInfo('vision').name}: photo scanned for phone numbers and contact details, none found`);
+          logProvider('storage', 'upload', `${providerInfo('storage').name}: ${purpose.replace(/_/g, ' ')} photo stored privately`);
           set((s) => ({ uploadLog: [{ ...m, ...(jobId ? { purpose } : {}) }, ...s.uploadLog] }));
           return m;
         },
@@ -882,11 +1408,12 @@ export const useStore = create<State>()(
           const party = j && myParty(j);
           if (!j || !party) return fail('Job not found.');
           try {
+            settleFeesOnClose(jobId, `cancelled by the ${party}`);
             const q = Esc.quoteCancellation(j, party, Date.now());
-            const { escrow, record } = Esc.applyCancellation(j, party, reason, Date.now());
+            const { escrow, record } = Esc.applyCancellation(j, party, reason, Date.now(), rate());
             patchJob(jobId, (x) => ({ status: 'cancelled', escrow, cancellation: record, timeline: timeline(x, `Cancelled by ${party}: ${reason}`, party) }));
             if (record.artisanCompensation > 0) {
-              set((s) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: record.artisanCompensation, at: nowIso(), note: `Late cancellation: ${j.title}` }, ...s.ledger] }));
+              set((s) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: escrow.releasedToArtisan ?? 0, at: nowIso(), note: `Late cancellation: ${j.title}` }, ...s.ledger] }));
             }
             if (q.trustPenalty) patchArtisan(j.artisanId, (a) => ({ stats: { ...a.stats, cancelledByArtisan: a.stats.cancelledByArtisan + 1 } }));
             sys(jobId, `Job cancelled by the ${party}. ${record.refundAmount ? `${naira(record.refundAmount)} refunded to the customer.` : 'No payment was taken.'}`);
@@ -919,7 +1446,7 @@ export const useStore = create<State>()(
           const j = job(jobId);
           const party = j && myParty(j);
           if (!j || !party) return fail('Job not found.');
-          if (!Esc.canDispute(j)) return fail('Disputes can be opened while money is held in escrow.');
+          if (!Esc.canDispute(j)) return fail('Disputes can be opened while the payment is in Sleek Protect Pay.');
           if (details.trim().length < 15) return fail('Please describe the problem in a few sentences (at least 15 characters).');
           const dm = moderateMessage(details);
           if (!dm.allowed) return fail(dm.warning!);
@@ -928,7 +1455,7 @@ export const useStore = create<State>()(
           set((s) => ({ disputes: [d, ...s.disputes] }));
           patchJob(jobId, (x) => ({ status: 'disputed', disputeId: id, escrow: { ...x.escrow, state: 'frozen' }, timeline: timeline(x, `Dispute opened by ${party}`, party) }));
           if (party === 'customer') patchArtisan(j.artisanId, (a) => ({ stats: { ...a.stats, disputesOpened: a.stats.disputesOpened + 1 } }));
-          sys(jobId, 'A dispute has been opened. The money stays in escrow until Sleek reviews the chat history and proof of work. This usually takes 1–3 working days.');
+          sys(jobId, 'A dispute has been opened. The money stays in Sleek Protect Pay until Sleek reviews the chat history and proof of work. This usually takes 1–3 working days.');
           notify(party === 'customer' ? j.artisanId : j.customerId, 'Dispute opened', `A dispute was opened on “${j.title}”. Add your side of the story.`, `/dispute/${jobId}`);
           return ok(id);
         },
@@ -942,6 +1469,15 @@ export const useStore = create<State>()(
 
         tick: (now = Date.now()) => {
           for (const j of get().jobs) if (Esc.dueForAutoRelease(j, now)) releaseToArtisan(j, 'auto_release');
+          for (const j of get().jobs)
+            {
+              const why = requestExpired(j, now);
+              if (why) {
+                settleFeesOnClose(j.id, why === 'not_accepted' ? 'the artisan didn’t accept in 24 hours' : 'the artisan didn’t reply in 24 hours');
+                patchJob(j.id, (x) => ({ status: 'cancelled', timeline: timeline(x, why === 'not_accepted' ? 'Request expired: not accepted in 24 hours' : 'Closed: the artisan didn’t reply', 'system') }));
+                notify(j.customerId, 'Request closed', `“${j.title}” wasn’t picked up in time. Try another artisan, or let Sleek find someone.`, '/match', 'job_progress');
+              }
+            }
           // Scheduled payouts (server-side cron in production).
           for (const a of get().artisans) {
             const sched = a.payoutSchedule ?? DEFAULT_SCHEDULE;
@@ -956,21 +1492,26 @@ export const useStore = create<State>()(
               notify(a.id, 'Scheduled payout sent', `${naira(due)} is on its way to your bank.`, '/earnings', 'payments');
             }
           }
-          // Progress service orders (server-driven in production).
-          const steps: Order['status'][] = ['placed', 'confirmed', 'dispatched', 'delivered'];
+          // Sleek Services orders. Real delivery partners move their orders along in the app; in the demo,
+          // sellers who don't respond and simulated riders keep orders moving so the customer view stays alive.
+          const before = get().orders;
+          const age = (iso?: string) => (iso ? now - new Date(iso).getTime() : 0);
+          const simRider = RIDERS.find((r) => r.id !== DEMO_RIDER_ID) ?? RIDERS[0];
           set((s) => ({
             orders: s.orders.map((o) => {
-              const idx = steps.indexOf(o.status);
-              if (idx < 0 || idx === steps.length - 1) return o;
-              const elapsed = now - new Date(o.placedAt).getTime();
-              const target = Math.min(steps.length - 1, Math.floor(elapsed / 90_000));
-              if (target <= idx) return o;
-              const labels: Record<Order['status'], string> = { placed: 'Order placed', confirmed: 'Vendor confirmed your order', dispatched: 'Rider picked up your order', delivered: 'Delivered', returned: 'Returned', cancelled: 'Cancelled' };
-              const newTimeline = [...o.timeline];
-              for (let k = idx + 1; k <= target; k++) newTimeline.push({ at: new Date().toISOString(), label: labels[steps[k]] });
-              return { ...o, status: steps[target], timeline: newTimeline };
+              if (o.status === 'placed' && age(o.placedAt) > 90_000) return { ...o, status: 'confirmed', confirmedAt: new Date(now).toISOString(), timeline: [...o.timeline, { at: new Date(now).toISOString(), label: 'Seller packed your order. Finding a Sleek rider' }] };
+              if (o.status === 'confirmed' && !o.rider && age(o.confirmedAt) > 120_000) return { ...o, rider: simRider, riderAuto: true, assignedAt: new Date(now).toISOString(), timeline: [...o.timeline, { at: new Date(now).toISOString(), label: `${simRider.name} is heading to pick it up` }] };
+              if (o.riderAuto && o.status === 'confirmed' && age(o.assignedAt) > 60_000) return { ...o, status: 'dispatched', pickedUpAt: new Date(now).toISOString(), timeline: [...o.timeline, { at: new Date(now).toISOString(), label: `${o.rider?.name ?? 'Rider'} picked up your order and is on the way` }] };
+              if (o.riderAuto && o.status === 'dispatched' && age(o.pickedUpAt) > 90_000) return { ...o, status: 'delivered', deliveredAt: new Date(now).toISOString(), timeline: [...o.timeline, { at: new Date(now).toISOString(), label: 'Delivered' }] };
+              return o;
             }),
           }));
+          for (const o of get().orders) {
+            const prev = before.find((x) => x.id === o.id);
+            if (prev && prev.status !== o.status && (o.status === 'dispatched' || o.status === 'delivered')) {
+              notify(o.userId, o.status === 'dispatched' ? 'Your rider is on the way' : 'Order delivered', o.status === 'dispatched' ? `${o.rider?.name ?? 'Your Sleek rider'} picked up order #${o.id.slice(-6).toUpperCase()}.` : `Order #${o.id.slice(-6).toUpperCase()} was delivered.`, `/orders/${o.id}`, 'payments');
+            }
+          }
         },
 
         // ---- artisan -------------------------------------------------------
@@ -978,13 +1519,65 @@ export const useStore = create<State>()(
           const id = me().userId!;
           const a = artisanById(id);
           if (!a) return fail('Not an artisan account.');
+          if (online && a.suspended) return fail(SUSPENDED);
+          if (online && a.identity.postReview === 'revoked') return fail('Your verification was revoked by the Trust team. Open Help to talk to Support.');
           if (online && a.identity.faceMatch !== 'passed') return fail('Complete identity verification before going online.');
-          const hasSkill = a.skills.some((s) => s.status === 'approved') || a.workers.some((w) => w.skills.some((s) => s.status === 'approved'));
-          if (online && !hasSkill) return fail('Get at least one skill verified before going online.');
+          if (online && !readyForWork(a)) return fail(`You can go online once: ${workBlockers(a).join('; ').toLowerCase()}.`);
           patchArtisan(id, () => ({ online }));
           return ok(undefined);
         },
-        setWorkingHours: (dayIdx, hours) => patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours } })),
+        setWorkingHours: (dayIdx, hours) =>
+          // Under-18s work only between 7am and 7pm: their hours are kept inside that window.
+          patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours && isMinor(a) ? { start: Math.max(7, hours.start), end: Math.min(19, Math.max(Math.max(7, hours.start) + 1, hours.end)) } : hours } })),
+        updateShop: (p) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan, team and agency accounts only.');
+          if (p.tagline !== undefined) {
+            if (p.tagline.length > 90) return fail('Keep your tagline under 90 characters.');
+            if (!moderateMessage(p.tagline).allowed) return fail('Your tagline can’t include phone numbers, emails, links or social handles.');
+          }
+          if (p.photoUri || p.coverUri) logProvider('vision', 'scan', `${providerInfo('vision').name}: ${p.photoUri ? 'profile' : 'cover'} photo scanned for phone numbers and contact details, none found`);
+          patchArtisan(a.id, (x) => ({ shop: { portfolio: [], ...x.shop, ...p, tagline: p.tagline !== undefined ? p.tagline.trim() || undefined : x.shop?.tagline } }));
+          return ok(undefined);
+        },
+        addPortfolioItem: (item) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan, team and agency accounts only.');
+          const list = a.shop?.portfolio ?? [];
+          if (list.length >= MAX_PORTFOLIO) return fail(`You can show up to ${MAX_PORTFOLIO} photos and videos. Remove one first.`);
+          if (item.caption.trim().length < 2) return fail('Add a short caption, e.g. “Kitchen tiling in Lekki”.');
+          if (item.caption.length > 80) return fail('Keep the caption under 80 characters.');
+          if (!moderateMessage(item.caption).allowed) return fail('Captions can’t include phone numbers, emails, links or social handles.');
+          if (item.kind === 'video' && (item.durationSec ?? 0) > MAX_PORTFOLIO_VIDEO_SEC) return fail(`Keep work videos to ${MAX_PORTFOLIO_VIDEO_SEC} seconds or less.`);
+          if (list.some((x) => x.uri === item.uri)) return fail('That one is already on your page.');
+          const id = uid('pf');
+          logProvider('vision', 'scan', `${providerInfo('vision').name}: portfolio ${item.kind} scanned for phone numbers and contact details, none found`);
+          patchArtisan(a.id, (x) => ({ shop: { ...x.shop, portfolio: [{ id, kind: item.kind, uri: item.uri, caption: item.caption.trim(), categoryId: item.categoryId, durationSec: item.durationSec, fromJobId: item.fromJobId, at: nowIso() }, ...(x.shop?.portfolio ?? [])] } }));
+          return ok(id);
+        },
+        addProofToShop: (jobId) => {
+          const a = artisanById(me().userId ?? '');
+          const j = job(jobId);
+          if (!a || !j || j.artisanId !== a.id) return fail('Only the artisan on this job can do this.');
+          if (!j.proof?.photos.length) return fail('This job has no proof-of-work photos yet.');
+          if (j.status === 'cancelled' || j.status === 'disputed') return fail('Photos from cancelled or disputed jobs can’t go on your shop page.');
+          const used = new Set((a.shop?.portfolio ?? []).map((p) => p.uri));
+          const fresh = j.proof.photos.filter((ph) => !used.has(ph.uri));
+          if (!fresh.length) return fail('These photos are already on your shop page.');
+          const room = MAX_PORTFOLIO - (a.shop?.portfolio.length ?? 0);
+          if (room <= 0) return fail(`Your shop page is full (${MAX_PORTFOLIO}). Remove something first.`);
+          const items = fresh.slice(0, room).map((ph) => ({ id: uid('pf'), kind: 'photo' as const, uri: ph.uri, caption: j.title.slice(0, 80), categoryId: j.categoryId, fromJobId: j.id, at: nowIso() }));
+          logProvider('vision', 'scan', `${providerInfo('vision').name}: ${items.length} proof photo(s) scanned for phone numbers and contact details before going on the shop page`);
+          patchArtisan(a.id, (x) => ({ shop: { ...x.shop, portfolio: [...items, ...(x.shop?.portfolio ?? [])] } }));
+          return ok(items.length);
+        },
+        removePortfolioItem: (id) => patchArtisan(me().userId ?? '', (x) => ({ shop: { ...x.shop, portfolio: (x.shop?.portfolio ?? []).filter((p) => p.id !== id) } })),
+        movePortfolioItemFirst: (id) =>
+          patchArtisan(me().userId ?? '', (x) => {
+            const list = x.shop?.portfolio ?? [];
+            const it = list.find((p) => p.id === id);
+            return { shop: { ...x.shop, portfolio: it ? [it, ...list.filter((p) => p.id !== id)] : list } };
+          }),
         updateArtisanProfile: (p) => {
           if (p.bio) {
             const m = moderateMessage(p.bio);
@@ -993,58 +1586,98 @@ export const useStore = create<State>()(
           patchArtisan(me().userId!, () => p);
         },
 
-        verifyNIN: async (nin, name, workerId) => {
-          const id = me().userId!;
-          const res = await identityProvider.lookupNIN(nin.replace(/\s/g, ''), name);
-          const status = res.ok ? 'passed' : 'failed';
-          const update = (i: Artisan['identity']) => ({ ...i, nin: status, ninLast4: nin.slice(-4), fullNameOnRecord: res.fullName }) as Artisan['identity'];
-          if (workerId) patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: update(w.identity) } : w)) }));
-          else patchArtisan(id, (a) => ({ identity: update(a.identity) }));
-          return res.ok ? ok(undefined) : fail(res.error ?? 'NIN verification failed.');
+        verifyId: async (input, workerId) => {
+          const owner = identityOwner(workerId);
+          if (!owner) return fail('Sign in to a professional account first.');
+          if ((owner.identity.failedAttempts ?? 0) >= MAX_VERIFICATION_FAILURES) return fail('Verification is locked after 3 failed attempts. The Sleek team will review it and email you within 24 hours.');
+          const bad = validateIdNumber(input.idType, input.number);
+          if (bad) return fail(bad);
+          const clean = cleanIdNumber(input.number);
+          const t = idTypeInfo(input.idType);
+          const h = input.idType === 'ng_nin' ? hashNIN(clean) : hashNIN(`${input.idType}:${clean}`);
+          const me0 = me().userId!;
+          const ownKey = workerId ? `${me0}/${workerId}` : me0;
+          const reused = allIdentities().find((x) => x.identity.ninHash === h && x.owner !== ownKey);
+          const failWith = (msg: string) => {
+            patchIdentity(workerId, (i) => ({ ...i, nin: 'failed', failedAttempts: (i.failedAttempts ?? 0) + 1 }));
+            logProvider('identity', 'id_lookup', `${providerInfo('identity').name}: ${idSummary(input.idType)} check failed (${msg.slice(0, 60)})`, false);
+            return fail(msg);
+          };
+          if (reused) return failWith('This ID is already linked to another Sleek account. One person can only have one account. Contact Support if this is a mistake.');
+          if (!namesMatch(owner.name, input.name)) return failWith(`The name on the ID must match the account name (${owner.name}). Fake or borrowed identities are not allowed.`);
+          const photo = checkDocPhoto(await identityProvider.analyseDocPhoto({ uri: input.docPhotoUri, capturedInApp: input.capturedInApp }));
+          if (!photo.ok) return fail(photo.problems.join(' '));
+          const res = await identityProvider.lookupId({ idType: input.idType, number: clean, claimedName: input.name });
+          if (!res.ok) return failWith(res.error ?? 'ID verification failed.');
+          if (res.fullName && !namesMatch(owner.name, res.fullName)) return failWith(`The name on the ${t.authority} record does not match this account.`);
+          patchIdentity(workerId, (i) => ({ ...i, nin: 'passed', idType: input.idType, idCountry: input.country, ninLast4: clean.slice(-t.keepLast), ninHash: h, fullNameOnRecord: res.fullName, docPhotoUri: input.docPhotoUri, docPhotoOk: true }));
+          logProvider('identity', 'id_lookup', `${providerInfo('identity').name}: ${idSummary(input.idType, clean.slice(-4))} found with ${t.authority}; photo of the physical document passed; name matches ${owner.name}`);
+          return ok(undefined);
         },
 
         completeLiveness: async (frames, challenges, workerId) => {
-          const id = me().userId!;
+          const owner = identityOwner(workerId);
+          if (!owner) return fail('Sign in to an artisan or seller account first.');
+          if (owner.identity.nin !== 'passed') return fail('Verify the NIN first.');
           const live = await identityProvider.checkLiveness({ frames, challenges });
           if (!live.passed) {
-            const upd = (i: Artisan['identity']) => ({ ...i, liveness: 'failed' as const });
-            if (workerId) patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: upd(w.identity) } : w)) }));
-            else patchArtisan(id, (a) => ({ identity: upd(a.identity) }));
+            patchIdentity(workerId, (i) => ({ ...i, liveness: 'failed', failedAttempts: (i.failedAttempts ?? 0) + 1 }));
+            logProvider('identity', 'liveness', `${providerInfo('identity').name}: liveness failed`, false);
             return fail(live.reason ?? 'Liveness check failed.');
           }
           const match = await identityProvider.faceMatch({ selfieRef: live.selfieRef!, referenceRef: 'nimc' });
           const passed = match.score >= 0.85;
-          const upd = (i: Artisan['identity']) =>
-            ({ ...i, liveness: 'passed', faceMatch: passed ? 'passed' : 'failed', faceMatchScore: match.score, verifiedAt: passed ? nowIso() : undefined }) as Artisan['identity'];
-          if (workerId) patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: upd(w.identity) } : w)) }));
-          else patchArtisan(id, (a) => ({ identity: upd(a.identity) }));
-          if (passed) notify(id, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'You now have the Identity Verified badge. Next: verify your skills.', '/verify');
+          patchIdentity(workerId, (i) => ({ ...i, liveness: 'passed', faceMatch: passed ? 'passed' : 'failed', faceMatchScore: match.score, verifiedAt: passed ? nowIso() : undefined, postReview: passed ? 'pending' : i.postReview, failedAttempts: passed ? i.failedAttempts : (i.failedAttempts ?? 0) + 1 }));
+          logProvider('identity', 'face_match', `${providerInfo('identity').name}: liveness ${Math.round(live.score * 100)}%, face match ${Math.round(match.score * 100)}%, no duplicate faces found`, passed);
+          const id = me().userId!;
+          if (passed && owner.kind === 'rider') {
+            notify(id, 'Identity verified', 'Next: your guarantor and vehicle details.', '/verify', 'verification');
+          } else if (passed && owner.kind === 'seller') {
+            notify(id, 'Identity verified', 'Next: your guarantor and business registration.', '/verify', 'verification');
+          } else if (passed) {
+            notify(id, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'You now have the Identity Verified badge. Next: record a video for your first skill.', '/verify');
+            if (!workerId) sendEmail(owner.email, 'Identity verified', `Hi ${owner.name.split(' ')[0]}, your NIN, liveness and face match passed. Next, record a short video of your work for each skill. Each approved skill goes live straight away.`, id);
+          }
           return passed ? ok(undefined) : fail('Your face did not match your NIN record photo. Try again in good light, or contact support.');
         },
 
         submitSkillVideo: async ({ categoryId, uri, durationSec, workerId }) => {
           const id = me().userId!;
-          const a = artisanById(id)!;
+          const a = artisanById(id);
+          if (!a) return fail('Artisan accounts only.');
           const ident = workerId ? a.workers.find((w) => w.id === workerId)?.identity : a.identity;
           if (!ident || ident.faceMatch !== 'passed') return fail('Finish identity verification first.');
+          if (ident.postReview === 'revoked') return fail('Your identity verification was revoked by the Trust team. Open Help to talk to Support.');
+          if (!workerId && !tradeAllowedFor(a, category(categoryId))) return fail(`${category(categoryId).name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`);
           const recordedAt = nowIso();
           const analysis = await identityProvider.analyseSkillVideo({ uri, durationSec, identityRef: id });
           const video = { id: uid('vid'), uri, durationSec, recordedInApp: true as const, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, recordedAt, captureHash: captureHash(uri, recordedAt) };
+          const reusedVideo = get().artisans.some((x) => [...x.skills, ...x.workers.flatMap((w) => w.skills)].some((k) => k.video?.captureHash === video.captureHash && k.video.id !== video.id));
           const check = checkSkillVideo(video);
+          if (reusedVideo) check.problems.push('This video was already used for another skill or account.');
+          check.ok = check.problems.length === 0;
           const cat = category(categoryId);
           const status = statusAfterAutoCheck(cat, check);
+          logProvider('storage', 'upload', `${providerInfo('storage').name}: skill video stored privately (${durationSec}s)`);
+          logProvider('identity', 'video_check', `${providerInfo('identity').name}: skill video liveness ${analysis.livenessPassed ? 'passed' : 'failed'}, face match ${Math.round(analysis.faceMatchScore * 100)}%`, check.ok);
           const entry: SkillVerification = {
             categoryId,
             status,
             video,
             submittedAt: recordedAt,
+            decidedAt: check.ok ? undefined : recordedAt,
             reviewerNote: check.ok ? undefined : check.problems.join(' '),
             certificateRequired: cat.risk === 'high',
+            reviewDueAt: check.ok ? reviewDueAt(recordedAt) : undefined,
           };
           const upsert = (skills: SkillVerification[]) => [...skills.filter((s) => s.categoryId !== categoryId), entry];
           if (workerId) patchArtisan(id, (x) => ({ workers: x.workers.map((w) => (w.id === workerId ? { ...w, skills: upsert(w.skills) } : w)) }));
           else patchArtisan(id, (x) => ({ skills: upsert(x.skills) }));
-          if (check.ok) notify(DEMO_ADMIN_ID, 'Skill video to review', `${a.businessName ?? a.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, '/admin/verifications');
+          if (check.ok) {
+            notify(id, `${cat.name} video received`, 'The Sleek team watches every skill video and decides within 24 hours. You can receive jobs for this skill once it’s approved.', '/verify', 'verification');
+            sendEmail(a.email, `We received your ${cat.name} video`, `Hi ${a.name.split(' ')[0]}, your ${cat.name} video passed the automatic checks (recorded live, your face matches your ID). A member of the Sleek team will watch it and decide within 24 hours. ${cat.name} shows on your profile, and customers can book you for it, as soon as it’s approved.`, id);
+            for (const adm of adminIds()) notify(adm, 'Skill video to review (due in 24h)', `${a.businessName ?? a.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, undefined, 'verification');
+          }
           return check.ok ? ok(status) : fail(check.problems.join(' '));
         },
 
@@ -1080,19 +1713,21 @@ export const useStore = create<State>()(
 
         // ---- admin ---------------------------------------------------------
         reviewSkill: ({ artisanId, workerId, categoryId, decision, quality, note }) => {
-          if (me().role !== 'admin') return fail('Admins only.');
+          if (!adminActor) return fail('Only Sleek staff can do this, from the admin console.');
           const cat = category(categoryId);
           const decide = (skills: SkillVerification[]) =>
-            skills.map((s) => (s.categoryId === categoryId ? { ...s, status: decision, qualityScore: decision === 'approved' ? quality ?? 4 : undefined, reviewerNote: note, decidedAt: nowIso(), certificateProvided: s.certificateRequired ? decision === 'approved' : undefined } : s));
+            skills.map((s) => (s.categoryId === categoryId ? { ...s, status: decision, qualityScore: decision === 'approved' ? quality ?? 4 : undefined, reviewerNote: note, decidedAt: nowIso(), reviewedBy: adminActor!.name, postReview: decision === 'approved' ? ('confirmed' as const) : s.postReview, certificateProvided: s.certificateRequired ? decision === 'approved' : undefined } : s));
           if (workerId) patchArtisan(artisanId, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, skills: decide(w.skills) } : w)) }));
           else patchArtisan(artisanId, (a) => ({ skills: decide(a.skills) }));
           const msg = { approved: `You are now verified for ${cat.name}.`, rejected: `Your ${cat.name} video was not approved. ${note}`, needs_more: `We need another ${cat.name} video. ${note}` }[decision];
           notify(artisanId, decision === 'approved' ? 'Skill verified' : 'Skill review update', msg, '/verify');
+          const after = artisanById(artisanId);
+          sendEmail(after?.email, decision === 'approved' ? `${cat.name} approved` : `${cat.name}: review update`, `Hi ${after?.name.split(' ')[0]}, ${msg}${decision === 'approved' ? (after && readyForWork(after) ? ' You are now visible to customers and can receive jobs.' : ` Before you can receive jobs: ${after ? workBlockers(after).join('; ').toLowerCase() : ''}.`) : ''}`, artisanId);
           return ok(undefined);
         },
         startDisputeReview: (disputeId) => set((s) => ({ disputes: s.disputes.map((d) => (d.id === disputeId && d.status === 'open' ? { ...d, status: 'under_review' } : d)) })),
         resolveDispute: (disputeId, outcome, artisanShare, note) => {
-          if (me().role !== 'admin') return fail('Admins only.');
+          if (!adminActor) return fail('Only Sleek staff can do this, from the admin console.');
           const d = get().disputes.find((x) => x.id === disputeId);
           const j = d && job(d.jobId);
           if (!d || !j) return fail('Dispute not found.');
@@ -1100,8 +1735,8 @@ export const useStore = create<State>()(
           if (note.trim().length < 10) return fail('Add a short explanation for both parties.');
           const a = artisanById(j.artisanId)!;
           const share = outcome === 'release_to_artisan' ? 1 : outcome === 'refund_customer' ? 0 : artisanShare;
-          const escrow = Esc.resolveDisputeEscrow(j.escrow, share, isTrusted(a, Date.now()), nowIso());
-          set((s) => ({ disputes: s.disputes.map((x) => (x.id === disputeId ? { ...x, status: 'resolved', resolution: { outcome, artisanShare: share, note: note.trim(), by: me().userId!, at: nowIso() } } : x)) }));
+          const escrow = Esc.resolveDisputeEscrow(j.escrow, share, isTrusted(a, Date.now()), nowIso(), rate());
+          set((s) => ({ disputes: s.disputes.map((x) => (x.id === disputeId ? { ...x, status: 'resolved', resolution: { outcome, artisanShare: share, note: note.trim(), by: adminActor!.name, at: nowIso() } } : x)) }));
           patchJob(j.id, (x) => ({ status: 'resolved', escrow, timeline: timeline(x, 'Dispute resolved by Sleek', 'admin') }));
           if (escrow.releasedToArtisan) set((s) => ({ ledger: [{ id: uid('led'), artisanId: a.id, jobId: j.id, type: 'escrow_release', amount: escrow.releasedToArtisan!, at: nowIso(), note: `Dispute resolution: ${j.title}` }, ...s.ledger] }));
           if (share < 0.5) patchArtisan(a.id, (x) => ({ stats: { ...x.stats, disputesLost: x.stats.disputesLost + 1 } }));
@@ -1132,15 +1767,23 @@ export const useStore = create<State>()(
             if (!j || !Esc.isLocationDisclosed(j)) return fail('Delivery to an artisan needs a funded job so we know where they will be.');
           }
           if (!address.trim()) return fail('Add a delivery address.');
-          const totals = cartTotals(lines);
+          if (isSuspended(userId)) return fail(SUSPENDED);
+          const unavailable = lines.find((l) => { const it = get().products.find((x) => x.id === l.itemId); return !it || it.status === 'unlisted' || sellerById(it.sellerId ?? '')?.suspended; });
+          if (unavailable) return fail('Something in your cart is no longer available. Remove it and try again.');
+          const totals = cartTotals(lines, get().products, get().sellers);
           const id = uid('ord');
           if (isOffline()) return fail(OFFLINE);
           const res = await payments.payOrder({ orderId: id, amount: totals.total, method });
+          logProvider('payments', 'charge', `${providerInfo('payments').name}: ${method} payment of ${naira(totals.total)} for order #${id.slice(-6).toUpperCase()} ${res.ok ? 'succeeded' : 'failed'}`, res.ok);
           if (!res.ok) return fail(res.error!);
           const at = nowIso();
-          const o: Order = { id, userId, lines, subtotal: totals.subtotal, deposit: totals.deposit, deliveryFee: totals.deliveryFee, total: totals.total, deliverTo, deliveryAddress: address, jobId, status: 'placed', placedAt: at, timeline: [{ at, label: 'Order placed' }], eta: new Date(Date.now() + 3 * 3_600_000).toISOString() };
-          set((s) => ({ orders: [o, ...s.orders], cart: [] }));
-          notify(userId, 'Order placed', `Order #${id.slice(-6).toUpperCase()} — ${naira(totals.total)}. We’ll keep you updated.`, `/orders/${id}`);
+          const o: Order = { id, userId, lines, subtotal: totals.subtotal, deposit: totals.deposit, deliveryFee: totals.deliveryFee, total: totals.total, deliverTo, deliveryAddress: address, jobId, status: 'placed', placedAt: at, timeline: [{ at, label: 'Order placed and paid' }], eta: new Date(Date.now() + 3 * 3_600_000).toISOString() };
+          set((s) => ({ orders: [o, ...s.orders], cart: [], products: s.products.map((p) => { const l = lines.find((x) => x.itemId === p.id); return l && p.kind === 'product' ? { ...p, stock: Math.max(0, p.stock - l.qty) } : p; }) }));
+          logProvider('maps', 'route', `${providerInfo('maps').name}: delivery route planned to ${address.slice(0, 40)}`);
+          notify(userId, 'Order placed', `Order #${id.slice(-6).toUpperCase()} — ${naira(totals.total)}. You’ll see your Sleek rider here once one accepts.`, `/orders/${id}`);
+          for (const sid of [...new Set(lines.map((l) => get().products.find((x) => x.id === l.itemId)?.sellerId).filter(Boolean))] as ID[]) {
+            notify(sid, 'New order 🎉', `Order #${id.slice(-6).toUpperCase()}. Confirm and pack it for the Sleek rider.`, `/seller`, 'payments');
+          }
           if (deliverTo === 'artisan' && jobId) {
             const j = job(jobId)!;
             notify(j.artisanId, 'Materials on the way', `The customer ordered materials for “${j.title}”, delivered to you.`, `/orders/${id}`);
@@ -1152,6 +1795,566 @@ export const useStore = create<State>()(
         // ---- notifications ------------------------------------------------
         markRead: (id) => set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
         markAllRead: () => set((s) => ({ notifications: s.notifications.map((n) => (n.userId === s.session.userId ? { ...n, read: true } : n)) })),
+
+        // ---- onboarding: guarantor, business registration, activation ----------
+        setGuarantor: (g) => {
+          const id = me().userId ?? '';
+          const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
+          if (!owner) return fail('Only professional accounts need a guarantor.');
+          if (g.name.trim().split(/\s+/).length < 2) return fail('Enter the guarantor’s full name.');
+          const d = g.phone.replace(/\D/g, '');
+          if (!/^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(d)) return fail('Enter the guarantor’s Nigerian mobile number.');
+          if (d.slice(-10) === owner.phone.replace(/\D/g, '').slice(-10)) return fail('Your guarantor can’t use your own phone number.');
+          if (namesMatch(owner.name, g.name)) return fail('You can’t be your own guarantor.');
+          if (g.relationship.trim().length < 3 || g.occupation.trim().length < 3) return fail('Add how you know them and what they do.');
+          if (isMinor(owner) && g.relationship.trim() !== GUARDIAN_RELATIONSHIP) return fail('You’re under 18, so your guarantor must be your parent or legal guardian.');
+          const usedBy = [...get().artisans, ...get().sellers, ...get().couriers].find((x) => x.id !== id && x.guarantor?.phone.replace(/\D/g, '').slice(-10) === d.slice(-10));
+          if (usedBy) return fail('This person already guarantees another Sleek account. Choose someone else.');
+          const guarantor: Guarantor = { name: g.name.trim(), phone: g.phone.trim(), relationship: g.relationship.trim(), occupation: g.occupation.trim(), status: 'pending', check: 'not_sent' };
+          if (artisanById(id)) patchArtisan(id, () => ({ guarantor }));
+          else if (courierById(id)) patchCourier(id, () => ({ guarantor }));
+          else set((st) => ({ sellers: st.sellers.map((x) => (x.id === id ? { ...x, guarantor } : x)) }));
+          const code = demoCode(`guar:${id}:${d}`);
+          logProvider('sms', 'guarantor', `${providerInfo('sms').name}: guarantor confirmation SMS sent to •••• ${d.slice(-4)}`);
+          return ok(code);
+        },
+        confirmGuarantor: (code) => {
+          const id = me().userId ?? '';
+          const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
+          if (!owner?.guarantor) return fail('Add a guarantor first.');
+          if (code.trim() !== demoCode(`guar:${id}:${owner.guarantor.phone.replace(/\D/g, '')}`)) return fail('That code is not correct. Ask your guarantor for the code we texted them.');
+          patchGuarantor(id, (g) => ({ ...g, status: 'confirmed', confirmedAt: nowIso() }));
+          issueGuarantorLink(id);
+          return ok(undefined);
+        },
+        sendGuarantorLink: () => {
+          const id = me().userId ?? '';
+          const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
+          if (!owner?.guarantor) return fail('Add a guarantor first.');
+          if (owner.guarantor.status !== 'confirmed') return fail('Your guarantor must confirm the SMS code first.');
+          if (owner.guarantor.check === 'verified') return fail('Your guarantor is already verified.');
+          if (owner.guarantor.check === 'submitted') return fail('Your guarantor already sent their live check. The Sleek team is reviewing it.');
+          return ok(issueGuarantorLink(id));
+        },
+        submitGuarantorCheck: async (token, input) => {
+          const owner = findByGuarantorToken(get(), token);
+          if (!owner?.guarantor) return fail('This link is not valid. Ask the person who named you for a new one.');
+          const g = owner.guarantor;
+          const bad = validateIdNumber(input.idType, input.idNumber);
+          if (bad) return fail(bad);
+          const clean = cleanIdNumber(input.idNumber);
+          const photo = checkDocPhoto(await identityProvider.analyseDocPhoto({ uri: input.idPhotoUri, capturedInApp: input.capturedInApp }));
+          if (!photo.ok) return fail(photo.problems.join(' '));
+          const lookup = await identityProvider.lookupId({ idType: input.idType, number: clean, claimedName: input.statedName });
+          if (!lookup.ok) return fail(lookup.error ?? 'We could not verify that ID.');
+          const video = await identityProvider.analyseSkillVideo({ uri: input.videoUri, durationSec: input.videoSec, identityRef: token });
+          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, videoUri: input.videoUri, guardianConsent: input.guardianConsent, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
+          const problems = checkGuarantorSubmission(g, sub, Date.now(), isMinor(owner));
+          if (problems.length) return fail(problems.join(' '));
+          if (owner.phone.replace(/\D/g, '').slice(-10) === g.phone.replace(/\D/g, '').slice(-10) || namesMatch(owner.name, input.statedName)) return fail('A person can’t be their own guarantor.');
+          patchGuarantor(owner.id, (x) => ({ ...x, check: 'submitted', submission: { ...sub, submittedAt: nowIso() } }));
+          logProvider('identity', 'guarantor_check', `${providerInfo('identity').name}: guarantor live video (${input.videoSec}s, face match ${Math.round(video.faceMatchScore * 100)}%) and ${idSummary(input.idType, clean.slice(-4))} received for ${owner.name}`);
+          notify(owner.id, 'Your guarantor sent their live check', 'The Sleek team reviews it within 24 hours. You’ll be told as soon as it’s decided.', '/verify', 'verification');
+          for (const adm of adminIds()) notify(adm, 'Guarantor check to review (due in 24h)', `${g.name} for ${'businessName' in owner && owner.businessName ? owner.businessName : owner.name}`, undefined, 'verification');
+          return ok(undefined);
+        },
+        adminReviewGuarantor: (userId, decision, note) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const owner = artisanById(userId) ?? sellerById(userId) ?? courierById(userId);
+          if (!owner?.guarantor) return fail('No guarantor on this account.');
+          if (decision === 'rejected' && note.trim().length < 5) return fail('Give a reason. The person is told it.');
+          patchGuarantor(userId, (g) => ({ ...g, check: decision, reviewedAt: nowIso(), reviewedBy: r.value.name, reviewNote: note.trim() || undefined }));
+          guarantorDecided(userId, decision, note.trim());
+          return ok(undefined);
+        },
+        demoSleekReview: () => {
+          const id = me().userId ?? '';
+          const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
+          if (!owner) return fail('Professional accounts only.');
+          const done: string[] = [];
+          const decide = (skills: SkillVerification[]) => skills.map((k) => (k.status === 'in_review' || k.status === 'submitted' ? (done.push(categoryName(k.categoryId)), { ...k, status: 'approved' as const, qualityScore: 4.5, decidedAt: nowIso(), reviewedBy: 'Sleek Verification (demo)', postReview: 'confirmed' as const }) : k));
+          if (owner.role === 'artisan') patchArtisan(id, (a) => ({ skills: decide(a.skills), workers: a.workers.map((w) => ({ ...w, skills: decide(w.skills) })) }));
+          if (owner.guarantor?.check === 'submitted') {
+            patchGuarantor(id, (g) => ({ ...g, check: 'verified', reviewedAt: nowIso(), reviewedBy: 'Sleek Verification (demo)' }));
+            guarantorDecided(id, 'verified', '');
+            done.push('guarantor');
+          }
+          if (!done.length) return fail('Nothing is waiting for review. Send a skill video or get your guarantor to complete their live link first.');
+          return ok(done.join(', '));
+        },
+        setBusinessRegistration: ({ cacNumber, notRegistered, serviceAreas, teamSize }) => {
+          const id = me().userId ?? '';
+          const cac = (cacNumber ?? '').trim();
+          // Teams and sellers don't need CAC; only agencies do.
+          const isTeam = artisanById(id)?.accountType === 'team' || !!sellerById(id);
+          if (cac && !/^(RC|BN)?\s?\d{5,8}$/i.test(cac)) return fail('Enter a valid CAC number (e.g. RC 1234567), or leave it empty.');
+          if (!isTeam && !notRegistered && !cac) return fail('Enter your CAC number (e.g. RC 1234567), or tick “Not registered yet”.');
+          const sel = sellerById(id);
+          if (sel) {
+            // Sellers don't need a registered business: CAC is optional and never flagged.
+            set((st) => ({ sellers: st.sellers.map((x) => (x.id === id ? { ...x, cacNumber: cac ? cac.toUpperCase() : undefined, cacPending: false } : x)) }));
+            if (cac) logProvider('identity', 'cac_lookup', `CAC search (simulated): ${cac.toUpperCase()} found, name matches ${sel.businessName}`);
+            return ok(undefined);
+          }
+          const a = artisanById(id);
+          if (!a || a.accountType === 'individual') return fail('Team, agency and seller accounts only.');
+          // Teams don't need CAC, so they are never flagged for not having it. Agencies are.
+          patchArtisan(id, (x) => ({ business: { serviceAreas: serviceAreas?.length ? serviceAreas : x.business?.serviceAreas ?? [x.area], teamSize: teamSize ?? x.business?.teamSize ?? 1, cacNumber: cac ? cac.toUpperCase() : undefined, cacPending: isTeam ? false : notRegistered && !cac, completedOnboarding: true } }));
+          if (cac) logProvider('identity', 'cac_lookup', `CAC search (simulated): ${cac.toUpperCase()} found, name matches ${a.businessName ?? a.name}`);
+          return ok(undefined);
+        },
+        activateAccount: () => {
+          const id = me().userId ?? '';
+          const a = artisanById(id);
+          const sel = sellerById(id);
+          const cr = courierById(id);
+          if (cr) {
+            const st = courierSteps(cr);
+            if (!allDone(st)) return fail(`Still to do: ${st.filter((x) => !x.done).map((x) => x.label.toLowerCase()).join(', ')}.`);
+            patchCourier(id, () => ({ activatedAt: nowIso() }));
+            const ready = readyForWork({ ...cr, activatedAt: nowIso() });
+            sendEmail(cr.email, 'Your Sleek Delivery account is open', `Hi ${cr.name.split(' ')[0]}, your onboarding checks are done. ${ready ? 'Go online in the app to receive delivery requests.' : 'You can go online as soon as the Sleek team verifies your guarantor’s live check (within 24 hours).'} Sleek takes 20% of each delivery fee; you keep 80%.`, id);
+            notify(id, ready ? 'You can start delivering' : 'Account open', ready ? 'Go online to receive delivery requests.' : 'Waiting for your guarantor’s live check to be verified.', '/rider', 'verification');
+            return ok(undefined);
+          }
+          if (!a && !sel) return fail('Nothing to activate.');
+          const steps = a ? artisanSteps(a) : sellerSteps(sel!);
+          if (!allDone(steps)) return fail(`Still to do: ${steps.filter((x) => !x.done).map((x) => x.label.toLowerCase()).join(', ')}.`);
+          const at = nowIso();
+          if (a) patchArtisan(id, () => ({ activatedAt: at }));
+          else set((st) => ({ sellers: st.sellers.map((x) => (x.id === id ? { ...x, activatedAt: at, storeLive: true } : x)) }));
+          const email = a?.email ?? sel?.email;
+          const u = (a ?? sel)!;
+          const ready = readyForWork({ ...u, activatedAt: at } as Artisan | Seller);
+          const waiting = workBlockers({ ...u, activatedAt: at } as Artisan | Seller).join('; ').toLowerCase();
+          sendEmail(email, a ? 'Your Sleek account is open' : 'Your Sleek Services store is open', `Hi ${u.name.split(' ')[0]}, your onboarding checks are done and your ${a ? 'dashboard' : 'store'} is open. ${ready ? (a ? 'Go online to start receiving jobs.' : 'Your products are visible to customers.') : `You can set everything up now. You'll ${a ? 'receive jobs' : 'be visible to customers'} as soon as these are done: ${waiting}. The Sleek team decides every review within 24 hours.`}`, id);
+          notify(id, a ? 'Your account is open' : 'Your store is open', ready ? (a ? 'Go online to start receiving jobs.' : 'Add products and start selling.') : `Before work: ${waiting}.`, a ? '/dashboard' : '/seller', 'verification');
+          return ok(undefined);
+        },
+
+        // ---- upfront fees ----------------------------------------------------
+        setArtisanFees: (categoryId, fees) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan accounts only.');
+          for (const v of [fees.booking, fees.inspection ?? 0, fees.consultancy ?? 0]) {
+            const err = validateFeeAmount(v, true);
+            if (err) return fail(err);
+          }
+          if (fees.booking > 0 && fees.booking < 500) return fail('A booking fee should be at least ₦500, or ₦0 for no booking fee.');
+          patchArtisan(a.id, (x) => ({ fees: { ...x.fees, [categoryId]: { booking: Math.round(fees.booking), inspection: fees.inspection ? Math.round(fees.inspection) : undefined, consultancy: fees.consultancy ? Math.round(fees.consultancy) : undefined } } }));
+          return ok(undefined);
+        },
+        acceptRequest: (jobId) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can accept.');
+          if (j.status !== 'requested' || j.acceptedAt) return fail('This request is already answered.');
+          const a = artisanById(j.artisanId)!;
+          if (a.suspended) return fail(SUSPENDED);
+          const at = nowIso();
+          patchJob(jobId, (x) => ({ acceptedAt: at, timeline: timeline(x, `${a.businessName ?? a.name} accepted the request`, 'artisan') }));
+          // Response speed is part of reliability in the ranking (rolling average, in minutes).
+          const mins = Math.max(1, Math.round((Date.now() - new Date(j.createdAt).getTime()) / 60_000));
+          patchArtisan(a.id, (x) => ({ stats: { ...x.stats, responseMinutes: x.stats.responseMinutes ? Math.round(x.stats.responseMinutes * 0.7 + mins * 0.3) : mins } }));
+          const b = bookingFeeOf(j);
+          sys(jobId, b ? `${a.businessName ?? a.name.split(' ')[0]} accepted. Pay the ${naira(b.amount)} booking fee to open the chat.` : `${a.businessName ?? a.name.split(' ')[0]} accepted. The chat is open.`);
+          notify(j.customerId, 'Request accepted', b ? `Pay the ${naira(b.amount)} booking fee to start chatting about “${j.title}”.` : `Your artisan accepted “${j.title}”. Start chatting.`, b ? `/fee/${jobId}?feeId=${b.id}` : `/chat/${jobId}`, 'job_progress');
+          return ok(undefined);
+        },
+        requestFee: (jobId, type, amount) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can ask for this fee.');
+          if (!chatOpen(j)) return fail('Accept the request first.');
+          if (j.status !== 'requested' && j.status !== 'price_agreed' && j.status !== 'funded') return fail('This job can’t take new fees now.');
+          if ((j.fees ?? []).some((f) => f.type === type && f.status !== 'refunded')) return fail(`You’ve already asked for a ${FEE_LABEL[type].toLowerCase()} on this job.`);
+          try {
+            const offerId = uid('off');
+            const fee: JobFee = { id: uid('fee'), type, amount: Math.round(amount), status: 'negotiating', pool: Pool.propose(Pool.emptyPool(), 'artisan', Math.round(amount), offerId, nowIso()) };
+            patchJob(jobId, (x) => ({ fees: [...(x.fees ?? []), fee], timeline: timeline(x, `Artisan asked for a ${naira(fee.amount)} ${FEE_LABEL[type].toLowerCase()}`, 'artisan') }));
+            set((st) => ({ messages: [...st.messages, { id: uid('msg'), jobId, from: 'artisan', kind: 'fee', text: `${FEE_LABEL[type]}: ${naira(fee.amount)}`, at: nowIso(), feeId: fee.id, offerId }] }));
+            notify(j.customerId, `${FEE_LABEL[type]} requested`, `${naira(fee.amount)} for “${j.title}”. Accept or counter in the chat.`, `/chat/${jobId}`, 'price_offers');
+            engaged(jobId, 'artisan asked for a fee');
+            return ok(undefined);
+          } catch (e) {
+            return fail((e as Error).message);
+          }
+        },
+        counterFee: (jobId, feeId, amount) => {
+          const j = job(jobId);
+          const party = j && myParty(j);
+          const f = j?.fees?.find((x) => x.id === feeId);
+          if (!j || !party || !f) return fail('Fee not found.');
+          if (f.status !== 'negotiating') return fail('This fee is already agreed.');
+          try {
+            const offerId = uid('off');
+            patchFee(jobId, feeId, (x) => ({ pool: Pool.propose(x.pool, party, Math.round(amount), offerId, nowIso()) }));
+            set((st) => ({ messages: [...st.messages, { id: uid('msg'), jobId, from: party, kind: 'fee', text: `Counter: ${FEE_LABEL[f.type].toLowerCase()} ${naira(Math.round(amount))}`, at: nowIso(), feeId, offerId }] }));
+            notify(party === 'customer' ? j.artisanId : j.customerId, 'Fee counter-offer', `${FEE_LABEL[f.type]}: ${naira(Math.round(amount))}`, `/chat/${jobId}`, 'price_offers');
+            return ok(undefined);
+          } catch (e) {
+            return fail((e as Error).message);
+          }
+        },
+        acceptFee: (jobId, feeId) => {
+          const j = job(jobId);
+          const party = j && myParty(j);
+          const f = j?.fees?.find((x) => x.id === feeId);
+          if (!j || !party || !f) return fail('Fee not found.');
+          try {
+            const pool = Pool.accept(f.pool, party, nowIso());
+            const amount = pool.locked!.amount;
+            patchFee(jobId, feeId, () => ({ pool, amount, status: 'unpaid' }));
+            patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} agreed at ${naira(amount)}`, party) }));
+            sys(jobId, `${FEE_LABEL[f.type]} agreed at ${naira(amount)}. The customer pays it into Sleek Protect Pay; it goes to the artisan when the ${f.type === 'inspection' ? 'inspection' : 'consultation'} is done.`);
+            notify(party === 'customer' ? j.artisanId : j.customerId, 'Fee agreed', `${FEE_LABEL[f.type]}: ${naira(amount)}`, `/chat/${jobId}`, 'price_offers');
+            return ok(undefined);
+          } catch (e) {
+            return fail((e as Error).message);
+          }
+        },
+        payFee: async (jobId, feeId, method) => {
+          const j = job(jobId);
+          const f = j?.fees?.find((x) => x.id === feeId);
+          if (!j || myParty(j) !== 'customer') return fail('Only the customer can pay this fee.');
+          if (!f || f.status !== 'unpaid') return fail('There’s nothing to pay for this fee.');
+          if (f.type === 'booking' && !j.acceptedAt) return fail('You pay the booking fee once the artisan accepts.');
+          if (isOffline()) return fail(OFFLINE);
+          const res = await payments.payOrder({ orderId: `fee_${feeId}`, amount: f.amount, method });
+          logProvider('payments', 'charge', `${providerInfo('payments').name}: ${method} payment of ${naira(f.amount)} ${FEE_LABEL[f.type].toLowerCase()} ${res.ok ? 'protected in Sleek Protect Pay' : 'failed'}`, res.ok);
+          if (!res.ok) return fail(res.error ?? 'Payment failed. You have not been charged.');
+          const at = nowIso();
+          patchFee(jobId, feeId, () => ({ status: 'held', paidAt: at, reference: res.reference }));
+          patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} of ${naira(f.amount)} paid into Sleek Protect Pay`, 'customer') }));
+          sys(jobId, f.type === 'booking' ? `Booking fee paid: ${naira(f.amount)} is protected in Sleek Protect Pay. The chat is open.` : `${FEE_LABEL[f.type]} paid: ${naira(f.amount)} is protected in Sleek Protect Pay until the ${f.type === 'inspection' ? 'inspection' : 'consultation'} is done.`);
+          notify(j.artisanId, `${FEE_LABEL[f.type]} paid`, f.type === 'booking' ? `The customer paid your booking fee for “${j.title}”. The chat is open.` : `${naira(f.amount)} for “${j.title}” is protected until you mark it done.`, `/chat/${jobId}`, 'payments');
+          return ok(undefined);
+        },
+        markFeeDone: (jobId, feeId) => {
+          const j = job(jobId);
+          const f = j?.fees?.find((x) => x.id === feeId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
+          if (!f || f.type === 'booking' || f.status !== 'held') return fail('There’s no paid fee waiting for this.');
+          if (f.type === 'inspection') patchJob(jobId, (x) => ({ inspectedAt: nowIso() }));
+          sys(jobId, f.type === 'inspection' ? 'The artisan has inspected the problem. Next: agree the price for the work.' : 'The consultation is done. Next: agree the price for the work.');
+          releaseFee(jobId, feeId, `${f.type === 'inspection' ? 'inspection' : 'consultation'} done`);
+          notify(j.customerId, f.type === 'inspection' ? 'Inspection done' : 'Consultation done', `Agree the price for “${j.title}” next.`, `/chat/${jobId}`, 'job_progress');
+          return ok(undefined);
+        },
+        sendMaterials: (jobId, lines) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can send a materials list.');
+          if (!chatOpen(j)) return fail('Accept the request first.');
+          const clean = lines.map((l) => ({ name: l.name.trim(), qty: Math.max(1, Math.round(l.qty || 1)), note: l.note?.trim() || undefined })).filter((l) => l.name.length >= 2);
+          if (!clean.length) return fail('Add at least one item.');
+          if (clean.some((l) => !moderateMessage(`${l.name} ${l.note ?? ''}`).allowed)) return fail('Items can’t include phone numbers, links or contact details.');
+          patchJob(jobId, (x) => ({ materials: clean, timeline: timeline(x, `Artisan listed ${clean.length} material${clean.length === 1 ? '' : 's'} to buy`, 'artisan') }));
+          set((st) => ({ messages: [...st.messages, { id: uid('msg'), jobId, from: 'artisan', kind: 'materials', text: `Materials needed (${clean.length})`, at: nowIso(), materials: clean }] }));
+          notify(j.customerId, 'Materials list', `Your artisan listed ${clean.length} item${clean.length === 1 ? '' : 's'} for “${j.title}”. Sleek can order them for you.`, `/chat/${jobId}`, 'orders');
+          engaged(jobId, 'artisan sent a materials list');
+          return ok(undefined);
+        },
+        verifyCustomer: async (input) => {
+          const c = get().customers.find((x) => x.id === me().userId);
+          if (!c) return fail('Customer accounts only.');
+          const bad = validateIdNumber(input.idType, input.number);
+          if (bad) return fail(bad);
+          const clean = cleanIdNumber(input.number);
+          if ((c.identity?.failedAttempts ?? 0) >= MAX_VERIFICATION_FAILURES) return fail('Verification is locked after 3 failed attempts. Talk to Support to finish it.');
+          const h = input.idType === 'ng_nin' ? hashNIN(clean) : hashNIN(`${input.idType}:${clean}`);
+          const used = get().customers.some((x) => x.id !== c.id && x.identity?.ninHash === h);
+          const failC = (msg: string) => {
+            set((st) => ({ customers: st.customers.map((x) => (x.id === c.id ? { ...x, identity: { ...(x.identity ?? emptyIdentity()), nin: 'failed', failedAttempts: (x.identity?.failedAttempts ?? 0) + 1 } } : x)) }));
+            logProvider('identity', 'id_lookup', `${providerInfo('identity').name}: customer ID check failed`, false);
+            return fail(msg);
+          };
+          if (used) return failC('This ID is already linked to another Sleek customer account. One person, one account.');
+          if (!namesMatch(c.name, input.name)) return failC(`The name on the ID must match your account name (${c.name}).`);
+          const photo = checkDocPhoto(await identityProvider.analyseDocPhoto({ uri: input.docPhotoUri, capturedInApp: input.capturedInApp }));
+          if (!photo.ok) return fail(photo.problems.join(' '));
+          const r = await identityProvider.lookupId({ idType: input.idType, number: clean, claimedName: input.name });
+          if (!r.ok) return failC(r.error ?? 'ID check failed.');
+          set((st) => ({ customers: st.customers.map((x) => (x.id === c.id ? { ...x, identity: { ...(x.identity ?? emptyIdentity()), nin: 'passed', idType: input.idType, idCountry: input.country, ninLast4: clean.slice(-4), ninHash: h, fullNameOnRecord: r.fullName, verifiedAt: nowIso(), docPhotoOk: true } } : x)) }));
+          logProvider('identity', 'id_lookup', `${providerInfo('identity').name}: customer ${idSummary(input.idType, clean.slice(-4))} verified, name matches`);
+          notify(c.id, 'Account verified', 'You can now book verified artisans on Sleek.', '/home', 'system');
+          return ok(undefined);
+        },
+
+        // ---- support ---------------------------------------------------------
+        openTicket: ({ subject, category: cat, text, jobId, orderId, language }) => {
+          const lang: Lang = language ?? get().settings.language ?? 'en';
+          const s0 = me();
+          if (!s0.userId || s0.role === 'admin') return fail('Sign in first.');
+          if (subject.trim().length < 4) return fail('Add a short subject.');
+          if (text.trim().length < 10) return fail('Tell us a bit more (at least 10 characters).');
+          const at = nowIso();
+          const t: SupportTicket = {
+            id: uid('tk'),
+            userId: s0.userId,
+            userRole: s0.role as SupportTicket['userRole'],
+            subject: subject.trim(),
+            category: cat,
+            jobId,
+            orderId,
+            status: 'open',
+            priority: cat === 'safety' ? 'urgent' : cat === 'payment' ? 'high' : 'normal',
+            messages: [
+              { id: uid('tm'), from: 'user', text: text.trim(), at },
+              { id: uid('tm'), from: 'system', text: supportCopy(lang, '', subject.trim(), cat === 'safety').received, at },
+            ],
+            language: lang,
+            createdAt: at,
+            updatedAt: at,
+          };
+          set((st) => ({ tickets: [t, ...st.tickets] }));
+          for (const adm of adminIds()) notify(adm, `New support ticket (${t.priority})`, `${nameOf(s0.userId)}: ${t.subject}`, undefined, 'system');
+          // Demo: an agent picks it up shortly. In production a real agent replies from the admin console.
+          setTimeout(() => {
+            const cur = get().tickets.find((x) => x.id === t.id);
+            if (!cur || cur.messages.some((m) => m.from === 'agent')) return;
+            const agent = supportAgent(lang);
+            const reply = { id: uid('tm'), from: 'agent' as const, name: agent, text: supportCopy(lang, nameOf(s0.userId!).split(' ')[0], t.subject, false).firstReply, at: nowIso() };
+            set((st) => ({ tickets: st.tickets.map((x) => (x.id === t.id ? { ...x, messages: [...x.messages, reply], assignedTo: agent, updatedAt: reply.at } : x)) }));
+            notify(s0.userId!, 'Sleek Support replied', t.subject, `/support/${t.id}`, 'system');
+          }, 4000);
+          return ok(t.id);
+        },
+        replyTicket: (ticketId, text) => {
+          const t = get().tickets.find((x) => x.id === ticketId);
+          if (!t || t.userId !== me().userId) return fail('Ticket not found.');
+          if (text.trim().length < 1) return fail('Write a message.');
+          const at = nowIso();
+          set((st) => ({ tickets: st.tickets.map((x) => (x.id === ticketId ? { ...x, status: 'open', updatedAt: at, messages: [...x.messages, { id: uid('tm'), from: 'user', text: text.trim(), at }] } : x)) }));
+          return ok(undefined);
+        },
+        closeTicket: (ticketId) => {
+          const t = get().tickets.find((x) => x.id === ticketId);
+          if (!t || t.userId !== me().userId) return fail('Ticket not found.');
+          set((st) => ({ tickets: st.tickets.map((x) => (x.id === ticketId ? { ...x, status: 'resolved', updatedAt: nowIso() } : x)) }));
+          return ok(undefined);
+        },
+
+        // ---- sellers ---------------------------------------------------------
+        addProduct: (p) => {
+          const sel = sellerById(me().userId ?? '');
+          if (!sel) return fail('Seller accounts only.');
+          if (sel.suspended) return fail(SUSPENDED);
+          if (!sel.storeLive) return fail('Verify your identity first. Your store opens as soon as it passes.');
+          if (p.name.trim().length < 3) return fail('Give the product a clear name.');
+          if (!(p.price >= 100)) return fail('Set a price of at least ₦100.');
+          if (!(p.stock >= 1)) return fail('Stock must be at least 1.');
+          const m = moderateMessage(`${p.name} ${p.description}`);
+          if (!m.allowed) return fail('Listings can’t include phone numbers, emails, links or social handles.');
+          const item: ServiceItem = { id: uid(p.kind === 'rental' ? 'r' : 'p'), kind: p.kind, name: p.name.trim(), group: p.group, icon: p.kind === 'rental' ? 'cube-outline' : 'pricetag-outline', price: Math.round(p.price), unit: p.unit.trim() || (p.kind === 'rental' ? 'day' : 'each'), description: p.description.trim(), vendor: sel.businessName, vendorArea: `${sel.area}, ${sel.city}`, stock: Math.round(p.stock), deposit: p.kind === 'rental' ? Math.round(p.deposit ?? 0) : undefined, relatedCategoryIds: [], sellerId: sel.id, status: 'live' };
+          set((st) => ({ products: [item, ...st.products] }));
+          logProvider('vision', 'scan', `${providerInfo('vision').name}: listing photo scanned, no contact details`);
+          return ok(item.id);
+        },
+        updateProduct: (id, p) => {
+          const sel = sellerById(me().userId ?? '');
+          const it = get().products.find((x) => x.id === id);
+          if (!sel || !it || it.sellerId !== sel.id) return fail('Product not found.');
+          if (p.description && !moderateMessage(p.description).allowed) return fail('Listings can’t include contact details.');
+          set((st) => ({ products: st.products.map((x) => (x.id === id ? { ...x, ...p } : x)) }));
+          return ok(undefined);
+        },
+        sellerConfirmOrder: (orderId) => {
+          const sel = sellerById(me().userId ?? '');
+          const o = get().orders.find((x) => x.id === orderId);
+          if (!sel || !o) return fail('Order not found.');
+          if (o.status !== 'placed') return fail('This order is already confirmed.');
+          set((st) => ({ orders: st.orders.map((x) => (x.id === orderId ? { ...x, status: 'confirmed', confirmedAt: nowIso(), timeline: [...x.timeline, { at: nowIso(), label: `${sel.businessName} packed your order. Finding a Sleek rider` }] } : x)) }));
+          for (const cr of get().couriers.filter((x) => x.online && readyForWork(x))) notify(cr.id, 'New delivery request', `Pickup at ${sel.businessName}, ${sel.area}. Delivery fee ${naira(feeSplit(o.deliveryFee, rate(), 'delivery_fee').toArtisan)} for you.`, '/rider', 'orders');
+          notify(o.userId, 'Order confirmed', `${sel.businessName} packed order #${orderId.slice(-6).toUpperCase()}.`, `/orders/${orderId}`, 'payments');
+          return ok(undefined);
+        },
+        setSellerDeliveryFee: (amount) => {
+          const sel = sellerById(me().userId ?? '');
+          if (!sel) return fail('Only sellers can set a delivery fee.');
+          const err = validateFeeAmount(amount, true);
+          if (err) return fail(err);
+          set((st) => ({ sellers: st.sellers.map((x) => (x.id === sel.id ? { ...x, deliveryFee: Math.round(amount) } : x)) }));
+          return ok(undefined);
+        },
+        setSellerPayoutAccount: (acct) => set((st) => ({ sellers: st.sellers.map((x) => (x.id === st.session.userId ? { ...x, payoutAccount: acct } : x)), couriers: st.couriers.map((x) => (x.id === st.session.userId ? { ...x, payoutAccount: acct } : x)) })),
+
+        logProvider: (provider, action, summary, okFlag = true) => logProvider(provider, action, summary, okFlag),
+
+        // ---- delivery partners ------------------------------------------------
+        setVehicle: (v) => {
+          const cr = courierById(me().userId ?? '');
+          if (!cr) return fail('Delivery partner accounts only.');
+          if (isMinor(cr) && v.type !== 'bicycle') return fail('Delivery partners under 18 can deliver by bicycle only. Motorbikes, cars and vans need an adult driver’s licence.');
+          if (!/^[A-Z]{2,3}[\s-]?\d{2,3}[\s-]?[A-Z]{2,3}$/i.test(v.plate.trim()) && v.type !== 'bicycle') return fail('Enter a valid Nigerian plate number, e.g. LSR 412 KJ.');
+          if (v.type !== 'bicycle' && v.licence.trim().length < 6) return fail('Enter your driver’s licence number.');
+          patchCourier(cr.id, () => ({ vehicle: { type: v.type, plate: v.plate.trim().toUpperCase(), licence: v.licence.trim().toUpperCase() } }));
+          logProvider('identity', 'licence_check', `Driver’s licence check (simulated): ${v.licence.trim().toUpperCase()} valid for ${cr.name}`);
+          return ok(undefined);
+        },
+        setCourierOnline: (online) => {
+          const cr = courierById(me().userId ?? '');
+          if (!cr) return fail('Delivery partner accounts only.');
+          if (online && (!cr.activatedAt || cr.suspended)) return fail(cr.suspended ? SUSPENDED : 'Finish verification first.');
+          if (online && !readyForWork(cr)) return fail(`You can go online once: ${workBlockers(cr).join('; ').toLowerCase()}.`);
+          patchCourier(cr.id, () => ({ online }));
+          return ok(undefined);
+        },
+        acceptDelivery: (orderId) => {
+          const cr = courierById(me().userId ?? '');
+          const o = get().orders.find((x) => x.id === orderId);
+          if (!cr || !o) return fail('Delivery not found.');
+          if (!cr.online) return fail('Go online first.');
+          if (o.rider) return fail('Another rider already took this delivery.');
+          if (o.status !== 'confirmed') return fail('This order isn’t ready for pickup yet.');
+          if (get().orders.some((x) => x.rider?.id === cr.id && (x.status === 'confirmed' || x.status === 'dispatched'))) return fail('Finish your current delivery first.');
+          const rider = { id: cr.id, name: cr.name, phone: cr.phone, bike: cr.vehicle?.type === 'van' ? 'Van' : cr.vehicle?.type === 'car' ? 'Car' : cr.vehicle?.type === 'bicycle' ? 'Bicycle' : 'Motorbike', plate: cr.vehicle?.plate ?? '', rating: cr.rating };
+          const at = nowIso();
+          set((st) => ({ orders: st.orders.map((x) => (x.id === orderId ? { ...x, rider, riderAuto: false, assignedAt: at, timeline: [...x.timeline, { at, label: `${cr.name} accepted and is heading to pick it up` }] } : x)) }));
+          notify(o.userId, 'Rider assigned', `${cr.name} (${rider.plate}) is picking up order #${orderId.slice(-6).toUpperCase()}.`, `/orders/${orderId}`, 'orders');
+          logProvider('maps', 'route', `${providerInfo('maps').name}: pickup route planned for ${cr.name}`);
+          return ok(undefined);
+        },
+        markPickedUp: (orderId) => {
+          const cr = courierById(me().userId ?? '');
+          const o = get().orders.find((x) => x.id === orderId);
+          if (!cr || !o || o.rider?.id !== cr.id) return fail('This isn’t your delivery.');
+          if (o.status !== 'confirmed') return fail('Already picked up.');
+          const at = nowIso();
+          set((st) => ({ orders: st.orders.map((x) => (x.id === orderId ? { ...x, status: 'dispatched', pickedUpAt: at, timeline: [...x.timeline, { at, label: `${cr.name} picked up your order and is on the way` }] } : x)) }));
+          notify(o.userId, 'Your rider is on the way', `${cr.name} picked up order #${orderId.slice(-6).toUpperCase()}.`, `/orders/${orderId}`, 'orders');
+          return ok(undefined);
+        },
+        markDelivered: (orderId) => {
+          const cr = courierById(me().userId ?? '');
+          const o = get().orders.find((x) => x.id === orderId);
+          if (!cr || !o || o.rider?.id !== cr.id) return fail('This isn’t your delivery.');
+          if (o.status !== 'dispatched') return fail('Pick it up first.');
+          const at = nowIso();
+          const { toArtisan: earned } = feeSplit(o.deliveryFee, rate(), 'delivery_fee');
+          // Each seller earns their sales minus Sleek's commission (product and rental lines; rental deposits are refundable, not sales).
+          const saleLines: LedgerEntry[] = [];
+          for (const [sellerId, sale] of orderSalesBySeller(o, get().products)) {
+            const { toArtisan } = feeSplit(sale.products, rate(), 'product');
+            const { toArtisan: rent } = feeSplit(sale.rentals, rate(), 'rental');
+            if (toArtisan + rent > 0) saleLines.push({ id: uid('led'), artisanId: sellerId, type: 'sale', amount: toArtisan + rent, at, note: `Order #${orderId.slice(-6).toUpperCase()}` });
+          }
+          set((st) => ({
+            orders: st.orders.map((x) => (x.id === orderId ? { ...x, status: 'delivered', deliveredAt: at, timeline: [...x.timeline, { at, label: 'Delivered' }] } : x)),
+            ledger: [...(earned > 0 ? [{ id: uid('led'), artisanId: cr.id, type: 'delivery_fee' as const, amount: earned, at, note: `Delivery #${orderId.slice(-6).toUpperCase()}` }] : []), ...saleLines, ...st.ledger],
+          }));
+          for (const l of saleLines) notify(l.artisanId, 'Sale paid', `${naira(l.amount)} for order #${orderId.slice(-6).toUpperCase()} is in your earnings.`, '/seller', 'payments');
+          patchCourier(cr.id, (x) => ({ deliveries: x.deliveries + 1 }));
+          notify(o.userId, 'Order delivered', `Order #${orderId.slice(-6).toUpperCase()} was delivered.`, `/orders/${orderId}`, 'orders');
+          return ok(undefined);
+        },
+
+        // ---- admin console -----------------------------------------------------
+        adminSetSuspended: (userId, suspended, reason) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          if (suspended && reason.trim().length < 5) return fail('Give a reason (at least 5 characters).');
+          const why = suspended ? reason.trim() : undefined;
+          const found = !!(get().customers.find((c) => c.id === userId) || artisanById(userId) || sellerById(userId) || courierById(userId));
+          if (!found) return fail('User not found.');
+          set((st) => ({
+            customers: st.customers.map((c) => (c.id === userId ? { ...c, suspended, suspendedReason: why } : c)),
+            artisans: st.artisans.map((a) => (a.id === userId ? { ...a, suspended, suspendedReason: why, online: suspended ? false : a.online } : a)),
+            sellers: st.sellers.map((x) => (x.id === userId ? { ...x, suspended, suspendedReason: why } : x)),
+            couriers: st.couriers.map((x) => (x.id === userId ? { ...x, suspended, suspendedReason: why, online: suspended ? false : x.online } : x)),
+          }));
+          notify(userId, suspended ? 'Account suspended' : 'Account restored', suspended ? `Reason: ${why}. Open Help to talk to Support.` : 'Your Sleek account is active again.', '/help', 'system');
+          return ok(undefined);
+        },
+        adminSetIdentityReview: (userId, review, reason, workerId) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const sel = sellerById(userId);
+          const a = artisanById(userId);
+          if (!sel && !a) return fail('User not found.');
+          const upd = (i: IdentityVerification) => ({ ...i, postReview: review });
+          if (sel) set((st) => ({ sellers: st.sellers.map((x) => (x.id === userId ? { ...x, identity: upd(x.identity), storeLive: review === 'revoked' ? false : x.identity.faceMatch === 'passed' } : x)) }));
+          else if (workerId) patchArtisan(userId, (x) => ({ workers: x.workers.map((w) => (w.id === workerId ? { ...w, identity: upd(w.identity) } : w)) }));
+          else patchArtisan(userId, (x) => ({ identity: upd(x.identity), online: review === 'revoked' ? false : x.online }));
+          const email = sel?.email ?? a?.email;
+          if (review === 'confirmed') sendEmail(email, 'Your Sleek verification is confirmed', 'Our Trust team reviewed your identity checks. Everything is in order.', userId);
+          if (review === 'revoked') {
+            notify(userId, 'Verification revoked', `Reason: ${reason}. You can’t take new jobs or orders until this is resolved.`, '/help', 'verification');
+            sendEmail(email, 'Action needed: your Sleek verification', `Our Trust team could not confirm your identity. Reason: ${reason}. Reply in the app’s Help section to resolve it.`, userId);
+          }
+          return ok(undefined);
+        },
+        adminSetSkillReview: (artisanId, categoryId, review, reason, workerId) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const a = artisanById(artisanId);
+          if (!a) return fail('Artisan not found.');
+          const upd = (skills: SkillVerification[]) => skills.map((k) => (k.categoryId === categoryId ? { ...k, postReview: review, status: review === 'revoked' ? ('rejected' as const) : k.status === 'rejected' && review !== 'pending' ? ('approved' as const) : review === 'pending' && k.status === 'rejected' ? ('approved' as const) : k.status, reviewerNote: review === 'revoked' ? reason : k.reviewerNote } : k));
+          if (workerId) patchArtisan(artisanId, (x) => ({ workers: x.workers.map((w) => (w.id === workerId ? { ...w, skills: upd(w.skills) } : w)) }));
+          else patchArtisan(artisanId, (x) => ({ skills: upd(x.skills) }));
+          const cat = category(categoryId);
+          if (review === 'revoked') {
+            notify(artisanId, `${cat.name} verification revoked`, `Reason: ${reason}. Record a new video from Verification.`, '/verify', 'verification');
+            sendEmail(a.email, `Your ${cat.name} verification was revoked`, `Our Trust team reviewed your video. Reason: ${reason}. You can record a new one in the app.`, artisanId);
+          } else if (review === 'confirmed') sendEmail(a.email, `${cat.name}: review complete`, `Our Trust team reviewed your ${cat.name} video. You’re all set.`, artisanId);
+          return ok(undefined);
+        },
+        adminSetProductStatus: (productId, status, reason) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const it = get().products.find((x) => x.id === productId);
+          if (!it) return fail('Product not found.');
+          set((st) => ({ products: st.products.map((x) => (x.id === productId ? { ...x, status } : x)) }));
+          if (it.sellerId) notify(it.sellerId, status === 'unlisted' ? 'Listing hidden by Sleek' : 'Listing restored', `${it.name}${status === 'unlisted' ? ` — ${reason}` : ''}`, '/seller', 'system');
+          return ok(undefined);
+        },
+        adminReplyTicket: (ticketId, text) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const t = get().tickets.find((x) => x.id === ticketId);
+          if (!t) return fail('Ticket not found.');
+          if (text.trim().length < 2) return fail('Write a reply.');
+          const at = nowIso();
+          const name = `${r.value.name.split(' ')[0]} (Sleek Support)`;
+          set((st) => ({ tickets: st.tickets.map((x) => (x.id === ticketId ? { ...x, status: 'waiting_on_you', assignedTo: x.assignedTo ?? name, updatedAt: at, messages: [...x.messages, { id: uid('tm'), from: 'agent', name, text: text.trim(), at }] } : x)) }));
+          notify(t.userId, 'Sleek Support replied', t.subject, `/support/${t.id}`, 'system');
+          return ok(undefined);
+        },
+        adminSetTicketStatus: (ticketId, status) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          set((st) => ({ tickets: st.tickets.map((x) => (x.id === ticketId ? { ...x, status, updatedAt: nowIso(), messages: [...x.messages, { id: uid('tm'), from: 'system', text: status === 'resolved' ? 'Ticket marked as resolved.' : 'Ticket reopened.', at: nowIso() }] } : x)) }));
+          return ok(undefined);
+        },
+        adminSetConfig: (p) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          if (p.commissionRate !== undefined && !(p.commissionRate >= 0 && p.commissionRate <= 0.5)) return fail('Commission must be between 0% and 50%.');
+          set((st) => ({ platformConfig: { ...DEFAULT_CONFIG, ...st.platformConfig, ...p } }));
+          return ok(undefined);
+        },
+        adminRefundJob: (jobId, reason) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const j = job(jobId);
+          if (!j) return fail('Job not found.');
+          if (j.escrow.state !== 'held' && j.escrow.state !== 'frozen') return fail('Nothing is in Sleek Protect Pay for this job.');
+          if (reason.trim().length < 5) return fail('Give a reason.');
+          patchJob(jobId, (x) => ({ status: 'cancelled', escrow: { ...x.escrow, state: 'refunded', refundedToCustomer: x.escrow.amount, releasedToArtisan: 0, commission: 0, releasedAt: nowIso() }, cancellation: { by: 'admin', reason: reason.trim(), at: nowIso(), refundAmount: x.escrow.amount, artisanCompensation: 0 } as Job['cancellation'], timeline: timeline(x, `Refunded in full by Sleek: ${reason.trim()}`, 'admin') }));
+          logProvider('payments', 'refund', `${providerInfo('payments').name}: refund of ${naira(j.escrow.amount)} sent to the customer`);
+          sys(jobId, `Sleek refunded ${naira(j.escrow.amount)} to the customer. Reason: ${reason.trim()}`);
+          notify(j.customerId, 'Refund sent', `${naira(j.escrow.amount)} for “${j.title}” is on its way back to you.`, `/job/${jobId}`, 'payments');
+          notify(j.artisanId, 'Job cancelled by Sleek', `“${j.title}”: ${reason.trim()}`, `/job/${jobId}`);
+          return ok(undefined);
+        },
+        adminSetOrderStatus: (orderId, status, reason) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const o = get().orders.find((x) => x.id === orderId);
+          if (!o) return fail('Order not found.');
+          set((st) => ({ orders: st.orders.map((x) => (x.id === orderId ? { ...x, status, timeline: [...x.timeline, { at: nowIso(), label: status === 'cancelled' ? `Cancelled by Sleek: ${reason}. Refund sent.` : `Updated by Sleek: ${status}` }] } : x)) }));
+          if (status === 'cancelled') logProvider('payments', 'refund', `${providerInfo('payments').name}: order refund of ${naira(o.total)}`);
+          notify(o.userId, status === 'cancelled' ? 'Order cancelled and refunded' : 'Order updated', `Order #${orderId.slice(-6).toUpperCase()}`, `/orders/${orderId}`, 'payments');
+          return ok(undefined);
+        },
 
         // ---- ugent ----------------------------------------------------------
         queueUgentRequest: (action, args, summary) => {
@@ -1166,12 +2369,21 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 3,
+      version: 12,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { hydrated, network, ...rest } = s;
-        return Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== 'function')) as unknown as State;
+        // The 800 directory artisans are generated the same way every time: only save the ones that changed.
+        const out = Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== 'function')) as unknown as State;
+        return { ...out, artisans: s.artisans.filter((a) => !PRISTINE.has(a)), reviews: s.reviews.filter((r) => !PRISTINE.has(r)) };
+      },
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>;
+        if (!p.artisans) return { ...current, ...p };
+        const have = new Set(p.artisans.map((a) => a.id));
+        const haveReview = new Set((p.reviews ?? []).map((r) => r.id));
+        return { ...current, ...p, artisans: [...p.artisans, ...directoryArtisans().filter((d) => !have.has(d.id))], reviews: [...(p.reviews ?? []), ...directoryReviews().filter((r) => !haveReview.has(r.id))] };
       },
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
       // v1 → v2 re-seeded demo data (new history, favourites, referrals). v2 → v3 keeps all data and maps the
@@ -1180,8 +2392,13 @@ export const useStore = create<State>()(
         const prev = (old ?? {}) as Partial<State>;
         const oldMode = prev.settings?.themeMode as string | undefined;
         const themeMode = oldMode === 'light' ? 'blue' : oldMode === 'dark' ? 'black' : oldMode === 'white' || oldMode === 'black' || oldMode === 'blue' ? oldMode : 'white';
-        if (version < 2) return { ...initialData(), settings: { ...initialData().settings, themeMode } } as unknown as State;
-        return { ...prev, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
+        // v6 → v7 (400 trades, 36 states, guarantor live checks, Sleek team reviews): fresh demo data, same settings.
+        if (version < 11) return { ...initialData(), onboarded: !!prev.onboarded, settings: { ...initialData().settings, ...prev.settings, themeMode } } as unknown as State;
+        // v3 → v4: Sleek Services sellers, support tickets, provider log, platform settings. Admins sign in to the console, not the app.
+        const fresh = initialData();
+        const session = prev.session?.role === 'admin' ? {} : prev.session;
+        const jobs = version < 4 ? fresh.jobs.concat((prev.jobs ?? []).filter((j) => !fresh.jobs.some((f) => f.id === j.id))) : prev.jobs;
+        return { ...fresh, ...prev, jobs, session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ?? fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
       },
     },
   ),
@@ -1191,20 +2408,38 @@ export const useStore = create<State>()(
 // Selectors & derived helpers
 // ---------------------------------------------------------------------------
 
-export const DELIVERY_FEE = 2500;
+/** Product and rental sales in an order, per seller (naira). Deposits are excluded: they are refunded. */
+export function orderSalesBySeller(o: Pick<Order, 'lines'>, items: ServiceItem[]): Map<string, { products: number; rentals: number }> {
+  const out = new Map<string, { products: number; rentals: number }>();
+  for (const l of o.lines) {
+    const it = items.find((x) => x.id === l.itemId);
+    if (!it?.sellerId) continue;
+    const r = out.get(it.sellerId) ?? { products: 0, rentals: 0 };
+    if (it.kind === 'rental') r.rentals += it.price * l.qty * (l.rentalDays ?? 1);
+    else r.products += it.price * l.qty;
+    out.set(it.sellerId, r);
+  }
+  return out;
+}
 
-export function cartTotals(lines: CartLine[]) {
+/**
+ * Cart totals. Each seller sets their own delivery fee (Section 1a: Sleek sets no prices).
+ * An order from several sellers adds each seller's fee once.
+ */
+export function cartTotals(lines: CartLine[], items: ServiceItem[] = useStore.getState().products, sellers: Seller[] = useStore.getState().sellers) {
   let subtotal = 0;
   let deposit = 0;
+  const sellerIds = new Set<string>();
   for (const l of lines) {
-    const it = serviceItem(l.itemId);
+    const it = items.find((x) => x.id === l.itemId);
     if (!it) continue;
+    if (it.sellerId) sellerIds.add(it.sellerId);
     if (it.kind === 'rental') {
       subtotal += it.price * l.qty * (l.rentalDays ?? 1);
       deposit += (it.deposit ?? 0) * l.qty;
     } else subtotal += it.price * l.qty;
   }
-  const deliveryFee = lines.length ? DELIVERY_FEE : 0;
+  const deliveryFee = [...sellerIds].reduce((t, id) => t + (sellers.find((x) => x.id === id)?.deliveryFee ?? 0), 0);
   return { subtotal, deposit, deliveryFee, total: subtotal + deposit + deliveryFee };
 }
 
@@ -1214,8 +2449,43 @@ export function useCurrentUser(): User | undefined {
     if (!userId) return undefined;
     if (role === 'customer') return s.customers.find((c) => c.id === userId);
     if (role === 'artisan') return s.artisans.find((a) => a.id === userId);
-    return s.admins.find((a) => a.id === userId);
+    if (role === 'seller') return s.sellers.find((a) => a.id === userId);
+    if (role === 'rider') return s.couriers.find((a) => a.id === userId);
+    return undefined;
   });
+}
+
+export function useMyCourier(): Courier | undefined {
+  return useStore((s) => (s.session.role === 'rider' ? s.couriers.find((a) => a.id === s.session.userId) : undefined));
+}
+
+export function useMySeller(): Seller | undefined {
+  return useStore((s) => (s.session.role === 'seller' ? s.sellers.find((a) => a.id === s.session.userId) : undefined));
+}
+
+/** The person whose identity is being verified: an artisan (or one of their workers) or a seller. */
+export function useVerifiable(workerId?: string): { name: string; identity: IdentityVerification; kind: 'artisan' | 'worker' | 'seller' } | undefined {
+  const session = useStore((s) => s.session);
+  const seller = useStore((s) => (s.session.role === 'seller' ? s.sellers.find((a) => a.id === s.session.userId) : undefined));
+  const artisan = useStore((s) => s.artisans.find((x) => x.id === s.session.userId));
+  if (session.role === 'seller') return seller ? { name: seller.name, identity: seller.identity, kind: 'seller' } : undefined;
+  if (!artisan) return undefined;
+  const w = workerId ? artisan.workers.find((x) => x.id === workerId) : undefined;
+  return w ? { name: w.name, identity: w.identity, kind: 'worker' } : { name: artisan.name, identity: artisan.identity, kind: 'artisan' };
+}
+
+/** Item lookup from the live catalogue (sellers can add, edit and unlist items). */
+export function useProduct(id?: string): ServiceItem | undefined {
+  return useStore((s) => s.products.find((x) => x.id === id));
+}
+
+/** True when the signed-in account has been suspended by Sleek. */
+export function useIsSuspended(): { suspended: boolean; reason?: string } {
+  const u = useStore((s) => {
+    const id = s.session.userId;
+    return s.customers.find((c) => c.id === id) ?? s.artisans.find((a) => a.id === id) ?? s.sellers.find((x) => x.id === id) ?? s.couriers.find((x) => x.id === id);
+  });
+  return { suspended: !!u?.suspended, reason: u?.suspendedReason };
 }
 
 export function useMyArtisan(): Artisan | undefined {
@@ -1236,4 +2506,11 @@ export function useUnreadCount(): number {
 
 export function balanceOf(ledger: LedgerEntry[], artisanId: string): number {
   return ledger.filter((l) => l.artisanId === artisanId).reduce((sum, l) => sum + l.amount, 0);
+}
+
+// When the admin console (or another tab) changes the shared demo data, reload it here.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key === 'sleek-store') void useStore.persist.rehydrate();
+  });
 }

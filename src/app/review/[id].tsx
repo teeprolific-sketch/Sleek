@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Avatar, Banner, Button, Chip, Field, Row, Screen, Spacer, Stars, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Field, Screen, Spacer, Stars, Txt } from '../../components/ui';
 import { useJob, useStore } from '../../store';
 import { space } from '../../theme';
 
@@ -45,15 +46,11 @@ export default function RateJob() {
           <Stars value={rating} size={36} onChange={setRating} />
         </View>
       </View>
-      <Row wrap gap={8}>
-        {QUICK.map((t) => (
-          <Chip key={t} label={t} selected={tags.includes(t)} onPress={() => setTags((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))} />
-        ))}
-      </Row>
+      <Select multiple label="What stood out? (optional)" placeholder="Choose any that apply" options={QUICK} value={tags} onChange={setTags} />
       <Spacer h={space.lg} />
       <Field multiline label="Tell others about the job (optional)" value={comment} onChangeText={setComment} placeholder="What went well? Anything to improve?" />
       <Txt v="small" muted>
-        Reviews can only be left for completed escrow jobs, so every review on Sleek is real.
+        Reviews can only be left for completed Sleek Protect Pay jobs, so every review on Sleek is real.
       </Txt>
     </Screen>
   );

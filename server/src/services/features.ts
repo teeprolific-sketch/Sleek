@@ -29,6 +29,7 @@ import { newId } from '../ids';
 import { adminIds, audit, capacityJobs, getArtisan, getJob, getUser, listArtisans, notify, saveJob, saveUser, systemMessage } from '../repo';
 import { publicArtisan, requestPayout } from './artisans';
 import { issueRefund, jobView } from './jobs';
+import { recordLine } from './money';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
@@ -44,7 +45,7 @@ const tl = (deps: Deps, j: Job, label: string, by: Job['timeline'][number]['by']
 export async function markEnRoute(deps: Deps, s: Session, jobId: string) {
   return deps.db.tx(async (c) => {
     const job = await lockedJobFor(deps, c, s, jobId, 'artisan');
-    if (!canMarkEnRoute(job, deps.now())) throw ruleViolation('You can mark “on my way” from 3 hours before the job, once escrow is funded.', 'cannot_en_route');
+    if (!canMarkEnRoute(job, deps.now())) throw ruleViolation('You can mark “on my way” from 3 hours before the job, once Sleek Protect Pay is funded.', 'cannot_en_route');
     job.enRouteAt = iso(deps);
     tl(deps, job, 'Artisan is on the way', 'artisan');
     await saveJob(deps, job, c);
@@ -114,6 +115,7 @@ export async function creditTip(deps: Deps, c: PoolClient, reference: string, jo
   tl(deps, job, `Customer added a ${naira(amount)} tip`, 'customer');
   await saveJob(deps, job, c);
   await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'tip', $4, $5)", [newId('led'), job.artisanId, jobId, amount, `Tip: ${job.title}`], c);
+  await recordLine(deps, c, { sourceType: 'job', sourceId: jobId, lineType: 'tip', grossNaira: amount, payeeId: job.artisanId }); // Sleek takes nothing from tips (D11)
   await notify(deps, job.artisanId, 'You received a tip 🎉', `${naira(amount)} tip for “${job.title}”. Tips are 100% yours.`, '/earnings', c, 'payments');
   return 'tip_credited';
 }
@@ -370,7 +372,7 @@ export async function submitProtectionClaim(deps: Deps, s: Session, jobId: strin
     const a = await getArtisan(deps, job.artisanId, c);
     if (!protectionEligible(job, a, category(job.categoryId), deps.now()).eligible) throw ruleViolation('This job is not covered by Sleek Protection.', 'not_protected');
     const w = protectionWindow(job);
-    if (!w.open || new Date(w.until!).getTime() < deps.now()) throw ruleViolation('The 7-day protection window for this job has closed.', 'protection_closed');
+    if (!w.open || new Date(w.until!).getTime() < deps.now()) throw ruleViolation('The 14-day protection window for this job has closed.', 'protection_closed');
     if (job.guaranteeClaimId) throw conflict('You already made a claim for this job.');
     const claim = { id: newId('gc'), jobId, customerId: s.userId, details: details.trim(), evidence: [], status: 'submitted', at: iso(deps) };
     await deps.db.query("INSERT INTO guarantee_claims (id, job_id, customer_id, status, data) VALUES ($1, $2, $3, 'submitted', $4)", [claim.id, jobId, s.userId, JSON.stringify(claim)], c);

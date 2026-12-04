@@ -1,5 +1,6 @@
 /**
- * Identity verification adapter: NIN lookup, active liveness and face match.
+ * Identity verification adapter: ID document lookup (NIN, passport, driver's
+ * licence, voter's card...), document photo checks, active liveness and face match.
  *
  * Production: the app uploads encrypted captures to the Sleek backend, which
  * calls a NIMC-licensed provider (e.g. Smile ID / Prembly / Youverify / Dojah)
@@ -25,11 +26,17 @@ export interface LivenessResult {
 
 export interface IdentityProvider {
   lookupNIN(nin: string, claimedName: string): Promise<NinLookupResult>;
+  /** Any accepted document (NIN, passport, driver's licence, voter's card, Ghana Card, ...) checked with its issuer. */
+  lookupId(input: { idType: IdTypeId; number: string; claimedName: string }): Promise<NinLookupResult>;
+  /** Screen / photocopy / corner / readability checks on the photo of the physical document. */
+  analyseDocPhoto(input: { uri: string; capturedInApp: boolean }): Promise<DocPhotoSignals>;
   checkLiveness(input: { frames: string[]; challenges: string[] }): Promise<LivenessResult>;
   faceMatch(input: { selfieRef: string; referenceRef: string }): Promise<{ score: number }>;
   /** Runs liveness + face match on a recorded skill video. */
   analyseSkillVideo(input: { uri: string; durationSec: number; identityRef: string }): Promise<{ livenessPassed: boolean; faceMatchScore: number }>;
 }
+
+import { idType, type DocPhotoSignals, type IdTypeId } from '../domain/idDocuments';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,6 +47,18 @@ export const mockIdentity: IdentityProvider = {
     if (!/^\d{11}$/.test(nin)) return { ok: false, error: 'A NIN has 11 digits.' };
     if (/^0+$/.test(nin)) return { ok: false, error: 'This NIN was not found on the NIMC database.' };
     return { ok: true, fullName: claimedName.trim() || 'Verified Name', recordPhotoRef: `nimc_${nin.slice(-4)}` };
+  },
+  async lookupId({ idType: t, number, claimedName }) {
+    await wait(1100);
+    const type = idType(t);
+    if (!type.pattern.test(number)) return { ok: false, error: `That ${type.numberLabel.toLowerCase()} is not valid.` };
+    if (/^0+$/.test(number.replace(/\D/g, '')) && number.replace(/\D/g, '').length > 5) return { ok: false, error: `This document was not found by ${type.authority}.` };
+    return { ok: true, fullName: claimedName.trim() || 'Verified Name', recordPhotoRef: `${t}_${number.slice(-4)}` };
+  },
+  async analyseDocPhoto({ uri, capturedInApp }) {
+    await wait(700);
+    // Demo: a photo labelled "screen" or "copy" fails, so the rule can be tried.
+    return { capturedInApp, screenDetected: /screen/i.test(uri), photocopyDetected: /copy|scan/i.test(uri), cornersVisible: true, readable: true };
   },
   async checkLiveness({ frames, challenges }) {
     await wait(1200);

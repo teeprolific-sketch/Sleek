@@ -106,7 +106,7 @@ describe('two-way reviews', () => {
 });
 
 describe('smart matching preferences', () => {
-  const artisans = seedArtisans();
+  const artisans = seedArtisans().map(asVerified);
   const now = base + 2 * H;
   const ctx = (categoryId?: string) => ({ categoryId, customer: { area: 'Yaba', city: 'Lagos' }, jobs: [], now });
 
@@ -200,3 +200,71 @@ describe('notification preferences', () => {
     expect(shouldPush({ ...p, enabled: { safety: false } }, 'safety', base)).toBe(true);
   });
 });
+
+import { hashNIN, namesMatch, statusAfterAutoCheck as autoStatus } from '../verification';
+import { category as cat } from '../../data/categories';
+
+describe('verification and anti-fake rules', () => {
+  it('sends a skill video to the Sleek team when every automated check passes (never instant approval)', () => {
+    expect(autoStatus(cat('mechanic'), { ok: true, problems: [] })).toBe('in_review');
+    expect(autoStatus(cat('electrician'), { ok: false, problems: ['x'] })).toBe('rejected');
+  });
+  it('requires the NIN name to contain the account first and last name', () => {
+    expect(namesMatch('Tunde Bakare', 'BAKARE Tunde Adewale')).toBe(true);
+    expect(namesMatch('Tunde Bakare', 'Femi Bakare')).toBe(false);
+    expect(namesMatch('Tunde', 'Tunde Bakare')).toBe(false);
+  });
+  it('hashes a NIN the same way every time so reuse across accounts is caught', () => {
+    expect(hashNIN('123 4567 8901')).toBe(hashNIN('12345678901'));
+    expect(hashNIN('12345678901')).not.toBe(hashNIN('12345678902'));
+  });
+});
+
+import { chatOpen, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees } from '../fees';
+import { CATEGORIES, defaultFeeType } from '../../data/categories';
+
+describe('400 trades and fees', () => {
+  it('has exactly 400 unique trades (100 core + 300 everyday Nigerian trades)', () => {
+    expect(CATEGORIES).toHaveLength(400);
+    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(400);
+    expect(new Set(CATEGORIES.map((c) => c.name.toLowerCase())).size).toBe(400);
+  });
+  it('has no fixed booking fee: only what the artisan sets', () => {
+    expect(tradeFees({ fees: undefined }, 'barber')).toEqual({ booking: 0 });
+    expect(newBookingFee(0, 'f1')).toBeNull();
+    expect(newBookingFee(3000, 'f1')).toMatchObject({ type: 'booking', amount: 3000, status: 'unpaid' });
+  });
+  it('Sleek AI suggests an inspection for faults and a consultation for planning', () => {
+    expect(defaultFeeType('mechanic')).toBe('inspection');
+    expect(suggestFee('mechanic', 'My car won’t start, clicking noise').type).toBe('inspection');
+    expect(suggestFee('interior_designer', 'I want to redesign my living room').type).toBe('consultancy');
+    expect(suggestFee('barber', 'Low cut for my son').type).toBe('none');
+  });
+  it('takes Sleek’s 20% from every fee', () => {
+    expect(feeSplit(5000, 0.2)).toEqual({ commission: 1000, toArtisan: 4000 });
+  });
+  it('opens the chat only after the artisan accepts and any booking fee is paid', () => {
+    const b = newBookingFee(2000, 'f1')!;
+    expect(chatOpen({ status: 'requested', fees: [b] })).toBe(false);
+    expect(chatOpen({ status: 'requested', fees: [b], acceptedAt: 'x' })).toBe(false);
+    expect(chatOpen({ status: 'requested', fees: [{ ...b, status: 'held' }], acceptedAt: 'x' })).toBe(true);
+    expect(chatOpen({ status: 'requested', fees: [], acceptedAt: 'x' })).toBe(true);
+  });
+  it('releases the booking fee when the artisan engages, inspection fees only when done', () => {
+    const held = { ...newBookingFee(2000, 'f1')!, status: 'held' as const };
+    expect(feeReleasable(held, 'engaged')).toBe(true);
+    const insp = { ...held, type: 'inspection' as const };
+    expect(feeReleasable(insp, 'engaged')).toBe(false);
+    expect(feeReleasable(insp, 'done')).toBe(true);
+  });
+  it('closes requests nobody accepted', () => {
+    const j = { status: 'requested', createdAt: new Date(0).toISOString(), fees: [] } as never;
+    expect(requestExpired(j, 25 * 3_600_000)).toBe('not_accepted');
+    expect(requestExpired(j, 2 * 3_600_000)).toBeNull();
+  });
+});
+
+/** Seeded artisans as the app stores them: onboarded, guarantor verified by the Sleek team. */
+function asVerified<T extends { joinedAt: string; identity: { faceMatch: string } }>(a: T): T {
+  return a.identity.faceMatch === 'passed' ? { ...a, activatedAt: a.joinedAt, guarantor: { name: 'G One', phone: '0803', relationship: 'x', occupation: 'y', status: 'confirmed', check: 'verified' } } : a;
+}

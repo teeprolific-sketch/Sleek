@@ -9,7 +9,7 @@
 export type ID = string;
 export type ISODate = string;
 
-export type Role = 'customer' | 'artisan' | 'admin';
+export type Role = 'customer' | 'artisan' | 'seller' | 'rider' | 'admin';
 export type ArtisanAccountType = 'individual' | 'team' | 'agency';
 
 export type ThemeMode = 'white' | 'black' | 'blue';
@@ -19,6 +19,97 @@ export type ThemeMode = 'white' | 'black' | 'blue';
 // ---------------------------------------------------------------------------
 
 export type RiskLevel = 'standard' | 'high';
+
+/** The one upfront fee a customer pays before an artisan engages: set per trade by Sleek, changeable by the artisan. */
+export type FeeType = 'booking' | 'consultancy' | 'inspection';
+
+/** The artisan's own fees for one trade. booking 0 = no booking fee. Inspection/consultancy are prefills for the chat. */
+export interface TradeFees {
+  booking: number;
+  inspection?: number;
+  consultancy?: number;
+}
+
+export interface JobFee {
+  id: ID;
+  type: FeeType;
+  /** The agreed amount (for the booking fee: the artisan's set amount). */
+  amount: number;
+  /** negotiating → unpaid (agreed) → held (in Sleek Protect Pay) → released (minus commission), or refunded. */
+  status: 'negotiating' | 'unpaid' | 'held' | 'released' | 'refunded';
+  /** In-chat negotiation for inspection / consultancy fees. */
+  pool: PricePool;
+  paidAt?: ISODate;
+  reference?: string;
+  releasedAt?: ISODate;
+  commission?: number;
+  toArtisan?: number;
+  refundedAt?: ISODate;
+}
+
+export type AuthProvider = 'phone' | 'google' | 'apple' | 'email';
+
+export interface MaterialLine {
+  name: string;
+  qty: number;
+  note?: string;
+}
+
+/**
+ * Someone who vouches for an artisan, team, agency, seller or rider.
+ * Phase 1: they read back an SMS code (the person can carry on with onboarding).
+ * Phase 2: a private live link (valid 48 hours) where, on camera, they say their
+ * full name, their occupation and answer one random question, then photograph
+ * their physical ID. The Sleek team reviews it. No jobs, sales or deliveries
+ * until the guarantor is verified.
+ */
+export type GuarantorCheck = 'not_sent' | 'link_sent' | 'submitted' | 'verified' | 'rejected';
+
+export interface GuarantorSubmission {
+  statedName: string;
+  statedOccupation: string;
+  question: string;
+  answer: string;
+  videoSec: number;
+  /** The recording (private storage; staff get a short-lived link to watch it). */
+  videoUri?: string;
+  /** For an under-18 professional: the parent or guardian confirmed their consent. */
+  guardianConsent?: boolean;
+  /** Liveness and face match between the live video and the ID photo. */
+  livenessPassed: boolean;
+  faceMatchScore: number;
+  idType: string;
+  idLast4: string;
+  /** Photo of the physical ID (hard copy), taken with the Sleek camera. */
+  idPhotoUri?: string;
+  idPhotoOk: boolean;
+  submittedAt: ISODate;
+}
+
+export interface Guarantor {
+  name: string;
+  phone: string;
+  relationship: string;
+  occupation: string;
+  /** Phase 1 (SMS code). */
+  status: 'pending' | 'confirmed';
+  confirmedAt?: ISODate;
+  /** Phase 2 (live link + ID). Missing on old records = not sent. */
+  check?: GuarantorCheck;
+  link?: { token: string; sentAt: ISODate; expiresAt: ISODate; openedAt?: ISODate };
+  question?: string;
+  submission?: GuarantorSubmission;
+  reviewedAt?: ISODate;
+  reviewedBy?: string;
+  reviewNote?: string;
+}
+
+/** A policy the person agreed to, and which version. */
+export interface PolicyConsent {
+  policyId: string;
+  version: string;
+  at: ISODate;
+}
 export type JobSize = 'short' | 'normal' | 'large';
 
 export interface Category {
@@ -42,14 +133,29 @@ export interface Category {
 export type CheckStatus = 'not_started' | 'pending' | 'passed' | 'failed';
 
 export interface IdentityVerification {
+  /** Document check with the issuing authority (named `nin` for history: it covers every ID type). */
   nin: CheckStatus;
+  /** Which document was used. Missing on older records = NIN. */
+  idType?: string;
+  idCountry?: string;
+  /** Photo of the physical document (hard copy), taken in the Sleek camera. */
+  docPhotoUri?: string;
+  docPhotoOk?: boolean;
   ninLast4?: string; // never store the full NIN on device
   liveness: CheckStatus;
   faceMatch: CheckStatus;
   faceMatchScore?: number; // 0..1
   verifiedAt?: ISODate;
   fullNameOnRecord?: string;
+  /** One-way hash of the full NIN, used only to stop one NIN opening several accounts. */
+  ninHash?: string;
+  /** Failed NIN / face attempts. 3 failures lock self-service verification until Trust reviews it. */
+  failedAttempts?: number;
+  /** Instant checks pass first; the Trust team audits afterwards and can revoke. */
+  postReview?: PostReview;
 }
+
+export type PostReview = 'pending' | 'confirmed' | 'revoked';
 
 export type SkillVerificationStatus =
   | 'not_started'
@@ -85,6 +191,11 @@ export interface SkillVerification {
   certificateProvided?: boolean;
   /** Photo of the trade certificate/licence, captured in-app (high-risk trades). */
   certificate?: CapturedMedia;
+  /** Older records: approved instantly, then audited. New videos are reviewed before approval. */
+  postReview?: PostReview;
+  /** The Sleek team reviews every skill video within 24 hours of submission. */
+  reviewDueAt?: ISODate;
+  reviewedBy?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -109,7 +220,11 @@ export interface Customer {
   city: string;
   addresses: Address[];
   joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
+  dateOfBirth?: string;
   identity?: IdentityVerification;
+  /** Customers aged 16–17: the parent or guardian who consented (told by SMS). */
+  guardian?: { name: string; phone: string; consentAt: ISODate };
   /** Saved / favourite artisans. */
   favourites?: ID[];
   prefs?: MatchingPrefs;
@@ -120,6 +235,13 @@ export interface Customer {
   /** Sleek credit (referral rewards), usable on Sleek Services. */
   credit?: number;
   referralCode?: string;
+  email?: string;
+  suspended?: boolean;
+  suspendedReason?: string;
+  authProvider?: AuthProvider;
+  consents?: PolicyConsent[];
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
 }
 
 export type GenderPreference = 'any' | 'female' | 'male';
@@ -166,6 +288,8 @@ export interface TrustStats {
   ratingSum: number;
   ratingCount: number;
   onTimeRate: number; // 0..1
+  /** Typical minutes from a new request to the artisan accepting it (rolling average). */
+  responseMinutes?: number;
 }
 
 export interface Artisan {
@@ -193,6 +317,8 @@ export interface Artisan {
   /** Weekly working hours, 0 = Sunday. */
   workingHours: Record<number, { start: number; end: number } | null>;
   joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
+  dateOfBirth?: string;
   avatarColor: string;
   payoutAccount?: PayoutAccount;
   payoutSchedule?: PayoutSchedule;
@@ -202,6 +328,45 @@ export interface Artisan {
   referralCode?: string;
   /** Team/Agency business details collected in the dedicated onboarding flow. */
   business?: BusinessDetails;
+  /** Verified email: used for verification results and important account notices. */
+  email?: string;
+  suspended?: boolean;
+  suspendedReason?: string;
+  /** The artisan's own fees per trade. */
+  fees?: Record<ID, TradeFees>;
+  authProvider?: AuthProvider;
+  guarantor?: Guarantor;
+  /** Set when every onboarding check has passed; the dashboard opens only then. */
+  activatedAt?: ISODate;
+  consents?: PolicyConsent[];
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+  /** Profile photo, cover, colour theme, tagline and a portfolio of work (photos and videos). */
+  shop?: ShopProfile;
+}
+
+/** The artisan's online shop window: how their profile looks to customers. */
+export type ShopTheme = 'sky' | 'ocean' | 'royal' | 'teal' | 'forest' | 'sunset' | 'rose' | 'violet' | 'gold' | 'midnight';
+
+export interface PortfolioItem {
+  id: ID;
+  kind: 'photo' | 'video';
+  /** Taken with the Sleek camera, or proof-of-work from a Sleek job. */
+  uri: string;
+  caption: string;
+  categoryId?: ID;
+  durationSec?: number;
+  at: ISODate;
+  /** Came from the proof of work of a completed Sleek job. */
+  fromJobId?: ID;
+}
+
+export interface ShopProfile {
+  photoUri?: string;
+  coverUri?: string;
+  theme?: ShopTheme;
+  tagline?: string;
+  portfolio: PortfolioItem[];
 }
 
 export interface TimeOff {
@@ -212,7 +377,9 @@ export interface TimeOff {
 }
 
 export interface BusinessDetails {
-  cacNumber?: string; // CAC registration (required for agencies)
+  cacNumber?: string; // CAC registration (asked of teams and agencies)
+  /** Not registered with CAC yet: allowed, but flagged for the Trust team. */
+  cacPending?: boolean;
   serviceAreas: string[];
   teamSize: number;
   completedOnboarding: boolean;
@@ -240,7 +407,136 @@ export interface Admin {
   phone: string;
 }
 
-export type User = Customer | Artisan | Admin;
+/** Sells products or rents out equipment on Sleek Services. Verified like artisans (NIN + face). */
+export interface Seller {
+  id: ID;
+  role: 'seller';
+  name: string;
+  businessName: string;
+  phone: string;
+  email: string;
+  area: string;
+  city: string;
+  joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
+  dateOfBirth?: string;
+  identity: IdentityVerification;
+  cacNumber?: string;
+  /** Becomes true the moment identity verification passes. */
+  storeLive: boolean;
+  avatarColor: string;
+  payoutAccount?: PayoutAccount;
+  suspended?: boolean;
+  suspendedReason?: string;
+  authProvider?: AuthProvider;
+  guarantor?: Guarantor;
+  activatedAt?: ISODate;
+  consents?: PolicyConsent[];
+  /** True when the seller says they aren't registered with CAC yet (allowed, but flagged for review). */
+  cacPending?: boolean;
+  /** The seller's own delivery fee per order (naira). Sleek sets no delivery price; 0 or unset means free delivery. */
+  deliveryFee?: number;
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+}
+
+/** Sleek Services delivery partner (rider or driver). */
+export interface Courier {
+  id: ID;
+  role: 'rider';
+  name: string;
+  phone: string;
+  email: string;
+  area: string;
+  city: string;
+  joinedAt: ISODate;
+  /** Date of birth (YYYY-MM-DD). Nobody under 16 can use Sleek; 16–17-year-olds get extra protections. */
+  dateOfBirth?: string;
+  identity: IdentityVerification;
+  guarantor?: Guarantor;
+  vehicle?: { type: 'motorbike' | 'car' | 'van' | 'bicycle'; plate: string; licence: string };
+  online: boolean;
+  activatedAt?: ISODate;
+  consents?: PolicyConsent[];
+  payoutAccount?: PayoutAccount;
+  avatarColor: string;
+  rating: number;
+  deliveries: number;
+  suspended?: boolean;
+  suspendedReason?: string;
+  authProvider?: AuthProvider;
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+}
+
+export type User = Customer | Artisan | Seller | Courier | Admin;
+
+// ---------------------------------------------------------------------------
+// Support, email, provider log
+// ---------------------------------------------------------------------------
+
+export type TicketStatus = 'open' | 'waiting_on_you' | 'resolved';
+export type TicketCategory = 'payment' | 'job' | 'order' | 'account' | 'verification' | 'safety' | 'other';
+
+export interface TicketMessage {
+  id: ID;
+  from: 'user' | 'agent' | 'system';
+  name?: string;
+  text: string;
+  at: ISODate;
+}
+
+export interface SupportTicket {
+  id: ID;
+  userId: ID;
+  userRole: 'customer' | 'artisan' | 'seller';
+  subject: string;
+  category: TicketCategory;
+  jobId?: ID;
+  orderId?: ID;
+  status: TicketStatus;
+  priority: 'normal' | 'high' | 'urgent';
+  assignedTo?: string;
+  /** Language the user wants replies in (en, pcm, yo, ha, ig). */
+  language?: string;
+  messages: TicketMessage[];
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface EmailMessage {
+  id: ID;
+  to: string;
+  userId?: ID;
+  subject: string;
+  body: string;
+  at: ISODate;
+}
+
+export type ProviderKey = 'payments' | 'identity' | 'sms' | 'email' | 'maps' | 'storage' | 'vision';
+
+/** A record of each call to an outside provider (simulated in demo builds). */
+export interface ProviderEvent {
+  id: ID;
+  provider: ProviderKey;
+  action: string;
+  summary: string;
+  ok: boolean;
+  at: ISODate;
+}
+
+/** Platform settings the admin console can change. */
+export interface PlatformConfig {
+  commissionRate: number;
+  offAppStrikesToSuspend: number;
+  autoReleaseHours: { short: number; normal: number; large: number };
+  protectionDays: number;
+  protectionCap: number;
+  /** Retired: sellers now set their own delivery fee (Section 1a). Kept so old saved settings still load. */
+  deliveryFee?: number;
+  /** Sleek's fee type per trade, overriding the built-in default. */
+  tradeFeeTypes?: Record<ID, FeeType>;
+}
 
 // ---------------------------------------------------------------------------
 // Jobs, price pool, escrow
@@ -315,7 +611,11 @@ export type UploadPurpose =
   | 'proof_of_work' // artisan: after finishing
   | 'dispute_evidence'
   | 'delivery_confirmation'
-  | 'certificate';
+  | 'certificate'
+  | 'id_document' // the physical ID card / passport (hard copy), for anyone verifying
+  | 'portfolio' // a photo of work for the shop page
+  | 'profile_photo'
+  | 'cover_photo';
 
 export interface JobTimelineEvent {
   at: ISODate;
@@ -359,7 +659,18 @@ export interface Job {
   updatedAt: ISODate;
   timeline: JobTimelineEvent[];
   /** Set when the booking was initiated by Ugent on the user's behalf. */
-  origin: 'app' | 'ugent';
+  origin: 'app' | 'ugent' | 'match';
+  /** Booking fee (before chat) and any inspection / consultancy fees agreed in chat. */
+  fees?: JobFee[];
+  inspectedAt?: ISODate;
+  /** The artisan accepted the request; the chat can open. */
+  acceptedAt?: ISODate;
+  /** The customer's voice note describing the problem. */
+  voiceNote?: { uri: string; durationSec: number; transcript?: string };
+  /** Sleek AI's view of which fee the problem needs. */
+  feeSuggestion?: { type: 'inspection' | 'consultancy' | 'none'; reason: string };
+  /** Materials the artisan listed for the customer to buy. */
+  materials?: MaterialLine[];
   /** Artisan tapped "I'm on my way". */
   enRouteAt?: ISODate;
   startedAt?: ISODate;
@@ -474,7 +785,7 @@ export interface CancellationRecord {
 // Chat
 // ---------------------------------------------------------------------------
 
-export type MessageKind = 'text' | 'system' | 'price' | 'media';
+export type MessageKind = 'text' | 'system' | 'price' | 'media' | 'fee' | 'materials' | 'voice';
 
 export interface ChatMessage {
   id: ID;
@@ -485,6 +796,10 @@ export interface ChatMessage {
   at: ISODate;
   media?: CapturedMedia;
   offerId?: ID;
+  /** For 'fee' messages: which fee and which offer in its pool. */
+  feeId?: ID;
+  materials?: MaterialLine[];
+  voice?: { durationSec: number; transcript?: string };
 }
 
 export type ViolationType = 'phone_number' | 'email' | 'off_app' | 'link' | 'off_app_payment';
@@ -554,6 +869,10 @@ export interface ServiceItem {
   vendor: string;
   vendorArea: string;
   stock: number;
+  /** The Sleek Services seller who listed it (seed items belong to demo sellers). */
+  sellerId?: ID;
+  /** live = visible in the shop; unlisted = hidden by the seller or by Sleek. */
+  status?: 'live' | 'unlisted';
   deposit?: number; // rentals: refundable deposit
   relatedCategoryIds: ID[];
 }
@@ -584,6 +903,23 @@ export interface Order {
   placedAt: ISODate;
   timeline: { at: ISODate; label: string }[];
   eta?: ISODate;
+  /** The Sleek rider delivering it. Their number is shown only after payment. */
+  rider?: Rider;
+  confirmedAt?: ISODate;
+  assignedAt?: ISODate;
+  pickedUpAt?: ISODate;
+  deliveredAt?: ISODate;
+  /** Demo: a simulated rider who moves the order along on their own. */
+  riderAuto?: boolean;
+}
+
+export interface Rider {
+  id: ID;
+  name: string;
+  phone: string;
+  bike: string;
+  plate: string;
+  rating: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -616,7 +952,7 @@ export interface LedgerEntry {
   id: ID;
   artisanId: ID;
   jobId?: ID;
-  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal';
+  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee' | 'sale';
   amount: number; // positive credit, negative debit
   at: ISODate;
   note: string;

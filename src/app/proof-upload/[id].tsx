@@ -17,12 +17,18 @@ export default function ProofUpload() {
   const logCapture = useStore((s) => s.logCapture);
   const [photos, setPhotos] = useState<CapturedMedia[]>([]);
   const [note, setNote] = useState('');
+  const [toShop, setToShop] = useState(true);
+  const addProofToShop = useStore((s) => s.addProofToShop);
   if (!job) return <Screen title="Proof of work">{<Txt>Not found.</Txt>}</Screen>;
 
   const add = () => requestCapture('proof_of_work', (uri) => setPhotos((p) => [...p, logCapture('proof_of_work', uri, job.id)]), job.id);
   const submit = () => {
     const r = submitProof(job.id, photos, note);
     if (!r.ok) return showMessage('Can’t submit yet', r.error);
+    if (toShop) {
+      const s = addProofToShop(job.id);
+      if (s.ok) showMessage('Sent for approval', `${s.value} photo${s.value === 1 ? '' : 's'} added to your shop page with a “Sleek job” badge. You can remove them any time from My shop page.`);
+    }
     router.replace({ pathname: '/job/[id]', params: { id: job.id } });
   };
 
@@ -47,6 +53,15 @@ export default function ProofUpload() {
           Photos are taken live in the app and logged. Long-press to remove one.
         </Txt>
       </Section>
+      <Pressable onPress={() => setToShop(!toShop)} accessibilityRole="checkbox" accessibilityState={{ checked: toShop }} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', marginTop: space.md }}>
+        <Icon name={toShop ? 'checkbox' : 'square-outline'} size={22} color={toShop ? c.primary : c.textMuted} />
+        <View style={{ flex: 1 }}>
+          <Txt v="bodyStrong">Also show these on my shop page</Txt>
+          <Txt v="small" muted>
+            Customers who visit your page see them with a “Sleek job” badge. Leave out faces, house numbers and anything that shows where the customer lives.
+          </Txt>
+        </View>
+      </Pressable>
       <Section title="Work summary">
         <Field multiline placeholder="What did you do? Any parts replaced? Advice for the customer?" value={note} onChangeText={setNote} />
       </Section>

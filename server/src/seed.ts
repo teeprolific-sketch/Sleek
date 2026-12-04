@@ -6,7 +6,9 @@ import { normalisePhone } from './auth';
 import { insertUser } from './repo';
 
 export async function seed(deps: Deps) {
-  const users = [...seedArtisans(), ...seedCustomers(), SEED_ADMIN];
+  // Seeded professionals already passed every check, guarantor included (as in the app's demo data).
+  const onboarded = seedArtisans().map((a) => (a.identity.faceMatch === 'passed' ? { ...a, activatedAt: a.joinedAt, guarantor: { name: 'Adebayo Ogunleye', phone: `+2348100${a.id.length}0${String(a.joinedAt.length).padStart(4, '0')}`, relationship: 'Former employer', occupation: 'Trade association chairman', status: 'confirmed' as const, confirmedAt: a.joinedAt, check: 'verified' as const } } : a));
+  const users = [...onboarded, ...seedCustomers(), SEED_ADMIN];
   for (const u of users) {
     const exists = await deps.db.one('SELECT 1 FROM users WHERE id = $1', [u.id]);
     if (!exists) await insertUser(deps, { ...u, phone: normalisePhone(u.phone) });

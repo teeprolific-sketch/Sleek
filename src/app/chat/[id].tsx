@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useRef, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,11 +7,16 @@ import { confirmAction, JobStatusPill, showMessage } from '../../components/doma
 import { AutoReleaseCountdown, EscrowBadge, NetworkBanner } from '../../components/feedback';
 import { SafetyButton } from '../../components/jobParts';
 import { useT } from '../../i18n';
-import { Banner, Button, Icon, Row, Txt, toneColors } from '../../components/ui';
+import { Banner, Button, Field, Icon, Row, Txt, toneColors } from '../../components/ui';
 import { category } from '../../data/categories';
 import { isLocationDisclosed } from '../../domain/escrow';
 import { moderateMessage } from '../../domain/moderation';
 import { canAccept, latestPending, validateAmount } from '../../domain/pricePool';
+import { PriceGuide } from '../../components/PriceGuide';
+import { bookingFeeOf, chatOpen, FEE_HELP, FEE_LABEL, tradeFees } from '../../domain/fees';
+import { latestPending as latestFeeOffer, canAccept as canAcceptFee } from '../../domain/pricePool';
+import { VoiceChip } from '../../components/VoiceNote';
+import type { JobFee } from '../../domain/types';
 import type { ChatMessage, Job } from '../../domain/types';
 import { useJob, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -32,6 +38,7 @@ export default function Chat() {
   const outboxAll = useStore((s) => s.outbox);
   const [text, setText] = useState('');
   const [blocked, setBlocked] = useState<string | null>(null);
+  const [tools, setTools] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   const messages = useMemo(
@@ -109,7 +116,7 @@ export default function Chat() {
         <Row gap={4}>
           <Icon name={disclosed ? 'location' : 'lock-closed'} size={14} color={disclosed ? c.success : c.textMuted} />
           <Txt v="small" muted numberOfLines={1}>
-            {disclosed || party === 'customer' ? job.address.area : `${job.address.area} (exact address after escrow)`}
+            {disclosed || party === 'customer' ? job.address.area : `${job.address.area} (exact address after Sleek Protect Pay)`}
           </Txt>
         </Row>
       </Row>
@@ -118,7 +125,9 @@ export default function Chat() {
         <AutoReleaseCountdown job={job} compact />
       </Row>
 
-      <PricePoolPanel job={job} party={party} />
+      <RequestGate job={job} party={party} other={other} />
+      {chatOpen(job) ? <FeesBar job={job} party={party} /> : null}
+      {chatOpen(job) ? <PricePoolPanel job={job} party={party} /> : null}
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={8}>
         <FlatList
@@ -134,7 +143,10 @@ export default function Chat() {
 
         {blocked ? (
           <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
-            <Banner tone="danger" icon="ban-outline" title={t('chat.blocked')} body={blocked} action={t('chat.rules')} onAction={() => router.push('/trust-safety')} />
+            <Banner tone="danger" icon="ban-outline" title={t('chat.blocked')} body={blocked} />
+            <View style={{ marginTop: 6 }}>
+              <WhyRule id="contacts" label="Why are phone numbers blocked?" />
+            </View>
           </View>
         ) : live && !live.allowed ? (
           <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
@@ -149,8 +161,15 @@ export default function Chat() {
             </Txt>
           </View>
         ) : (
+          <>
+          {tools && party === 'artisan' && chatOpen(job) ? <ArtisanTools job={job} onDone={() => setTools(false)} /> : null}
           <Row style={{ padding: space.sm, borderTopWidth: 1, borderTopColor: c.border, alignItems: 'flex-end' }} gap={space.sm}>
-            {canGuidedUpload ? (
+            {party === 'artisan' && chatOpen(job) ? (
+              <Pressable onPress={() => setTools(!tools)} accessibilityRole="button" accessibilityLabel="Fees and materials" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: tools ? c.primary : c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={tools ? 'close' : 'add'} color={tools ? c.primaryText : c.primary} />
+              </Pressable>
+            ) : null}
+            {canGuidedUpload && chatOpen(job) ? (
               <Pressable
                 onPress={guidedUpload}
                 accessibilityRole="button"
@@ -166,7 +185,8 @@ export default function Chat() {
                 setText(t);
                 if (blocked) setBlocked(null);
               }}
-              placeholder={t('chat.placeholder')}
+              placeholder={chatOpen(job) ? t('chat.placeholder') : 'Chat opens after the request is accepted'}
+              editable={chatOpen(job)}
               placeholderTextColor={c.textMuted}
               multiline
               maxLength={1000}
@@ -183,6 +203,7 @@ export default function Chat() {
               <Icon name="send" color={text.trim() && !sendBlocked ? c.primaryText : c.textMuted} size={18} />
             </Pressable>
           </Row>
+          </>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -201,6 +222,18 @@ function Bubble({ m, mine, job, queuedLabel }: { m: ChatMessage; mine: boolean; 
       </View>
     );
   }
+  if (m.kind === 'voice' && m.voice) {
+    return (
+      <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', width: 240, backgroundColor: c.surface, borderRadius: 18, padding: 10 }}>
+        <VoiceChip clip={m.voice} light />
+        <Txt v="tiny" muted style={{ marginTop: 4 }}>
+          Voice note · {time(m.at)}
+        </Txt>
+      </View>
+    );
+  }
+  if (m.kind === 'fee' && m.feeId) return <FeeOfferBubble m={m} mine={mine} job={job} />;
+  if (m.kind === 'materials' && m.materials) return <MaterialsBubble m={m} mine={mine} job={job} />;
   if (m.kind === 'price') {
     const offer = job.pricePool.offers.find((o) => o.id === m.offerId);
     const tone = offer?.status === 'accepted' ? 'success' : offer?.status === 'pending' ? 'warning' : 'neutral';
@@ -262,6 +295,7 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
   const [error, setError] = useState<string | null>(null);
   const pending = latestPending(job.pricePool);
   const locked = job.pricePool.locked;
+  const where = useStore((s) => s.customers.find((x) => x.id === job.customerId));
 
   const submit = () => {
     const n = Number(amount.replace(/[^\d]/g, ''));
@@ -273,7 +307,7 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
     setAmount('');
   };
   const accept = () =>
-    confirmAction('Lock this price?', `${naira(pending!.amount)} will be permanently locked for this job. ${party === 'customer' ? 'You’ll then pay it into Sleek Escrow.' : 'The customer will then pay it into escrow.'}`, 'Accept & lock', () => {
+    confirmAction('Lock this price?', `${naira(pending!.amount)} will be permanently locked for this job. ${party === 'customer' ? 'You’ll then pay it into Sleek Protect Pay.' : 'The customer will then pay it into Sleek Protect Pay.'}`, 'Accept & lock', () => {
       const r = acceptPrice(job.id);
       if (!r.ok) showMessage('Could not accept', r.error);
     });
@@ -289,14 +323,14 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
             </Txt>
           </Row>
           {job.status === 'price_agreed' && party === 'customer' ? (
-            <Button small full={false} title="Pay into escrow" icon="shield-checkmark-outline" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} />
+            <Button small full={false} title="Pay into Sleek Protect Pay" icon="shield-checkmark-outline" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} />
           ) : job.status === 'price_agreed' ? (
             <Txt v="small" muted>
               Waiting for payment
             </Txt>
           ) : (
             <Txt v="small" color={c.success}>
-              {job.escrow.state === 'held' || job.escrow.state === 'frozen' ? 'Held in escrow' : job.escrow.state.replace('_', ' ')}
+              {job.escrow.state === 'held' || job.escrow.state === 'frozen' ? 'Protected in Sleek Protect Pay' : job.escrow.state.replace('_', ' ')}
             </Txt>
           )}
         </Row>
@@ -360,12 +394,242 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
               {error}
             </Txt>
           ) : (
-            <Txt v="tiny" muted>
-              Either side can propose or counter. Once both agree, the price is locked permanently.
-            </Txt>
+            <Row gap={8} style={{ justifyContent: 'space-between' }}>
+              <Txt v="tiny" muted style={{ flex: 1 }}>
+                Either side can propose or counter. Once both agree, the price is locked permanently.
+              </Txt>
+              <WhyRule id="pricePool" />
+            </Row>
           )}
+          {where ? <PriceGuide categoryId={job.categoryId} city={where.city} area={where.area} offer={Number(amount) || pending?.amount} /> : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Before the chat opens: the artisan accepts (or declines); then any booking fee is paid. */
+function RequestGate({ job, party, other }: { job: Job; party: 'customer' | 'artisan'; other: string }) {
+  const { c } = useTheme();
+  const accept = useStore((s) => s.acceptRequest);
+  const decline = useStore((s) => s.declineJob);
+  if (job.status !== 'requested' || chatOpen(job)) return null;
+  const b = bookingFeeOf(job);
+  const box = { margin: space.md, marginBottom: 0, padding: space.md, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, gap: space.sm } as const;
+  if (!job.acceptedAt) {
+    if (party === 'customer') {
+      return (
+        <View style={box}>
+          <Row gap={8}>
+            <Icon name="hourglass-outline" color={c.primary} />
+            <Txt v="bodyStrong" style={{ flex: 1 }}>
+              Waiting for {other} to accept
+            </Txt>
+          </Row>
+          <Txt v="small" muted>
+            {b ? `Once they accept, you pay their ${naira(b.amount)} booking fee and the chat opens.` : 'Once they accept, the chat opens. No booking fee.'} Requests not accepted within 24 hours close automatically.
+          </Txt>
+        </View>
+      );
+    }
+    return (
+      <View style={box}>
+        <Txt v="bodyStrong">New request</Txt>
+        <Txt>{job.description}</Txt>
+        {job.voiceNote ? <VoiceChip clip={job.voiceNote} /> : null}
+        <Txt v="small" muted>
+          {windowLabel(job.window)} · {job.address.area}
+          {b ? ` · booking fee ${naira(b.amount)}` : ''}
+        </Txt>
+        {job.feeSuggestion && job.feeSuggestion.type !== 'none' ? (
+          <Row gap={6} style={{ alignItems: 'flex-start' }}>
+            <Icon name="sparkles" size={14} color={c.primary} style={{ marginTop: 2 }} />
+            <Txt v="small" style={{ flex: 1 }}>
+              Sleek AI: {job.feeSuggestion.reason} You can ask for {job.feeSuggestion.type === 'inspection' ? 'an inspection' : 'a consultancy'} fee once the chat opens.
+            </Txt>
+          </Row>
+        ) : null}
+        <Row gap={space.sm}>
+          <Button small full={false} variant="ghost" title="Decline" style={{ flex: 1 }} onPress={() => { const r = decline(job.id, 'Not available'); if (!r.ok) showMessage('Not possible', r.error); }} />
+          <Button small full={false} title="Accept" icon="checkmark" style={{ flex: 1 }} onPress={() => { const r = accept(job.id); if (!r.ok) showMessage('Not possible', r.error); }} />
+        </Row>
+      </View>
+    );
+  }
+  return (
+    <View style={box}>
+      <Row gap={8}>
+        <Icon name="checkmark-circle" color={c.success} />
+        <Txt v="bodyStrong" style={{ flex: 1 }}>
+          {party === 'customer' ? `${other} accepted` : 'You accepted'}
+        </Txt>
+      </Row>
+      <Txt v="small" muted>
+        {party === 'customer' ? `Pay the ${naira(b!.amount)} booking fee to open the chat. ${FEE_HELP.booking}` : `The chat opens when the customer pays your ${naira(b!.amount)} booking fee.`}
+      </Txt>
+      {party === 'customer' ? <Button small title={`Pay ${naira(b!.amount)}`} icon="shield-checkmark" onPress={() => router.push({ pathname: '/fee/[id]', params: { id: job.id, feeId: b!.id } })} /> : null}
+    </View>
+  );
+}
+
+const FEE_STATUS: Record<JobFee['status'], string> = { negotiating: 'agreeing', unpaid: 'agreed · not paid', held: 'paid · protected', released: 'paid to artisan', refunded: 'refunded' };
+
+/** Fees on this job, plus Sleek AI's suggestion while no inspection/consultancy fee exists. */
+function FeesBar({ job, party }: { job: Job; party: 'customer' | 'artisan' }) {
+  const { c } = useTheme();
+  const markDone = useStore((s) => s.markFeeDone);
+  const requestFee = useStore((s) => s.requestFee);
+  const artisan = useStore((s) => s.artisans.find((a) => a.id === job.artisanId));
+  const fees = job.fees ?? [];
+  const sug = job.feeSuggestion;
+  const hasExtra = fees.some((f) => f.type !== 'booking');
+  const showSuggestion = sug && sug.type !== 'none' && !hasExtra && job.status === 'requested';
+  if (!fees.length && !showSuggestion) return null;
+  const prefill = sug && sug.type !== 'none' && artisan ? tradeFees(artisan, job.categoryId)[sug.type] ?? 5000 : 5000;
+  return (
+    <View style={{ marginHorizontal: space.md, marginTop: space.sm, gap: 6 }}>
+      {fees.map((f) => (
+        <Row key={f.id} gap={8} style={{ alignItems: 'center', backgroundColor: c.surface, borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: 6 }}>
+          <Icon name={f.status === 'held' || f.status === 'released' ? 'shield-checkmark' : 'cash-outline'} size={16} color={f.status === 'held' || f.status === 'released' ? c.success : c.warning} />
+          <Txt v="small" style={{ flex: 1 }}>
+            {FEE_LABEL[f.type]} {naira(f.status === 'negotiating' ? latestFeeOffer(f.pool)?.amount ?? f.amount : f.amount)} · {FEE_STATUS[f.status]}
+          </Txt>
+          {party === 'customer' && f.status === 'unpaid' ? <Button small full={false} title="Pay" onPress={() => router.push({ pathname: '/fee/[id]', params: { id: job.id, feeId: f.id } })} /> : null}
+          {party === 'artisan' && f.status === 'held' && f.type !== 'booking' ? <Button small full={false} variant="secondary" title={f.type === 'inspection' ? 'Inspection done' : 'Consultation done'} onPress={() => { const r = markDone(job.id, f.id); if (!r.ok) showMessage('Not possible', r.error); }} /> : null}
+        </Row>
+      ))}
+      {showSuggestion ? (
+        <Row gap={8} style={{ alignItems: 'center', backgroundColor: c.primarySoft, borderRadius: radius.md, padding: space.sm }}>
+          <Icon name="sparkles" size={16} color={c.primary} />
+          <Txt v="small" style={{ flex: 1 }}>
+            {party === 'artisan' ? `Sleek AI: this probably needs ${sug!.type === 'inspection' ? 'an inspection' : 'a consultation'} before you price it.` : `Sleek AI: the artisan may need ${sug!.type === 'inspection' ? 'to inspect first' : 'a consultation first'}.`}
+          </Txt>
+          {party === 'artisan' ? <Button small full={false} title={`Ask ${naira(prefill)}`} onPress={() => { const r = requestFee(job.id, sug!.type as 'inspection' | 'consultancy', prefill); if (!r.ok) showMessage('Not possible', r.error); }} /> : null}
+        </Row>
+      ) : null}
+    </View>
+  );
+}
+
+/** Artisan tools: ask for an inspection or consultancy fee, or send a materials list. */
+function ArtisanTools({ job, onDone }: { job: Job; onDone: () => void }) {
+  const { c } = useTheme();
+  const requestFee = useStore((s) => s.requestFee);
+  const sendMaterials = useStore((s) => s.sendMaterials);
+  const artisan = useStore((s) => s.artisans.find((a) => a.id === job.artisanId));
+  const [mode, setMode] = useState<'menu' | 'inspection' | 'consultancy' | 'materials'>('menu');
+  const [amount, setAmount] = useState('');
+  const [list, setList] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const fees = artisan ? tradeFees(artisan, job.categoryId) : { booking: 0 };
+  const box = { marginHorizontal: space.md, marginBottom: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, gap: space.sm } as const;
+  if (mode === 'menu') {
+    return (
+      <View style={box}>
+        <Button small variant="secondary" icon="search-outline" title="Ask for an inspection fee" onPress={() => { setAmount(String(fees.inspection ?? 5000)); setMode('inspection'); }} />
+        <Button small variant="secondary" icon="bulb-outline" title="Ask for a consultancy fee" onPress={() => { setAmount(String(fees.consultancy ?? 10000)); setMode('consultancy'); }} />
+        <Button small variant="secondary" icon="list-outline" title="Send a materials list" onPress={() => setMode('materials')} />
+      </View>
+    );
+  }
+  if (mode === 'materials') {
+    const lines = list.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = l.match(/^(\d+)\s*[x×]?\s+(.*)$/i); return m ? { qty: Number(m[1]), name: m[2] } : { qty: 1, name: l }; });
+    return (
+      <View style={box}>
+        <Txt v="bodyStrong">Materials the customer should buy</Txt>
+        <Field multiline placeholder={'One item per line, e.g.\n2 brake pads (Corolla 2012)\n1 brake fluid'} value={list} onChangeText={setList} error={error} />
+        <Row gap={space.sm}>
+          <Button small full={false} variant="ghost" title="Back" style={{ flex: 1 }} onPress={() => setMode('menu')} />
+          <Button small full={false} title={`Send ${lines.length || ''} item${lines.length === 1 ? '' : 's'}`} style={{ flex: 1 }} onPress={() => { const r = sendMaterials(job.id, lines); if (!r.ok) return setError(r.error); onDone(); }} />
+        </Row>
+      </View>
+    );
+  }
+  return (
+    <View style={box}>
+      <Txt v="bodyStrong">{FEE_LABEL[mode]}</Txt>
+      <Txt v="small" muted>
+        {FEE_HELP[mode]} The customer can accept or counter. It’s paid into Sleek Protect Pay and released when you mark it done.
+      </Txt>
+      <Field placeholder="Amount in ₦" value={amount} onChangeText={(t) => setAmount(t.replace(/\D/g, ''))} keyboardType="number-pad" error={error} />
+      <Row gap={space.sm}>
+        <Button small full={false} variant="ghost" title="Back" style={{ flex: 1 }} onPress={() => setMode('menu')} />
+        <Button small full={false} title="Send" style={{ flex: 1 }} onPress={() => { const r = requestFee(job.id, mode, Number(amount)); if (!r.ok) return setError(r.error); onDone(); }} />
+      </Row>
+    </View>
+  );
+}
+
+/** A fee offer in the chat: accept or counter, like the job price. */
+function FeeOfferBubble({ m, mine, job }: { m: ChatMessage; mine: boolean; job: Job }) {
+  const { c } = useTheme();
+  const acceptFee = useStore((s) => s.acceptFee);
+  const counterFee = useStore((s) => s.counterFee);
+  const session = useStore((s) => s.session);
+  const [counter, setCounter] = useState('');
+  const f = job.fees?.find((x) => x.id === m.feeId);
+  if (!f) return null;
+  const offer = f.pool.offers.find((o) => o.id === m.offerId);
+  const party = session.userId === job.customerId ? 'customer' : 'artisan';
+  const pending = offer?.status === 'pending';
+  const canAct = pending && f.status === 'negotiating' && canAcceptFee(f.pool, party);
+  const tone = toneColors(c, offer?.status === 'accepted' ? 'success' : pending ? 'warning' : 'neutral');
+  return (
+    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: tone.fg, backgroundColor: tone.bg, borderRadius: radius.md, padding: space.md, width: 260, gap: 4 }}>
+      <Txt v="tiny" color={tone.fg}>
+        {FEE_LABEL[f.type].toUpperCase()} · {(offer?.status ?? '').toUpperCase()}
+      </Txt>
+      <Txt v="h2">{offer ? naira(offer.amount) : m.text}</Txt>
+      <Txt v="small" muted>
+        {FEE_HELP[f.type]}
+      </Txt>
+      {canAct ? (
+        <View style={{ gap: 6, marginTop: 4 }}>
+          <Button small title={`Accept ${naira(offer!.amount)}`} onPress={() => { const r = acceptFee(job.id, f.id); if (!r.ok) showMessage('Not possible', r.error); }} />
+          <Row gap={6}>
+            <View style={{ flex: 1 }}>
+              <Field placeholder="Counter ₦" value={counter} onChangeText={(t) => setCounter(t.replace(/\D/g, ''))} keyboardType="number-pad" />
+            </View>
+            <Button small full={false} variant="secondary" title="Counter" onPress={() => { const r = counterFee(job.id, f.id, Number(counter)); if (!r.ok) showMessage('Not possible', r.error); else setCounter(''); }} />
+          </Row>
+        </View>
+      ) : null}
+      <Txt v="tiny" muted>
+        {mine ? 'You' : m.from === 'customer' ? 'Customer' : 'Artisan'} · {time(m.at)}
+      </Txt>
+    </View>
+  );
+}
+
+/** The artisan's materials list, with one-tap ordering through the Sleek live agent. */
+function MaterialsBubble({ m, mine, job }: { m: ChatMessage; mine: boolean; job: Job }) {
+  const { c } = useTheme();
+  const session = useStore((s) => s.session);
+  const isCustomer = session.userId === job.customerId;
+  return (
+    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', width: 270, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md, gap: 6 }}>
+      <Row gap={6}>
+        <Icon name="list" size={16} color={c.primary} />
+        <Txt v="bodyStrong">Materials needed</Txt>
+      </Row>
+      {m.materials!.map((l, i) => (
+        <Txt key={i} v="small">
+          {l.qty} × {l.name}
+        </Txt>
+      ))}
+      {isCustomer ? (
+        <>
+          <Button small icon="sparkles" title="Order all with Sleek" style={{ marginTop: 4 }} onPress={() => router.push({ pathname: '/assistant', params: { jobId: job.id } })} />
+          <Button small variant="ghost" title="Browse Sleek Services" onPress={() => router.push({ pathname: '/shop', params: { jobId: job.id, categoryId: job.categoryId } })} />
+        </>
+      ) : (
+        <Txt v="tiny" muted>
+          The customer can order these through Sleek and have them delivered to you.
+        </Txt>
+      )}
+      <Txt v="tiny" muted>
+        {time(m.at)}
+      </Txt>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 /** Media uploads, notifications, Sleek Services orders and the "me" endpoint. */
-import { serviceItem } from '../../../src/data/seed';
+import { seedSellers, serviceItem, sellerIdFor } from '../../../src/data/seed';
 import * as Esc from '../../../src/domain/escrow';
 import type { Artisan, CartLine, Customer, DeliveryTarget, Order } from '../../../src/domain/types';
 import type { Session } from '../auth';
@@ -7,6 +7,7 @@ import type { Deps } from '../context';
 import { moderateMessage } from '../../../src/domain/moderation';
 import { badRequest, forbidden, notFound, ruleViolation } from '../errors';
 import { newId } from '../ids';
+import { recordLine } from './money';
 import { getJob, getUser, notify, saveUser } from '../repo';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
@@ -71,16 +72,21 @@ export async function markRead(deps: Deps, s: Session, id?: string) {
 }
 
 // ---- Sleek Services orders --------------------------------------------------------
-export const DELIVERY_FEE = 2500;
+/** Each seller's own delivery fee (Section 1a: Sleek sets no prices). Demo sellers come from the shared seed. */
+export function sellerDeliveryFee(sellerId: string): number {
+  return seedSellers().find((x) => x.id === sellerId)?.deliveryFee ?? 0;
+}
 
 /** Totals are always computed on the server from the catalogue — never trusted from the client. */
 export function priceCart(lines: CartLine[]) {
   if (!lines.length) throw badRequest('Your cart is empty.');
   let subtotal = 0;
   let deposit = 0;
+  const sellers = new Set<string>();
   for (const l of lines) {
     const it = serviceItem(l.itemId);
     if (!it) throw badRequest(`Unknown item ${l.itemId}.`);
+    sellers.add(it.sellerId ?? sellerIdFor(it.vendor));
     if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > it.stock) throw badRequest(`Invalid quantity for ${it.name}.`);
     if (it.kind === 'rental') {
       const days = l.rentalDays ?? 1;
@@ -89,7 +95,8 @@ export function priceCart(lines: CartLine[]) {
       deposit += (it.deposit ?? 0) * l.qty;
     } else subtotal += it.price * l.qty;
   }
-  return { subtotal, deposit, deliveryFee: DELIVERY_FEE, total: subtotal + deposit + DELIVERY_FEE };
+  const deliveryFee = [...sellers].reduce((t, id) => t + sellerDeliveryFee(id), 0);
+  return { subtotal, deposit, deliveryFee, total: subtotal + deposit + deliveryFee };
 }
 
 export async function placeOrder(deps: Deps, s: Session, i: { lines: CartLine[]; deliverTo: DeliveryTarget; jobId?: string; address?: string }) {
@@ -131,6 +138,24 @@ export async function updateOrderStatus(deps: Deps, s: Session, id: string, stat
     const labels: Record<string, string> = { confirmed: 'Vendor confirmed your order', dispatched: 'Rider picked up your order', delivered: 'Delivered', returned: 'Rental returned', cancelled: 'Cancelled' };
     const o: Order = { ...row.data, status, timeline: [...row.data.timeline, { at: iso(deps), label: labels[status] }] };
     await deps.db.query('UPDATE orders SET status = $2, data = $3 WHERE id = $1', [id, status, JSON.stringify(o)], c);
+    if (status === 'delivered' && row.data.status !== 'delivered') {
+      // Sleek's commission on each sale line, per seller. Rental deposits are refundable, so they are not sales.
+      const bySeller = new Map<string, { product: number; rental: number }>();
+      for (const l of o.lines) {
+        const it = serviceItem(l.itemId);
+        if (!it) continue;
+        const sid = it.sellerId ?? sellerIdFor(it.vendor);
+        const r = bySeller.get(sid) ?? { product: 0, rental: 0 };
+        if (it.kind === 'rental') r.rental += it.price * l.qty * (l.rentalDays ?? 1);
+        else r.product += it.price * l.qty;
+        bySeller.set(sid, r);
+      }
+      for (const [sid, r] of bySeller) {
+        await recordLine(deps, c, { sourceType: 'order', sourceId: id, lineType: 'product', grossNaira: r.product, payeeId: sid });
+        await recordLine(deps, c, { sourceType: 'order', sourceId: id, lineType: 'rental', grossNaira: r.rental, payeeId: sid });
+      }
+      await recordLine(deps, c, { sourceType: 'order', sourceId: id, lineType: 'delivery_fee', grossNaira: o.deliveryFee, payeeId: o.rider?.id ?? 'rider_unassigned' });
+    }
     await notify(deps, o.userId, `Order ${status}`, `Order #${id.slice(-6).toUpperCase()}: ${labels[status]}.`, `/orders/${id}`, c);
     return o;
   });

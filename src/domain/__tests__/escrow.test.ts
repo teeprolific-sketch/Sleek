@@ -141,7 +141,8 @@ describe('cancellation policy', () => {
 
   it('applies partial refund to escrow', () => {
     const { escrow } = applyCancellation(funded(), 'customer', 'changed plans', NOW + 30 * H);
-    expect(escrow).toMatchObject({ state: 'partially_refunded', refundedToCustomer: 18000, releasedToArtisan: 2000 });
+    // The ₦2,000 cancellation fee is a transaction line: 20% to Sleek, 80% to the artisan.
+    expect(escrow).toMatchObject({ state: 'partially_refunded', refundedToCustomer: 18000, releasedToArtisan: 1600, commission: 400 });
   });
 });
 

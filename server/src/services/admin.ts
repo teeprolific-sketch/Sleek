@@ -95,7 +95,9 @@ export async function metrics(deps: Deps, s: Session) {
   const [m] = await deps.db.query<Record<string, string>>(`
     SELECT
       (SELECT COALESCE(SUM((data->'escrow'->>'amount')::bigint),0) FROM jobs WHERE data->'escrow'->>'state' IN ('held','frozen')) AS in_escrow,
-      (SELECT COALESCE(SUM((data->'escrow'->>'commission')::bigint),0) FROM jobs) AS commission,
+      (SELECT COALESCE(SUM(gross),0) / 100.0 FROM ledger_lines) AS gmv,
+      (SELECT COALESCE(SUM(sleek_commission),0) / 100.0 FROM ledger_lines) AS revenue,
+      (SELECT COALESCE(SUM(reserve),0) / 100.0 FROM ledger_lines) AS guarantee_reserve,
       (SELECT count(*) FROM jobs WHERE status IN ('requested','price_agreed','funded','in_progress','proof_submitted','disputed')) AS active_jobs,
       (SELECT count(*) FROM users WHERE role = 'artisan') AS artisans,
       (SELECT count(*) FROM users WHERE role = 'artisan' AND online) AS online,

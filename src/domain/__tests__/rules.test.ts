@@ -55,7 +55,8 @@ describe('price pool', () => {
   });
 
   it('rejects invalid amounts', () => {
-    expect(() => propose({ offers: [] }, 'artisan', 500, 'o', 't')).toThrow(/minimum/);
+    expect(() => propose({ offers: [] }, 'artisan', 0, 'o', 't')).toThrow(/above ₦0/);
+    expect(() => propose({ offers: [] }, 'artisan', 500, 'o', 't')).not.toThrow(); // Sleek sets no minimum price
     expect(() => propose({ offers: [] }, 'artisan', 1000.5, 'o', 't')).toThrow(/whole/);
   });
 });

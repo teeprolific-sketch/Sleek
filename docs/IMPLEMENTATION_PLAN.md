@@ -539,7 +539,7 @@ This is small and fits with the photo proof work in 1.12, so it moves to Phase 1
   - Options are redo with another artisan, partial refund or full refund.
   - The 14-day claim and appeal windows come from config.
 - **1.23 Admin console:** add the 12G config keys now (commission, lateness credit, loyalty tiers, family limit, unlock thresholds, re-verification interval), even where the features come later, so every value is versioned from day one.
-- **Feature flags for launch** (S1): `sleek_services`, `rider_delivery`, `agencies`, `ugent` and `chat_voice_notes` are all **off** in the launch zone. Teams are rebuilt as crew accounts (12.34).
+- **Feature flags for launch** (S1, decided in D17): `sleek_services`, `rider_delivery`, `agencies` and `ugent` default **on**; `chat_voice_notes` stays off until D3. Teams are rebuilt as crew accounts (12.34).
 
 ## 10. Section 12 mapped to phases
 
@@ -649,6 +649,19 @@ These add to D1 to D10 in section 6. Nothing will be signed up for; each blocked
 - **D19: AI for photo diagnosis, the quote helper and first-line support (12.10, 12.33, 12.42).** Options: Me AI models (if ready), or a hosted vision and language model through the provider interface. The safety rules (no live electrical, gas or heights advice) are enforced by our own allowlist whichever model is used.
 - **D20: Receipts and invoices (12.21).** Is Sleek VAT-registered? Should invoices be issued in the artisan's name for the job, with Sleek's own invoice for the 20%? This needs the accountant's view.
 
+### 12.1 Founder answers (4 December 2026)
+
+| Decision | Answer | What changes in this plan |
+| --- | --- | --- |
+| D11 Tips | **Sleek takes nothing from tips.** | Tips are the one documented exception to Section 1a. They are recorded as `tip` ledger lines with `sleek_commission = 0`. |
+| D12 Ages 16 and 17 | **They can do emergency and night jobs.** | No age filter on the emergency tier (12.8) or night jobs. The vulnerable-person rule (12.40) still sends only top-rated, long-standing artisans, whatever their age. |
+| D15 Family accounts | **Approved.** | Up to 30 members by default (admin can change it). New members need a head's approval for every booking until a head changes their permissions. |
+| D16 Guarantee name | **Customers see "Sleek Protection".** | "Sleek Guarantee" is used only in engineering docs. No customer-facing rename. |
+| D17 Launch flags | **Sleek Services (shop, rentals, riders), agencies and Ugent stay ON at launch.** | Feature flags are still added so each can be switched off in admin if needed, but they default **on**. The ₦2,500 delivery fee and the missing seller ledger lines (M5, M6) must therefore be fixed before launch, in 1.0a. Ugent at launch is a founder override of spec 6.15. |
+| D19 AI | **Claude powers photo diagnosis, the AI quote helper and first-line support.** | Built behind an `AiProvider` interface with a Claude adapter. **Every AI answer that points to work ends with booking a verified Sleek artisan.** The AI never recommends anyone outside Sleek, never gives contact details, and never suggests doing risky work yourself (no live electrical, gas or heights). Only the safe-step allowlist is allowed (for example "check if the breaker has tripped"), followed by "Book a Sleek [trade]". Tests check that every diagnosis returns a Sleek trade and a Book action. |
+| D20 Receipts and invoices | **Sleek is VAT-registered. Invoices work the normal way.** | A standard receipt for every payment and a VAT invoice on request, with Sleek's company name, VAT number, invoice number, date, line items, VAT and total. Sleek's VAT number and rate are config values, never hard-coded. |
+| D13, D14, D18 | Still open | Face-match provider for the arrival selfie, lateness credit amount and funding, weather service. Built behind mocks until decided. |
+
 ## 13. Updated order of work
 
 1. 1.0 Foundations and **1.0a Money v2** (20% on every line, kobo, ledger lines, config, flags)
@@ -667,7 +680,7 @@ These add to D1 to D10 in section 6. Nothing will be signed up for; each blocked
 
 Each step is a small PR with tests. Each PR states which spec sections it closes.
 
-**Waiting for approval before building anything.** Please approve or change:
+**Status:** the founders answered D11, D12, D15, D16, D17, D19 and D20 on 4 December (section 12.1). Building starts with 1.0a. Still open for approval:
 - the conflict fixes in `docs/CURRENT_STATE.md` (M1 to M10, V1 to V7, S1 to S6);
 - decisions D1 to D20;
 - the order of work above.

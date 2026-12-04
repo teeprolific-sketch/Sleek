@@ -1,6 +1,6 @@
 # Customer Terms
 
-_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-04 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 How booking and paying works for customers, what happens with cancellations, refunds, splits and disputes, Sleek Protection, and the rules both sides follow.
 

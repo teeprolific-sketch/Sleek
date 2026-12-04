@@ -1,4 +1,5 @@
 import { defaultFeeType } from '../data/categories';
+import { splitNaira, type LineType } from './money';
 import { emptyPool } from './pricePool';
 import type { Artisan, FeeType, Job, JobFee, TradeFees } from './types';
 
@@ -22,7 +23,6 @@ export const FEE_HELP: Record<FeeType, string> = {
   consultancy: 'For advice, design or planning before the work is priced.',
   inspection: 'For the artisan to come and see the problem before quoting.',
 };
-export const MAX_FEE = 500_000;
 /** A request the artisan never accepts closes after this long. */
 export const ACCEPT_HOURS = 24;
 /** A paid booking fee is refunded if the artisan never replies after accepting. */
@@ -36,13 +36,15 @@ export function tradeFees(artisan: Pick<Artisan, 'fees'>, categoryId: string): T
 export function validateFeeAmount(amount: number, allowZero = false): string | null {
   if (!Number.isFinite(amount) || amount < 0) return 'Enter an amount in naira.';
   if (!allowZero && amount < 1) return 'Enter an amount in naira.';
-  if (amount > MAX_FEE) return `A fee can’t be more than ₦${MAX_FEE.toLocaleString('en-NG')}.`;
+  if (!Number.isSafeInteger(Math.round(amount * 100))) return 'That amount is too large to process.';
   return null;
 }
 
-export function feeSplit(amount: number, rate: number): { commission: number; toArtisan: number } {
-  const commission = Math.round(amount * rate);
-  return { commission, toArtisan: amount - commission };
+export const FEE_LINE: Record<FeeType, LineType> = { booking: 'booking_fee', consultancy: 'consultation_fee', inspection: 'inspection_fee' };
+
+/** Split any fee line: Sleek's commission (rounded down to the kobo) and the professional's share. */
+export function feeSplit(amount: number, rate: number, line: LineType = 'booking_fee'): { commission: number; toArtisan: number } {
+  return splitNaira(line, amount, rate);
 }
 
 export const bookingFeeOf = (job: Pick<Job, 'fees'>) => job.fees?.find((f) => f.type === 'booking');

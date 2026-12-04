@@ -228,7 +228,7 @@ export const setWorkerActive = (deps: Deps, s: Session, workerId: string, active
 export async function earnings(deps: Deps, s: Session) {
   if (s.role !== 'artisan') throw forbidden();
   const [bal] = await deps.db.query<{ balance: string }>('SELECT COALESCE(SUM(amount), 0) AS balance FROM ledger WHERE artisan_id = $1', [s.userId]);
-  const ledger = await deps.db.query('SELECT id, job_id, type, amount::int AS amount, note, created_at FROM ledger WHERE artisan_id = $1 ORDER BY created_at DESC LIMIT 100', [s.userId]);
+  const ledger = await deps.db.query('SELECT id, job_id, type, amount::float8 AS amount, note, created_at FROM ledger WHERE artisan_id = $1 ORDER BY created_at DESC LIMIT 100', [s.userId]);
   const [held] = await deps.db.query<{ held: string }>("SELECT COALESCE(SUM((data->'escrow'->>'amount')::bigint), 0) AS held FROM jobs WHERE artisan_id = $1 AND data->'escrow'->>'state' IN ('held','frozen')", [s.userId]);
   const payouts = (await deps.db.query<{ data: unknown }>('SELECT data FROM payouts WHERE artisan_id = $1 ORDER BY created_at DESC LIMIT 50', [s.userId])).map((r) => r.data);
   return { balance: Number(bal.balance), heldInEscrow: Number(held.held), ledger, payouts };

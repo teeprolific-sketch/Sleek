@@ -13,7 +13,7 @@
 
 import { TERMS_SECTIONS } from './terms';
 
-export const POLICY_VERSION = '2026-12-03c';
+export const POLICY_VERSION = '2026-12-04';
 
 export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -197,11 +197,11 @@ function money(who: Who): PolicySection {
         'Never pay an artisan, seller or rider outside Sleek. Payments outside Sleek are not protected by Sleek Protect Pay or Sleek Protection, and asking for or making them breaks these terms.',
       ],
     };
-  const what = who === 'seller' ? 'every sale and rental fee' : who === 'rider' ? 'every delivery fee' : 'every booking fee, inspection fee, consultancy fee and job payment';
+  const what = who === 'seller' ? 'every sale and rental fee' : who === 'rider' ? 'every delivery fee' : 'every booking fee, inspection fee, consultancy fee, job payment and cancellation fee paid to you';
   return {
     heading: 'Money: your prices, Sleek’s 20% and your payouts',
     body: [
-      who === 'seller' ? 'You set your own prices, stock and rental deposits.' : who === 'rider' ? 'Delivery fees are set by Sleek and shown before you accept.' : 'You set your own fees. For each trade you choose a booking fee (₦0 means none), and in each chat you can ask for an inspection or consultancy fee and agree it with the customer. Job prices are agreed in the price pool. Sleek never sets your price, but may suggest typical prices and can set default fees for a trade.',
+      who === 'seller' ? 'You set your own prices, stock, rental deposits and delivery fee (₦0 means free delivery).' : who === 'rider' ? 'Delivery fees are set by each seller, never by Sleek, and shown before you accept.' : 'You set your own fees. For each trade you choose a booking fee (₦0 means none), and in each chat you can ask for an inspection or consultancy fee and agree it with the customer. Job prices are agreed in the price pool. Sleek never sets your price or any fee amount. It may suggest typical prices and which kind of fee a trade usually charges, but every amount is yours to set.',
       `Sleek takes 20% of ${what} on Sleek as its commission. You receive the other 80%.${who === 'artisan' || who === 'team' || who === 'agency' ? ' Tips are 100% yours.' : ''} Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.`,
       'If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.',
       'Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].',

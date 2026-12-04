@@ -16,6 +16,7 @@ type Filter = 'all' | 'in' | 'out';
 const TYPE_LABEL: Record<LedgerEntry['type'], string> = {
   escrow_release: 'Job payment',
   tip: 'Tip',
+  sale: 'Sale',
   referral_bonus: 'Referral bonus',
   cancellation_fee: 'Late-cancellation fee',
   payout: 'Payout',

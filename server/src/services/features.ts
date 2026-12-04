@@ -29,6 +29,7 @@ import { newId } from '../ids';
 import { adminIds, audit, capacityJobs, getArtisan, getJob, getUser, listArtisans, notify, saveJob, saveUser, systemMessage } from '../repo';
 import { publicArtisan, requestPayout } from './artisans';
 import { issueRefund, jobView } from './jobs';
+import { recordLine } from './money';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
@@ -114,6 +115,7 @@ export async function creditTip(deps: Deps, c: PoolClient, reference: string, jo
   tl(deps, job, `Customer added a ${naira(amount)} tip`, 'customer');
   await saveJob(deps, job, c);
   await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'tip', $4, $5)", [newId('led'), job.artisanId, jobId, amount, `Tip: ${job.title}`], c);
+  await recordLine(deps, c, { sourceType: 'job', sourceId: jobId, lineType: 'tip', grossNaira: amount, payeeId: job.artisanId }); // Sleek takes nothing from tips (D11)
   await notify(deps, job.artisanId, 'You received a tip 🎉', `${naira(amount)} tip for “${job.title}”. Tips are 100% yours.`, '/earnings', c, 'payments');
   return 'tip_credited';
 }

@@ -14,6 +14,7 @@ import { moderateMessage } from '../../../src/domain/moderation';
 import * as Pool from '../../../src/domain/pricePool';
 import { isTrusted } from '../../../src/domain/trust';
 import { creditTip, qualifyReferral } from './features';
+import { commissionRate, recordLine } from './money';
 import type { Artisan, CapturedMedia, Customer, Dispute, DisputeOutcome, DisputeReason, Job, Review, TimeWindow, UploadPurpose } from '../../../src/domain/types';
 import type { Deps } from '../context';
 import { badRequest, conflict, forbidden, notFound, ruleViolation } from '../errors';
@@ -433,11 +434,12 @@ export async function submitProof(deps: Deps, s: Session, jobId: string, mediaId
 /** Release escrow to the artisan. The ledger's unique (job_id, type) index makes double release impossible. */
 async function releaseInTx(deps: Deps, c: PoolClient, job: Job, reason: 'customer_approved' | 'auto_release') {
   const artisan = await getArtisan(deps, job.artisanId, c, true);
-  job.escrow = Esc.release(job.escrow, isTrusted(artisan, deps.now()), reason, iso(deps));
+  job.escrow = Esc.release(job.escrow, isTrusted(artisan, deps.now()), reason, iso(deps), await commissionRate(deps, c));
   job.status = 'completed';
   addTimeline(deps, job, reason === 'auto_release' ? 'No response from customer — payment auto-released' : 'Customer approved — payment released', 'system');
   await saveJob(deps, job, c);
   await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'escrow_release', $4, $5)", [newId('led'), artisan.id, job.id, job.escrow.releasedToArtisan, job.title], c);
+  await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: 'job', grossNaira: job.escrow.amount, payeeId: artisan.id });
   artisan.stats = { ...artisan.stats, completedJobs: artisan.stats.completedJobs + 1 };
   await saveUser(deps, artisan, c);
   await qualifyReferral(deps, c, artisan.id, 'artisan', artisan.stats.completedJobs);
@@ -488,7 +490,7 @@ export async function cancelJob(deps: Deps, s: Session, jobId: string, reason: s
     const party: 'customer' | 'artisan' | 'admin' = opts.system ? 'admin' : partyOf(job, s);
     let applied;
     try {
-      applied = Esc.applyCancellation(job, party, reason, deps.now());
+      applied = Esc.applyCancellation(job, party, reason, deps.now(), await commissionRate(deps, c));
     } catch (e) {
       if (e instanceof Esc.EscrowRuleError) throw ruleViolation(e.message, 'cannot_cancel');
       throw e;
@@ -501,7 +503,8 @@ export async function cancelJob(deps: Deps, s: Session, jobId: string, reason: s
     addTimeline(deps, job, `Cancelled by ${party}: ${reason}`, party === 'admin' ? 'system' : party);
     await saveJob(deps, job, c);
     if (applied.record.artisanCompensation > 0) {
-      await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'cancellation_fee', $4, $5)", [newId('led'), job.artisanId, job.id, applied.record.artisanCompensation, `Late cancellation: ${job.title}`], c);
+      await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'cancellation_fee', $4, $5)", [newId('led'), job.artisanId, job.id, applied.escrow.releasedToArtisan ?? 0, `Late cancellation: ${job.title}`], c);
+      await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: 'cancellation_fee', grossNaira: applied.record.artisanCompensation, payeeId: job.artisanId });
     }
     if (q.trustPenalty) {
       const a = await getArtisan(deps, job.artisanId, c, true);
@@ -616,7 +619,7 @@ export async function resolveDispute(deps: Deps, s: Session, disputeId: string, 
     const artisan = await getArtisan(deps, job.artisanId, c, true);
     const share = outcome === 'release_to_artisan' ? 1 : outcome === 'refund_customer' ? 0 : Math.min(1, Math.max(0, artisanShare));
     const chargeRef = job.escrow.paymentRef;
-    job.escrow = Esc.resolveDisputeEscrow(job.escrow, share, isTrusted(artisan, deps.now()), iso(deps));
+    job.escrow = Esc.resolveDisputeEscrow(job.escrow, share, isTrusted(artisan, deps.now()), iso(deps), await commissionRate(deps, c));
     job.status = 'resolved';
     addTimeline(deps, job, 'Dispute resolved by Sleek', 'admin');
     await saveJob(deps, job, c);
@@ -624,6 +627,7 @@ export async function resolveDispute(deps: Deps, s: Session, disputeId: string, 
     await deps.db.query("UPDATE disputes SET status = 'resolved', data = $2 WHERE id = $1", [disputeId, JSON.stringify(d)], c);
     if (job.escrow.releasedToArtisan) {
       await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'escrow_release', $4, $5)", [newId('led'), artisan.id, job.id, job.escrow.releasedToArtisan, `Dispute resolution: ${job.title}`], c);
+      await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: 'job', grossNaira: job.escrow.releasedToArtisan + (job.escrow.commission ?? 0), payeeId: artisan.id });
     }
     artisan.stats = share < 0.5 ? { ...artisan.stats, disputesLost: artisan.stats.disputesLost + 1 } : { ...artisan.stats, completedJobs: artisan.stats.completedJobs + 1 };
     await saveUser(deps, artisan, c);

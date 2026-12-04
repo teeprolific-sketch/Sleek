@@ -103,7 +103,7 @@ import type {
   PolicyConsent,
 } from '../domain/types';
 import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/activation';
-import { bookingFeeOf, chatOpen, FEE_LABEL, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees, validateFeeAmount } from '../domain/fees';
+import { bookingFeeOf, chatOpen, FEE_LABEL, FEE_LINE, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees, validateFeeAmount } from '../domain/fees';
 import { checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
@@ -189,9 +189,8 @@ export const DEFAULT_CONFIG: PlatformConfig = {
   commissionRate: Esc.COMMISSION_RATE,
   offAppStrikesToSuspend: 5,
   autoReleaseHours: { ...Esc.AUTO_RELEASE_HOURS },
-  protectionDays: 7,
+  protectionDays: 14,
   protectionCap: 50_000,
-  deliveryFee: 2500,
 };
 
 /** Who is acting in the admin console. Never persisted and never set by the mobile app. */
@@ -393,6 +392,8 @@ export interface Actions {
   updateProduct(id: ID, p: Partial<Pick<ServiceItem, 'price' | 'stock' | 'status' | 'description'>>): Result;
   sellerConfirmOrder(orderId: ID): Result;
   setSellerPayoutAccount(acct: PayoutAccount): void;
+  /** The seller sets their own delivery fee per order (₦0 = free delivery). */
+  setSellerDeliveryFee(amount: number): Result;
 
   // Sleek Services delivery partners
   setVehicle(v: NonNullable<Courier['vehicle']>): Result;
@@ -749,7 +750,7 @@ export const useStore = create<State>()(
         const j = job(jobId);
         const f = j?.fees?.find((x) => x.id === feeId);
         if (!j || !f || f.status !== 'held') return;
-        const { commission, toArtisan } = feeSplit(f.amount, rate());
+        const { commission, toArtisan } = feeSplit(f.amount, rate(), FEE_LINE[f.type]);
         const at = nowIso();
         patchFee(jobId, feeId, () => ({ status: 'released', releasedAt: at, commission, toArtisan }));
         patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} released to the artisan (${why})`, 'system') }));
@@ -1409,10 +1410,10 @@ export const useStore = create<State>()(
           try {
             settleFeesOnClose(jobId, `cancelled by the ${party}`);
             const q = Esc.quoteCancellation(j, party, Date.now());
-            const { escrow, record } = Esc.applyCancellation(j, party, reason, Date.now());
+            const { escrow, record } = Esc.applyCancellation(j, party, reason, Date.now(), rate());
             patchJob(jobId, (x) => ({ status: 'cancelled', escrow, cancellation: record, timeline: timeline(x, `Cancelled by ${party}: ${reason}`, party) }));
             if (record.artisanCompensation > 0) {
-              set((s) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: record.artisanCompensation, at: nowIso(), note: `Late cancellation: ${j.title}` }, ...s.ledger] }));
+              set((s) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: escrow.releasedToArtisan ?? 0, at: nowIso(), note: `Late cancellation: ${j.title}` }, ...s.ledger] }));
             }
             if (q.trustPenalty) patchArtisan(j.artisanId, (a) => ({ stats: { ...a.stats, cancelledByArtisan: a.stats.cancelledByArtisan + 1 } }));
             sys(jobId, `Job cancelled by the ${party}. ${record.refundAmount ? `${naira(record.refundAmount)} refunded to the customer.` : 'No payment was taken.'}`);
@@ -1769,7 +1770,7 @@ export const useStore = create<State>()(
           if (isSuspended(userId)) return fail(SUSPENDED);
           const unavailable = lines.find((l) => { const it = get().products.find((x) => x.id === l.itemId); return !it || it.status === 'unlisted' || sellerById(it.sellerId ?? '')?.suspended; });
           if (unavailable) return fail('Something in your cart is no longer available. Remove it and try again.');
-          const totals = cartTotals(lines, get().products, get().platformConfig?.deliveryFee);
+          const totals = cartTotals(lines, get().products, get().sellers);
           const id = uid('ord');
           if (isOffline()) return fail(OFFLINE);
           const res = await payments.payOrder({ orderId: id, amount: totals.total, method });
@@ -2162,8 +2163,16 @@ export const useStore = create<State>()(
           if (!sel || !o) return fail('Order not found.');
           if (o.status !== 'placed') return fail('This order is already confirmed.');
           set((st) => ({ orders: st.orders.map((x) => (x.id === orderId ? { ...x, status: 'confirmed', confirmedAt: nowIso(), timeline: [...x.timeline, { at: nowIso(), label: `${sel.businessName} packed your order. Finding a Sleek rider` }] } : x)) }));
-          for (const cr of get().couriers.filter((x) => x.online && readyForWork(x))) notify(cr.id, 'New delivery request', `Pickup at ${sel.businessName}, ${sel.area}. Delivery fee ${naira(Math.round(o.deliveryFee * (1 - rate())))} for you.`, '/rider', 'orders');
+          for (const cr of get().couriers.filter((x) => x.online && readyForWork(x))) notify(cr.id, 'New delivery request', `Pickup at ${sel.businessName}, ${sel.area}. Delivery fee ${naira(feeSplit(o.deliveryFee, rate(), 'delivery_fee').toArtisan)} for you.`, '/rider', 'orders');
           notify(o.userId, 'Order confirmed', `${sel.businessName} packed order #${orderId.slice(-6).toUpperCase()}.`, `/orders/${orderId}`, 'payments');
+          return ok(undefined);
+        },
+        setSellerDeliveryFee: (amount) => {
+          const sel = sellerById(me().userId ?? '');
+          if (!sel) return fail('Only sellers can set a delivery fee.');
+          const err = validateFeeAmount(amount, true);
+          if (err) return fail(err);
+          set((st) => ({ sellers: st.sellers.map((x) => (x.id === sel.id ? { ...x, deliveryFee: Math.round(amount) } : x)) }));
           return ok(undefined);
         },
         setSellerPayoutAccount: (acct) => set((st) => ({ sellers: st.sellers.map((x) => (x.id === st.session.userId ? { ...x, payoutAccount: acct } : x)), couriers: st.couriers.map((x) => (x.id === st.session.userId ? { ...x, payoutAccount: acct } : x)) })),
@@ -2220,11 +2229,19 @@ export const useStore = create<State>()(
           if (!cr || !o || o.rider?.id !== cr.id) return fail('This isn’t your delivery.');
           if (o.status !== 'dispatched') return fail('Pick it up first.');
           const at = nowIso();
-          const { toArtisan: earned } = feeSplit(o.deliveryFee, rate());
+          const { toArtisan: earned } = feeSplit(o.deliveryFee, rate(), 'delivery_fee');
+          // Each seller earns their sales minus Sleek's commission (product and rental lines; rental deposits are refundable, not sales).
+          const saleLines: LedgerEntry[] = [];
+          for (const [sellerId, sale] of orderSalesBySeller(o, get().products)) {
+            const { toArtisan } = feeSplit(sale.products, rate(), 'product');
+            const { toArtisan: rent } = feeSplit(sale.rentals, rate(), 'rental');
+            if (toArtisan + rent > 0) saleLines.push({ id: uid('led'), artisanId: sellerId, type: 'sale', amount: toArtisan + rent, at, note: `Order #${orderId.slice(-6).toUpperCase()}` });
+          }
           set((st) => ({
             orders: st.orders.map((x) => (x.id === orderId ? { ...x, status: 'delivered', deliveredAt: at, timeline: [...x.timeline, { at, label: 'Delivered' }] } : x)),
-            ledger: [{ id: uid('led'), artisanId: cr.id, type: 'delivery_fee', amount: earned, at, note: `Delivery #${orderId.slice(-6).toUpperCase()}` }, ...st.ledger],
+            ledger: [...(earned > 0 ? [{ id: uid('led'), artisanId: cr.id, type: 'delivery_fee' as const, amount: earned, at, note: `Delivery #${orderId.slice(-6).toUpperCase()}` }] : []), ...saleLines, ...st.ledger],
           }));
+          for (const l of saleLines) notify(l.artisanId, 'Sale paid', `${naira(l.amount)} for order #${orderId.slice(-6).toUpperCase()} is in your earnings.`, '/seller', 'payments');
           patchCourier(cr.id, (x) => ({ deliveries: x.deliveries + 1 }));
           notify(o.userId, 'Order delivered', `Order #${orderId.slice(-6).toUpperCase()} was delivered.`, `/orders/${orderId}`, 'orders');
           return ok(undefined);
@@ -2352,7 +2369,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 11,
+      version: 12,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2381,7 +2398,7 @@ export const useStore = create<State>()(
         const fresh = initialData();
         const session = prev.session?.role === 'admin' ? {} : prev.session;
         const jobs = version < 4 ? fresh.jobs.concat((prev.jobs ?? []).filter((j) => !fresh.jobs.some((f) => f.id === j.id))) : prev.jobs;
-        return { ...fresh, ...prev, jobs, session, couriers: prev.couriers ?? fresh.couriers, sellers: prev.sellers ?? fresh.sellers, products: prev.products ?? fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
+        return { ...fresh, ...prev, jobs, session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ?? fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
       },
     },
   ),
@@ -2391,20 +2408,38 @@ export const useStore = create<State>()(
 // Selectors & derived helpers
 // ---------------------------------------------------------------------------
 
-export const DELIVERY_FEE = 2500;
+/** Product and rental sales in an order, per seller (naira). Deposits are excluded: they are refunded. */
+export function orderSalesBySeller(o: Pick<Order, 'lines'>, items: ServiceItem[]): Map<string, { products: number; rentals: number }> {
+  const out = new Map<string, { products: number; rentals: number }>();
+  for (const l of o.lines) {
+    const it = items.find((x) => x.id === l.itemId);
+    if (!it?.sellerId) continue;
+    const r = out.get(it.sellerId) ?? { products: 0, rentals: 0 };
+    if (it.kind === 'rental') r.rentals += it.price * l.qty * (l.rentalDays ?? 1);
+    else r.products += it.price * l.qty;
+    out.set(it.sellerId, r);
+  }
+  return out;
+}
 
-export function cartTotals(lines: CartLine[], items: ServiceItem[] = useStore.getState().products, deliveryFeeOverride?: number) {
+/**
+ * Cart totals. Each seller sets their own delivery fee (Section 1a: Sleek sets no prices).
+ * An order from several sellers adds each seller's fee once.
+ */
+export function cartTotals(lines: CartLine[], items: ServiceItem[] = useStore.getState().products, sellers: Seller[] = useStore.getState().sellers) {
   let subtotal = 0;
   let deposit = 0;
+  const sellerIds = new Set<string>();
   for (const l of lines) {
     const it = items.find((x) => x.id === l.itemId);
     if (!it) continue;
+    if (it.sellerId) sellerIds.add(it.sellerId);
     if (it.kind === 'rental') {
       subtotal += it.price * l.qty * (l.rentalDays ?? 1);
       deposit += (it.deposit ?? 0) * l.qty;
     } else subtotal += it.price * l.qty;
   }
-  const deliveryFee = lines.length ? deliveryFeeOverride ?? DELIVERY_FEE : 0;
+  const deliveryFee = [...sellerIds].reduce((t, id) => t + (sellers.find((x) => x.id === id)?.deliveryFee ?? 0), 0);
   return { subtotal, deposit, deliveryFee, total: subtotal + deposit + deliveryFee };
 }
 

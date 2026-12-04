@@ -13,6 +13,7 @@ import * as guarantor from './services/guarantor';
 import * as feat from './services/features';
 import * as jobs from './services/jobs';
 import * as misc from './services/misc';
+import * as money from './services/money';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -342,6 +343,15 @@ export function buildApp(deps: Deps): FastifyInstance {
   // ---- admin ----------------------------------------------------------------------------
   const ADM = { preHandler: auth(['admin']) };
   app.get('/v1/admin/metrics', ADM, async (req) => admin.metrics(deps, sess(req)));
+  app.get('/v1/admin/revenue', ADM, async (req) => {
+    const q = P(z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional() }), req.query);
+    return money.revenueReport(deps, sess(req), q.from, q.to);
+  });
+  app.post('/v1/admin/config/rate', ADM, async (req) => {
+    const b = P(z.object({ key: z.enum(['commission_bps', 'guarantee_reserve_bps']), bps: z.number().int().min(0).max(10_000), reason: z.string().min(3).max(500) }), req.body);
+    return money.setRate(deps, sess(req), b.key, b.bps, b.reason);
+  });
+  app.get('/v1/admin/flags', ADM, async (req) => money.listFlags(deps, sess(req)));
   app.get('/v1/admin/verifications', ADM, async (req) => admin.verificationQueue(deps, sess(req)));
   app.post('/v1/admin/verifications/decision', ADM, async (req) => {
     const b = P(z.object({ artisanId: id, workerId: id.optional(), categoryId: z.string(), decision: z.enum(['approved', 'rejected', 'needs_more']), quality: z.number().min(1).max(5).optional(), note: z.string().max(500).default(''), certificateChecked: z.boolean().optional() }), req.body);

@@ -1,6 +1,6 @@
 # Sleek Services Seller Terms
 
-_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-04 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For sellers on Sleek Services: verification, listings, orders and handover, Sleek’s 20%, returns, rentals, refunds, splits, disputes and penalties.
 
@@ -78,7 +78,7 @@ For sellers on Sleek Services: verification, listings, orders and handover, Slee
 
 ## Money: your prices, Sleek’s 20% and your payouts
 
-- You set your own prices, stock and rental deposits.
+- You set your own prices, stock, rental deposits and delivery fee (₦0 means free delivery).
 - Sleek takes 20% of every sale and rental fee on Sleek as its commission. You receive the other 80%. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
 - If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.
 - Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].

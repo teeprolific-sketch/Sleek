@@ -2,7 +2,7 @@ import { Redirect, router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Banner, Button, Card, EmptyState, Icon, IconButton, KeyValue, Pill, Row, Screen, Segmented, Stat, Txt } from '../../components/ui';
+import { Banner, Button, Card, EmptyState, Field, Icon, IconButton, KeyValue, Pill, Row, Screen, Segmented, Stat, Txt } from '../../components/ui';
 import { useMySeller, useStore, useUnreadCount } from '../../store';
 import { space, useTheme } from '../../theme';
 import { day, naira, time } from '../../utils/format';
@@ -21,6 +21,8 @@ export default function SellerHome() {
   const rate = useStore((s) => s.platformConfig?.commissionRate ?? 0.2);
   const confirm = useStore((s) => s.sellerConfirmOrder);
   const updateProduct = useStore((s) => s.updateProduct);
+  const setDeliveryFee = useStore((s) => s.setSellerDeliveryFee);
+  const [fee, setFee] = useState(String(me?.deliveryFee ?? 0));
   const tick = useStore((s) => s.tick);
   const [tab, setTab] = useState<Tab>('orders');
   useEffect(() => {
@@ -71,6 +73,26 @@ export default function SellerHome() {
         <Txt v="tiny" muted>
           Paid to {me.payoutAccount ? `${me.payoutAccount.bankName} ••${me.payoutAccount.accountNumberLast4}` : 'your bank (add it in Profile)'} once each delivery is confirmed.
         </Txt>
+      </Card>
+      <Card style={{ marginTop: space.sm }}>
+        <Txt v="bodyStrong">Your delivery fee</Txt>
+        <Txt v="tiny" muted>
+          You set it. Customers see it before they pay, once per order from your store. Enter 0 for free delivery. The Sleek rider who delivers earns it, after Sleek's {Math.round(rate * 100)}% commission.
+        </Txt>
+        <Row gap={space.sm} style={{ marginTop: space.sm, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Fee per order (₦)" value={fee} onChangeText={(t) => setFee(t.replace(/[^\d]/g, ''))} keyboardType="number-pad" accessibilityLabel="Delivery fee per order in naira" />
+          </View>
+          <Button
+            title="Save"
+            variant="secondary"
+            small
+            onPress={() => {
+              const r = setDeliveryFee(Number(fee || 0));
+              showMessage(r.ok ? 'Delivery fee saved' : 'Could not save', r.ok ? `Customers now see ${naira(Number(fee || 0))} delivery from your store.` : r.error);
+            }}
+          />
+        </Row>
       </Card>
 
       <View style={{ marginTop: space.lg }}>

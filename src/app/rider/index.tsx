@@ -1,4 +1,5 @@
 import { Redirect, router } from 'expo-router';
+import { feeSplit } from '../../domain/fees';
 import React, { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
@@ -78,7 +79,7 @@ export default function RiderHome() {
             <KeyValue k="Pick up from" v={`${sellerOf(current.lines[0].itemId)?.businessName ?? 'Seller'}, ${sellerOf(current.lines[0].itemId)?.area ?? ''}`} />
             <KeyValue k="Deliver to" v={current.deliveryAddress} />
             <KeyValue k="Items" v={current.lines.map((l) => `${l.qty} × ${products.find((p) => p.id === l.itemId)?.name ?? 'item'}`).join(', ')} />
-            <KeyValue k="You earn" v={naira(Math.round(current.deliveryFee * (1 - rate)))} strong />
+            <KeyValue k="You earn" v={naira(feeSplit(current.deliveryFee, rate, 'delivery_fee').toArtisan)} strong />
             {current.status === 'confirmed' ? <Button title="Picked up from seller" icon="cube-outline" style={{ marginTop: space.sm }} onPress={() => run(a.picked(current.id))} /> : <Button title="Delivered" icon="checkmark-done-outline" style={{ marginTop: space.sm }} onPress={() => run(a.delivered(current.id))} />}
           </Card>
           {(() => {
@@ -105,7 +106,7 @@ export default function RiderHome() {
                     </Txt>
                   </View>
                   <Txt v="bodyStrong" color={c.success}>
-                    {naira(Math.round(o.deliveryFee * (1 - rate)))}
+                    {naira(feeSplit(o.deliveryFee, rate, 'delivery_fee').toArtisan)}
                   </Txt>
                 </Row>
                 <Button small title="Accept delivery" icon="checkmark" style={{ marginTop: space.sm }} disabled={!!current} onPress={() => run(a.accept(o.id))} />
@@ -125,7 +126,7 @@ export default function RiderHome() {
               <Txt v="small" style={{ flex: 1 }}>
                 #{o.id.slice(-6).toUpperCase()} · {o.deliveryAddress.split(',').slice(-1)[0]?.trim()}
               </Txt>
-              <Txt v="small">{naira(Math.round(o.deliveryFee * (1 - rate)))}</Txt>
+              <Txt v="small">{naira(feeSplit(o.deliveryFee, rate, 'delivery_fee').toArtisan)}</Txt>
             </Row>
           ))}
         </Section>

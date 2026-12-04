@@ -1,3 +1,4 @@
+import { DEFAULT_COMMISSION_BPS, splitNaira } from './money';
 import type { CancellationRecord, Escrow, Job, JobSize, JobStatus } from './types';
 
 /**
@@ -12,7 +13,8 @@ import type { CancellationRecord, Escrow, Job, JobSize, JobStatus } from './type
  *   requested ─(artisan declines)→ declined
  */
 
-export const COMMISSION_RATE = 0.2; // Sleek commission: 20% of the artisan side
+/** Sleek commission: 20% of every transaction line (Section 1a). The live value comes from config. */
+export const COMMISSION_RATE = DEFAULT_COMMISSION_BPS / 10_000;
 /** Kept for API compatibility: Trusted artisans pay the same 20%. */
 export const TRUSTED_COMMISSION_RATE = COMMISSION_RATE;
 
@@ -72,8 +74,8 @@ export function autoReleaseAt(submittedAt: string, size: JobSize): string {
 
 export function commissionFor(amount: number, trusted: boolean, rateOverride?: number): { commission: number; payout: number } {
   const rate = rateOverride ?? (trusted ? TRUSTED_COMMISSION_RATE : COMMISSION_RATE);
-  const commission = Math.round(amount * rate);
-  return { commission, payout: amount - commission };
+  const { commission, toArtisan } = splitNaira('job', amount, rate);
+  return { commission, payout: toArtisan };
 }
 
 /** Location is shown to the artisan only after escrow is funded (and hidden again if the job is cancelled). */
@@ -136,6 +138,7 @@ export interface CancellationQuote {
  * - Before escrow: free, nothing to refund.
  * - Customer cancels after funding, ≥24h before start: 100% refund.
  * - Customer cancels after funding, <24h before start: 90% refund, 10% to artisan for the reserved slot.
+ *   That 10% is a cancellation fee line, so Sleek's usual commission applies to it (Section 1a).
  * - Artisan cancels after funding: 100% refund, artisan trust penalty.
  * - Once work has started, cancellation is not possible — open a dispute instead.
  */
@@ -174,18 +177,19 @@ export function quoteCancellation(job: Job, by: 'customer' | 'artisan', now: num
   };
 }
 
-export function applyCancellation(job: Job, by: 'customer' | 'artisan' | 'admin', reason: string, now: number): { escrow: Escrow; record: CancellationRecord } {
+export function applyCancellation(job: Job, by: 'customer' | 'artisan' | 'admin', reason: string, now: number, rate = COMMISSION_RATE): { escrow: Escrow; record: CancellationRecord } {
   const q = by === 'admin' ? { allowed: true, refundAmount: job.escrow.amount, artisanCompensation: 0 } : quoteCancellation(job, by, now);
   if (!q.allowed) throw new EscrowRuleError((q as CancellationQuote).reason ?? 'Cancellation not allowed.');
   const at = new Date(now).toISOString();
+  const fee = splitNaira('cancellation_fee', q.artisanCompensation, rate);
   const escrow: Escrow =
     job.escrow.state === 'held'
       ? {
           ...job.escrow,
           state: q.artisanCompensation > 0 ? 'partially_refunded' : 'refunded',
           refundedToCustomer: q.refundAmount,
-          releasedToArtisan: q.artisanCompensation,
-          commission: 0,
+          releasedToArtisan: fee.toArtisan,
+          commission: fee.commission,
           releasedAt: at,
         }
       : job.escrow;

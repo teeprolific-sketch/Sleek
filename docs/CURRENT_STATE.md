@@ -373,3 +373,5 @@ Nothing in the app charges a subscription or sells a paid premium tier, warranty
   - public status page.
 
 The mapping to phases and milestones is in `docs/IMPLEMENTATION_PLAN.md`, sections 9 to 13.
+
+> **Founder answers, 4 December 2026:** M1 (tips) is settled: Sleek takes nothing from tips. S1 is settled: Services, riders, agencies and Ugent stay on at launch. Customers keep seeing "Sleek Protection". Professionals aged 16 and 17 can do emergency and night jobs. Full list: `docs/IMPLEMENTATION_PLAN.md` section 12.1.

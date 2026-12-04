@@ -26,9 +26,9 @@ export default function Cart() {
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [loading, setLoading] = useState(false);
   const products = useStore((s) => s.products);
-  const fee = useStore((s) => s.platformConfig?.deliveryFee);
+  const sellers = useStore((s) => s.sellers);
   const serviceItem = (id: string) => products.find((p) => p.id === id);
-  const totals = cartTotals(cart, products, fee);
+  const totals = cartTotals(cart, products, sellers);
 
   const linkable = useMemo(() => jobs.filter((j) => j.customerId === user?.id && isLocationDisclosed(j) && ['funded', 'in_progress'].includes(j.status)), [jobs, user?.id]);
   const linkedJob = jobs.find((j) => j.id === jobId);

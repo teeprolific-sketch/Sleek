@@ -1,6 +1,6 @@
 # Sleek Delivery Partner Terms
 
-_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-04 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For riders and drivers: verification, safe handling, timing, Sleek’s 20% of delivery fees, cancellations, lost or damaged items, disputes and penalties.
 
@@ -72,7 +72,7 @@ For riders and drivers: verification, safe handling, timing, Sleek’s 20% of de
 
 ## Money: your prices, Sleek’s 20% and your payouts
 
-- Delivery fees are set by Sleek and shown before you accept.
+- Delivery fees are set by each seller, never by Sleek, and shown before you accept.
 - Sleek takes 20% of every delivery fee on Sleek as its commission. You receive the other 80%. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
 - If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.
 - Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].

@@ -81,7 +81,8 @@ describe('trust rules on the server', () => {
     assert.equal(r.body.status, 'cancelled');
     assert.deepEqual(h.gw.refunds.slice(before).map((x) => x.amount), [27000]);
     const earn = await h.call('GET', '/v1/earnings', musa);
-    assert.ok(earn.body.ledger.some((l: any) => l.type === 'cancellation_fee' && l.amount === 3000));
+    // The ₦3,000 cancellation fee is a transaction line: the artisan gets 80% (Section 1a).
+    assert.ok(earn.body.ledger.some((l: any) => l.type === 'cancellation_fee' && l.amount === 2400));
   });
 
   it('freezes escrow on dispute; admin split refunds the customer and pays the artisan', async () => {

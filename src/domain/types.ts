@@ -434,6 +434,8 @@ export interface Seller {
   consents?: PolicyConsent[];
   /** True when the seller says they aren't registered with CAC yet (allowed, but flagged for review). */
   cacPending?: boolean;
+  /** The seller's own delivery fee per order (naira). Sleek sets no delivery price; 0 or unset means free delivery. */
+  deliveryFee?: number;
   phoneVerified?: boolean;
   emailVerified?: boolean;
 }
@@ -530,7 +532,8 @@ export interface PlatformConfig {
   autoReleaseHours: { short: number; normal: number; large: number };
   protectionDays: number;
   protectionCap: number;
-  deliveryFee: number;
+  /** Retired: sellers now set their own delivery fee (Section 1a). Kept so old saved settings still load. */
+  deliveryFee?: number;
   /** Sleek's fee type per trade, overriding the built-in default. */
   tradeFeeTypes?: Record<ID, FeeType>;
 }
@@ -949,7 +952,7 @@ export interface LedgerEntry {
   id: ID;
   artisanId: ID;
   jobId?: ID;
-  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee';
+  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee' | 'sale';
   amount: number; // positive credit, negative debit
   at: ISODate;
   note: string;

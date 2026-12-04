@@ -57,7 +57,6 @@ export default function LiveAgent() {
   const products = useStore((s) => s.products);
   const sellers = useStore((s) => s.sellers);
   const placeOrder = useStore((s) => s.placeOrder);
-  const fee = useStore((s) => s.platformConfig?.deliveryFee);
   const [text, setText] = useState(job?.materials?.map((l) => `${l.qty} ${l.name}`).join('\n') ?? '');
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [deliverTo, setDeliverTo] = useState<'customer' | 'artisan'>(job && isLocationDisclosed(job) ? 'artisan' : 'customer');
@@ -72,7 +71,7 @@ export default function LiveAgent() {
   };
   const found = (matches ?? []).filter((m) => m.item);
   const cart: CartLine[] = found.map((m) => ({ itemId: m.item!.id, qty: m.qty }));
-  const totals = cartTotals(cart, products, fee);
+  const totals = cartTotals(cart, products, sellers);
   const canArtisan = !!job && isLocationDisclosed(job);
 
   const order = async () => {

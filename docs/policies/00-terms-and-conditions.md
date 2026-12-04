@@ -1,6 +1,6 @@
 # Sleek Terms and Conditions
 
-_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-04 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 The general rules for everyone who uses Sleek: who can use it, what Sleek is and isn’t, accounts, payments and Sleek Protect Pay, content, conduct, AI features, liability, complaints and law. Your account’s own terms add the detail.
 

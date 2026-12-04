@@ -480,6 +480,8 @@ export function seedSellers(): Seller[] {
       storeLive: true,
       avatarColor: ['#0EA5E9', '#0284C7', '#0B3D91', '#0369A1'][i % 4],
       payoutAccount: { bankName: ['GTBank', 'Access Bank', 'Zenith Bank', 'UBA'][i % 4], accountNumberLast4: String(3000 + i * 13).slice(-4), accountName: o.name, verified: true },
+      /** Demo data: each seller's own delivery fee. */
+      deliveryFee: [2500, 2000, 3000, 1500][i % 4],
     } satisfies Seller;
   });
 }

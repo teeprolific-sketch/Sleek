@@ -2,8 +2,10 @@
 
 export function naira(amount: number): string {
   const sign = amount < 0 ? '-' : '';
-  const whole = Math.round(Math.abs(amount)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${sign}₦${whole}`;
+  const kobo = Math.round(Math.abs(amount) * 100);
+  const whole = Math.floor(kobo / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const k = kobo % 100;
+  return `${sign}₦${whole}${k ? `.${String(k).padStart(2, '0')}` : ''}`;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

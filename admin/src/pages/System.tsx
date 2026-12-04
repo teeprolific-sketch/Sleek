@@ -69,7 +69,7 @@ export function Settings() {
   const cfg = useStore((s) => s.platformConfig) ?? DEFAULT_CONFIG;
   const role = useRole();
   const edit = can(role, 'config.edit');
-  const [d, setD] = React.useState({ commission: String(Math.round(cfg.commissionRate * 100)), strikes: String(cfg.offAppStrikesToSuspend), short: String(cfg.autoReleaseHours.short), normal: String(cfg.autoReleaseHours.normal), large: String(cfg.autoReleaseHours.large), days: String(cfg.protectionDays), cap: String(cfg.protectionCap), delivery: String(cfg.deliveryFee) });
+  const [d, setD] = React.useState({ commission: String(Math.round(cfg.commissionRate * 100)), strikes: String(cfg.offAppStrikesToSuspend), short: String(cfg.autoReleaseHours.short), normal: String(cfg.autoReleaseHours.normal), large: String(cfg.autoReleaseHours.large), days: String(cfg.protectionDays), cap: String(cfg.protectionCap) });
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value.replace(/[^\d]/g, '') });
   const save = () =>
     done(
@@ -80,7 +80,6 @@ export function Settings() {
           autoReleaseHours: { short: Number(d.short), normal: Number(d.normal), large: Number(d.large) },
           protectionDays: Number(d.days),
           protectionCap: Number(d.cap),
-          deliveryFee: Number(d.delivery),
         },
       }),
       'Settings saved. You can undo this from the audit log.',
@@ -99,8 +98,7 @@ export function Settings() {
   return (
     <Panel title="Platform settings" right={edit ? <Btn onClick={save}>Save changes</Btn> : <Badge>Read-only for your role</Badge>}>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-        {F({ id: 'commission', label: 'Sleek commission', suffix: "% of each job" })}
-        {F({ id: 'delivery', label: 'Sleek Services delivery fee', suffix: "₦ per order" })}
+        {F({ id: 'commission', label: 'Sleek commission', suffix: "% of every payment (not tips)" })}
         {F({ id: 'short', label: 'Auto-release: short jobs', suffix: "hours" })}
         {F({ id: 'normal', label: 'Auto-release: normal jobs', suffix: "hours" })}
         {F({ id: 'large', label: 'Auto-release: large jobs', suffix: "hours" })}

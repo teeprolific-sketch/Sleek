@@ -1,6 +1,6 @@
 # Team Account Terms
 
-_Version 2026-12-03c · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
+_Version 2026-12-04 · DRAFT for review. Items in [square brackets] need Sleek’s details or decisions; have a Nigerian lawyer review before launch._
 
 For teams: full verification for the owner and every worker (no CAC needed), running jobs with workers, fees and Sleek’s 20%, refunds, splits, disputes and penalties.
 
@@ -87,8 +87,8 @@ For teams: full verification for the owner and every worker (no CAC needed), run
 
 ## Money: your prices, Sleek’s 20% and your payouts
 
-- You set your own fees. For each trade you choose a booking fee (₦0 means none), and in each chat you can ask for an inspection or consultancy fee and agree it with the customer. Job prices are agreed in the price pool. Sleek never sets your price, but may suggest typical prices and can set default fees for a trade.
-- Sleek takes 20% of every booking fee, inspection fee, consultancy fee and job payment on Sleek as its commission. You receive the other 80%. Tips are 100% yours. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
+- You set your own fees. For each trade you choose a booking fee (₦0 means none), and in each chat you can ask for an inspection or consultancy fee and agree it with the customer. Job prices are agreed in the price pool. Sleek never sets your price or any fee amount. It may suggest typical prices and which kind of fee a trade usually charges, but every amount is yours to set.
+- Sleek takes 20% of every booking fee, inspection fee, consultancy fee, job payment and cancellation fee paid to you on Sleek as its commission. You receive the other 80%. Tips are 100% yours. Sleek may change the rate with at least 30 days’ notice; the rate when a job or order was booked applies to it.
 - If money is refunded to the customer, Sleek’s commission on that amount is not charged. In a split, the 20% applies only to the part released to you.
 - Released money appears in Earnings straight away. You can withdraw manually or set a daily or weekly payout with a minimum balance. Payouts go only to a bank account in your verified name, confirmed by name enquiry with your bank. Changing your payout account triggers extra checks and may delay the next payout by up to [48 hours].
 - Sleek can pause a payout while a dispute, chargeback, fraud check or safety investigation is open, and only for the amount concerned. You are told why and for how long.

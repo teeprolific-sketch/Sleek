@@ -256,3 +256,120 @@ The full list of choices, including which providers to use, is in section 6 of `
 - **Trades and directory.** There are 400 trades: the 100 core trades plus 300 more in `src/data/moreTrades.ts`. The directory has 2 verified artisans per trade, placed in fitting cities with names from that region (`src/data/directory.ts`). This demo data is generated on load and is not saved, so the stored demo data stays small (about 100 KB).
 - **Dropdowns.** Every choice is a dropdown (`src/components/Select.tsx`, including `LocationSelect` for State → City → Area).
 - **Policies.** Policies were rewritten in full, about 32,000 words. Each account sees and agrees to only the Privacy Policy and its own terms. Each set of terms covers refunds, splits, disputes and other situations from that side’s point of view, with unknowns in [brackets]. Source: `src/legal/policies.ts`; generated copies are in `docs/policies/`.
+
+## Update, 4 December 2026: checked against Master Build Prompt v2
+
+This section reviews the repo against **v2** of the master prompt (commit `9e0f954`). Sections 1 to 9 above were written against v1. Where they disagree with this section, this section wins.
+
+### What has been built since 28 November
+
+- **Separate admin console** (`admin/`, React + esbuild, browser demo data):
+  - roles (RBAC) and three-step staff sign-in: email and password, a personal 6-digit PIN, then a one-time code;
+  - an undo for admin actions;
+  - a "Review before work" queue with deadlines, where staff watch the skill video before approving.
+  
+  It is not yet wired to the server's `/v1/admin` routes.
+- **Money rules:**
+  - Sleek's commission is **20%** (`COMMISSION_RATE = 0.2` in `src/domain/escrow.ts`). The Trusted discount is gone (`TRUSTED_COMMISSION_RATE` equals the base rate).
+  - Artisans set their own booking, inspection and consultancy fees per trade (`src/domain/fees.ts`). There is no Sleek default fee; the fixed ₦500 booking fee was removed.
+  - Sleek takes 20% of every fee and of every job payment, and of rider delivery fees.
+  - Customer-facing copy says "Sleek Protect Pay" and "your money is protected"; the 20% appears only in professional terms.
+- **Booking flow today:** two questions, then the request goes to the artisan. The artisan accepts, the booking fee (if any) is paid, the chat opens, and the price is agreed in the chat's fee/price pool, with an AI suggestion. A "find me someone" match screen exists.
+- **Verification:**
+  - Any accepted ID (NIN, passport, driver's licence, PVC, residence permit), photographed with the Sleek camera.
+  - Liveness checks and per-skill videos of 30 seconds to 10 minutes, each reviewed by the team.
+  - A guarantor with an SMS code plus a 48-hour live link.
+  - Nobody works until they have been reviewed.
+- **Ages and windows:** the minimum age is 16. Ages 16 and 17 need guardian consent, and under-18 status is hidden from other users. Sleek Protection lasts 14 days and appeals 14 days.
+- **Catalogue and profiles:** 400 trades; all 36 states plus the FCT with cities and areas; 58 banks; every choice is a dropdown. Shop-style artisan profiles show price ranges by job and area (`priceGuide.ts`).
+- **Other account types:** teams and agencies with workers. Sleek Services sellers (products and rentals) and delivery riders.
+- **Languages:** English, Pidgin, Yoruba, Hausa and Igbo.
+- **Legal:** full policies, plus the Terms and Conditions (26 sections, `src/legal/terms.ts`), with consent at sign-up.
+- **UI:** neutral grey surfaces, with brand sky blue kept for actions and brand deep blue for the logo.
+- **Tests:** app 163 passing (Jest); server 29 passing (real Postgres); `tsc` clean.
+
+### Conflicts with Section 1a (20% on everything, artisans set every fee) and with "no subscriptions"
+
+Nothing in the app charges a subscription or sells a paid premium tier, warranty or boost. That was checked by searching the app, server and admin code. Sleek Protection is free cover, not a paid add-on. These are the conflicts:
+
+| # | Today | v2 rule | Proposed fix |
+| --- | --- | --- | --- |
+| M1 | **Tips** pass 100% to the artisan with no commission (`src/domain/tips.ts`) | 20% on "any other fee a customer pays" | **Founder decision.** A tip is a gift, not a fee, and taking 20% of it may feel wrong to customers. Option A: keep tips commission-free as a documented exception. Option B: apply 20% like everything else. |
+| M2 | Late cancellation pays the artisan 10% of the job **with no Sleek commission** (`escrow.ts`, `commission: 0`) | 20% applies to cancellation fees | Treat the cancellation fee as a transaction line: 20% to Sleek, 80% to the artisan. The cancellation rules also move from time-based to stage-based (v1 conflict #5). |
+| M3 | Fee cap `MAX_FEE = ₦500,000` (`fees.ts`); job price limits ₦1,000 to ₦50m (`pricePool.ts`) | "No Sleek defaults, minimums or maximums" | Remove the business minimums and maximums. Keep only technical sanity bounds (more than ₦0, and below a very high fraud-review threshold set in admin) and call them fraud checks, not prices. |
+| M4 | `defaultFeeType()` in `categories.ts` picks the fee **type** shown first for each trade (booking, inspection or consultancy) | Sleek sets no fees | This sets only the type, never an amount, so it is acceptable. It stays as a hint the artisan can change. No change needed. |
+| M5 | Sleek Services delivery fee is a flat **₦2,500 set by Sleek** (`store`, `DELIVERY_FEE`) | Sleek sets no prices | The rider or seller sets the delivery fee, or it's off while Services is behind a flag (see S1). |
+| M6 | Shop product and rental sales record **no Sleek commission line** for the seller | 20% on every transaction | Write a ledger line for each order line (gross, 20%, 80%). |
+| M7 | The ledger stores a single `commission` number on the job's escrow. Fees store `commission` / `toArtisan`. There is no transaction-type column and no crew split. | Every line records `gross`, `sleek_commission`, `artisan_share` (and the crew split) | Add a typed `ledger_lines` table (see the plan, milestone 2v.1). |
+| M8 | Money is **whole naira** with no currency code | Kobo integers plus a currency code | Migrate to kobo (`bigint`) plus `currency`; this was already planned in 1.0, but it is now required for exact 20/80 splits. |
+| M9 | Admin metric `commission` sums jobs only; there's no "GMV vs revenue by transaction type" | Revenue = 20% by transaction type, never GMV | A revenue report by line type (12G). |
+| M10 | The guarantee reserve doesn't exist | The reserve is funded from **Sleek's 20%**, not the artisan's 80% | A reserve ledger at a configurable percentage of commission (default 20% of the 20%). |
+
+### Other conflicts with v2
+
+| # | Today | v2 | Proposed fix |
+| --- | --- | --- | --- |
+| V1 | The **booking form accepts a voice note** (`src/app/book/[id].tsx`) | Voice notes only in the screened in-app chat (5.3a, §8) | Remove the voice note from the booking form; keep text and photos. Chat voice notes stay, but each must be transcribed and screened before delivery (needs speech-to-text, decision D3). |
+| V2 | 5.3 says "see the ₦500 booking fee clearly" | 1a and the booking-fee bullets say artisan-set, possibly zero | The spec contradicts itself; **1a wins** (it says it overrides everything). The app already shows the artisan's own fee. |
+| V3 | Request → artisan accepts → booking fee → **price agreed in chat** | Matching → **quote (labour + materials)** → accept → pay into escrow | Keep direct booking for "Book [name] again" and "My team", and add ranked matching with timeouts. Replace the free-form price pool with structured quotes and QuoteChangeRequests. |
+| V4 | Contact details and the address **unlock after payment** in the app, but the server's `jobView` unlocks the address after funding but has no phone-number unlock | Both phone numbers and the exact location unlock at `payment_held` | Align the server and add tests. |
+| V5 | Spec text uses "escrow" | Founders' rule: never say "Sleek holds the money" | Engineering docs keep the word "escrow". Customer-facing copy says "Sleek Protect Pay" / "your money is protected", processed by a licensed partner. |
+| V6 | The guarantor is **mandatory** for everyone working | The spec doesn't require one | Keep it (founders' decision, 1 December). Record it as a deliberate addition. |
+| V7 | Professionals can be **16 or 17** (with guardian consent) | The spec is silent; 12.38 and 12.40 assume adult artisans | **Founder decision.** Should under-18 professionals be excluded from emergency (12.8), night and vulnerable-person (12.40) jobs? Proposed: yes. |
+| S1 | Sleek Services (shop, rentals, riders), teams/agencies and Ugent are live in the demo | §8 says B2B is out of scope; 6.15 says Ugent only after Sleek is stable; 12.34 defines **crew accounts** | Put Services and Ugent behind feature flags, **off** for launch. Teams become 12.34 crew accounts (lead + verified members + an automatic split of the 80%). Agencies stay flagged off. |
+| S2 | Sleek Protection: 14 days, ₦50k cap, only Trusted or high-rated artisans | Sleek Guarantee on every job booked and paid through Sleek; redo, partial refund or full refund | Rename to Sleek Guarantee in engineering terms (the customer-facing name is a founder choice). Eligibility, cap and window come from config. Add "send another artisan". |
+| S3 | No door code, arrival selfie, arrival distance check or live tracking | 12.36 and 12.37 are **Phase 1, mandatory**: no selfie, no start and no payout | New Phase 1 milestone (2v.3). It needs face match from the identity provider (D2). |
+| S4 | The availability calendar exists with a 30-minute travel buffer | 12.26 adds holiday mode and "match only inside availability" | Small extension. |
+| S5 | Price guide shows "starting prices" and ranges by job and area from **demo data** | 12.9: "₦X–₦Y recently in your area" from **completed Sleek jobs only**, hidden when data is thin | Rebuild `priceGuide.ts` on completed-job data with a minimum sample size. |
+| S6 | Favourites exist | 12.1: one favourite per trade, per home, shared in a family, with first refusal and then matching | Extend favourites into "My team". |
+
+### v2 items that are new (nothing built yet)
+
+- **Customers:**
+  - compare;
+  - General Technician, inspections and second opinions;
+  - budget mode;
+  - milestones;
+  - multi-day projects;
+  - family accounts;
+  - emergency tier;
+  - AI photo diagnosis;
+  - lateness credit;
+  - neighbours social proof;
+  - home passport;
+  - estate day;
+  - tenant-to-landlord requests;
+  - simple mode;
+  - seasonal nudges;
+  - gifting;
+  - split the bill;
+  - care tips;
+  - receipts and invoices;
+  - insurance claim pack;
+  - loyalty tiers;
+  - accessibility (partial today);
+  - Ask a pro.
+- **Artisans:**
+  - job bundling;
+  - apprentices;
+  - artisan-to-artisan referrals (customer referrals exist);
+  - parts price checker;
+  - shareable profile (the shop profile exists in the app, but not as a public link);
+  - unlock higher-value jobs;
+  - AI quote helper;
+  - earnings demand map (the earnings timeline and insights exist).
+- **Trust:**
+  - door code;
+  - arrival selfie;
+  - verified customer badge (customer verification exists, but no badge rule);
+  - property pre-check;
+  - vulnerable person flag;
+  - yearly re-verification.
+- **Operations:**
+  - AI first-line support;
+  - traffic- and weather-aware scheduling;
+  - AI satisfaction check-in;
+  - offline maps;
+  - public status page.
+
+The mapping to phases and milestones is in `docs/IMPLEMENTATION_PLAN.md`, sections 9 to 13.

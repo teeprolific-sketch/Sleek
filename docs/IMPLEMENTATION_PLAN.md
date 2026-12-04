@@ -1,6 +1,6 @@
 # Sleek: implementation plan (beta → launch zone → expansion)
 
-Status: **draft, waiting for founder approval**. Nothing in this plan has been built yet.
+Status: **draft, waiting for founder approval**. Nothing in this plan has been built yet. Updated 4 December 2026 for Master Build Prompt v2: see sections 9 to 13.
 Read `docs/CURRENT_STATE.md` first. This plan extends the existing Expo + Fastify + Postgres stack and does not rewrite it.
 
 ## 1. How the work is cut
@@ -394,7 +394,7 @@ Approve the defaults proposed there:
 - matching plus direct booking;
 - Quotes replace the Price Pool;
 - numbers unlock at `payment_held`;
-- 10% commission;
+- 20% commission on every transaction line (v2, Section 1a; supersedes the 10% in v1);
 - stage-based cancellation;
 - Guarantee replaces Protection;
 - Services, Teams and Ugent switched off for launch;
@@ -408,8 +408,8 @@ Approve the defaults proposed there:
 
 - Default amounts, all from config:
   - upfront fees set by each artisan (no fixed booking fee);
-  - guarantee reserve 20% of commission;
-  - commission 10%;
+  - guarantee reserve 20% of commission (paid from Sleek's share, never the artisan's 80%);
+  - commission 20% on every transaction line (v2);
   - auto-confirm 24/48/72h by job size;
   - dispute window equal to the auto-confirm window.
 - Lagos time (Africa/Lagos) for all schedules.
@@ -439,4 +439,235 @@ Approve the defaults proposed there:
 
 1.24 (app wiring) runs alongside, one feature at a time.
 
-**Waiting for approval before building anything.**
+## 9. Master Prompt v2: what changes in this plan
+
+v2 adds three things:
+- **Section 1a**: Sleek earns only 20% of every transaction line, artisans set every fee, and there are no subscriptions or paid add-ons.
+- **Section 12**: 47 new features.
+- A few changes in sections 5 to 9.
+
+Sections 1 to 8 above still stand, except where this section changes them. The conflicts found in the code are listed in `docs/CURRENT_STATE.md` under "Update, 4 December 2026" (M1 to M10, V1 to V7, S1 to S6).
+
+### 9.1 New Phase 1 milestones
+
+These come before launch, because v2 marks them Phase 1 or because the money model depends on them.
+
+**1.0a Money v2: 20% on every line** (before 1.5; fixes M2, M3, M5 to M10)
+- **Migration `003_money_v2.sql`:**
+  - Move all amounts to `bigint` kobo, with a `currency` column (default `NGN`).
+  - Add a `ledger_lines` table: `id, job_id, order_id, line_type, gross, sleek_commission, artisan_share, payee_id, crew_split jsonb, reserve_amount, currency, created_at`, with a unique key on `(source_id, line_type, payee_id)`.
+  - `line_type` takes one of: `booking_fee`, `inspection_fee`, `consultation_fee`, `job`, `milestone`, `emergency_surcharge`, `cancellation_fee`, `top_up`, `delivery_fee`, `product`, `rental`, `tip`.
+  - Add a `guarantee_reserve` ledger.
+- **New: `src/domain/money.ts`**
+  - kobo helpers;
+  - `split(grossKobo, rateBps)`, which rounds commission down to the kobo so the artisan is never short-changed;
+  - crew split of the 80%.
+- **Changed:**
+  - `src/domain/escrow.ts`, `fees.ts`, `pricePool.ts`, `tips.ts`;
+  - `server/src/services/jobs.ts` and `admin.ts`;
+  - `src/store/index.ts`, with naira → kobo at the boundary for the demo.
+- **Rules:**
+  - The rate is a single config value, stored in basis points (default 2000), and only the server applies it.
+  - Remove the Sleek minimums and maximums on prices and fees. Keep only a fraud-review threshold set in admin.
+  - Charge 20% on cancellation fees.
+  - Ledger lines for shop orders.
+  - Delivery fee set by the seller or rider.
+  - Reserve = config % × `sleek_commission`.
+- **Admin:** a revenue report by `line_type` (Sleek's 20%) shown next to GMV and never added to it.
+- **Tests (12H):**
+  - 20% applied to every line type;
+  - commission + artisan share = gross for every amount from 1 kobo to ₦50m (property test);
+  - the reserve comes only from the commission;
+  - crew split math;
+  - no Sleek default fee anywhere (snapshot of the fee config).
+
+**1.3a Booking form without voice** (fixes V1)
+- Remove voice capture from `src/app/book/[id].tsx`. Keep text and photos, both screened.
+- Chat voice notes stay, but are sent only after server-side transcription and screening (milestone 1.9, decision D3). Until D3 is decided, chat voice notes are switched off by the flag `chat_voice_notes`.
+
+**1.6a Unlock parity** (fixes V4)
+- The server's `jobView` unlocks the exact address and **both phone numbers** at `payment_held` (`funded`), and never before.
+- Tests for each state.
+
+**1.10a Arrival check: door code + selfie** (12.36, 12.37; Phase 1, mandatory)
+- **Migration `005_arrival_checks.sql`:** `arrival_checks (job_id, user_id, day, door_code_hash, door_code_ok, selfie_media_id, face_match_score, customer_confirmed, status, reviewed_by, reason)`.
+- **Flow:**
+  1. The customer's app shows a one-time code.
+  2. The artisan enters it (5 attempts, then it locks).
+  3. The artisan takes a live selfie with the camera only.
+  4. The server face-matches it against the verified photo, through the identity provider (D2).
+  5. The customer sees both photos and taps "Yes, this is the person".
+- **Gates:**
+  - `startJob` requires a passed check.
+  - **Payout release requires a passed check** for the job, and for every day of a multi-day project.
+  - Apprentices and crew members on the job each do the selfie.
+- **Failure:** the check goes to the admin "Arrival checks" queue, and the customer can cancel with a full refund.
+- **Files:**
+  - `src/domain/arrival.ts`;
+  - `server/src/services/arrival.ts`;
+  - `src/app/job/[id]/arrive.tsx` (artisan);
+  - a confirm sheet for the customer;
+  - `admin/src/pages/ArrivalChecks.tsx`.
+- **Tests (12H):**
+  - no selfie, no start;
+  - failed match, no start and no payout;
+  - customer rejects, refund offered;
+  - wrong code is locked out;
+  - the code is single-use and expires.
+
+**1.12a Property pre-check** (12.39)
+This is small and fits with the photo proof work in 1.12, so it moves to Phase 1:
+- The artisan photographs the work area before starting.
+- The photos are stored as `JobPhoto(stage='precheck')` and attached to any dispute.
+
+### 9.2 Changes to existing milestones
+
+- **1.4 Quotes:**
+  - Quotes carry the artisan's own booking, inspection and consultation fee lines and any emergency surcharge. Each is a ledger line.
+  - Artisans can set fixed prices for common jobs (5.5). They show as instant prices, and Sleek never sets them.
+- **1.5 Payments v2:**
+  - One checkout covers the booking fee plus the job amount, with 20% calculated per line.
+  - Wording: customer copy says "Sleek Protect Pay" / "your money is protected", processed by the licensed partner (D1). Never "Sleek holds".
+- **1.7 Matching:** design it now to take "My team first refusal" (12.1), budget filters (12.4), the emergency opt-in (12.8) and the vulnerable-person filter (12.40) as inputs. The filters are built in Phase 2.
+- **1.8 Verification:**
+  - The guarantor stays mandatory (founder decision of 1 December).
+  - Professionals aged 16 and 17 are supported with guardian consent, and their age is hidden from others (see D12).
+- **1.11 Cancellations:** stage-based, as before. A cancellation fee is now a ledger line with 20%.
+- **1.14 Disputes and Guarantee:**
+  - The guarantee covers every job booked and paid through Sleek.
+  - The reserve is funded from Sleek's 20%.
+  - Options are redo with another artisan, partial refund or full refund.
+  - The 14-day claim and appeal windows come from config.
+- **1.23 Admin console:** add the 12G config keys now (commission, lateness credit, loyalty tiers, family limit, unlock thresholds, re-verification interval), even where the features come later, so every value is versioned from day one.
+- **Feature flags for launch** (S1): `sleek_services`, `rider_delivery`, `agencies`, `ugent` and `chat_voice_notes` are all **off** in the launch zone. Teams are rebuilt as crew accounts (12.34).
+
+## 10. Section 12 mapped to phases
+
+Phase 2 is split into two waves.
+- **Wave A** builds on the Phase 1 core and changes money or safety.
+- **Wave B** covers retention and convenience.
+- AI items wait for the provider decisions (D3, D4, D19).
+
+| Item | Phase | Milestone | Main files / modules | Migration |
+| --- | --- | --- | --- | --- |
+| 12.36 Door code | **1** | 1.10a | `domain/arrival.ts`, `services/arrival.ts` | 005 |
+| 12.37 Selfie at arrival | **1** | 1.10a | same + identity provider face match | 005 |
+| 12.39 Property pre-check | **1** | 1.12a | `domain/photos.ts`, proof screens | 006 (job_photos) |
+| 12.1 My team | 2A | 2.A1 | `domain/team.ts` (extends favourites), matching first-refusal | 010_homes_team |
+| 12.13 Home passport | 2A | 2.A1 | `domain/home.ts`, `app/home/[id].tsx` | 010_homes_team |
+| 12.7 Family accounts | 2A | 2.A2 | `domain/family.ts`, `services/family.ts`, invite link, permissions, activity log | 011_family |
+| 12.38 Verified customer badge | 2A | 2.A2 | `domain/trust.ts`, artisan job filters | 011_family |
+| 12.2 Compare (free + on-site) | 2A | 2.A3 | `domain/compare.ts`, `app/compare.tsx` | 012_compare_inspections |
+| 12.3 General Technician, inspections, second opinions | 2A | 2.A3 | new trade, `domain/inspection.ts`, report builder, contact-free share link | 012_compare_inspections |
+| 12.5 Milestone payments | 2A | 2.A4 | `domain/milestones.ts`, per-milestone escrow and dispute | 013_milestones_projects |
+| 12.6 Multi-day projects | 2A | 2.A4 | `domain/project.ts`, daily check-in reusing `arrival_checks.day` | 013_milestones_projects |
+| 12.8 Emergency tier | 2A | 2.A5 | `domain/emergency.ts`, artisan opt-in, time bands, faster timeouts, admin board | 014_emergency |
+| 12.40 Vulnerable person flag | 2A | 2.A5 | private flag, matching filter, ops highlight | 014_emergency |
+| 12.11 Lateness credit | 2A | 2.A5 | `domain/credits.ts`, grace from config, customer-caused exclusion | 015_credits |
+| 12.4 Budget mode | 2A | 2.A6 | matching filter plus "can't be done for this, typical is ₦X–₦Y" | — |
+| 12.9 Price history (review) | 2A | 2.A6 | rebuild `domain/priceGuide.ts` on completed jobs, minimum sample size | — (view) |
+| 12.26 Availability and holiday mode | 2A | 2.A6 | extend `domain/availability.ts` | — |
+| 12.34 Crew accounts | 2A | 2.A7 | teams → crews, automatic split of the 80% | 016_crew_apprentice |
+| 12.28 Apprentices | 2A | 2.A7 | `ApprenticeLink`, shown before arrival, selfie required | 016_crew_apprentice |
+| 12.32 Unlock higher-value jobs | 2A | 2.A7 | thresholds from config, gate in matching | — (config) |
+| 12.41 Yearly re-verification | 2A | 2.A7 | scheduler job, pause on lapse | — |
+| 12.21 Receipts and invoices | 2A | 2.A8 | `services/receipts.ts`, PDF | 017_receipts |
+| 6.1 Recurring services (no subscription) | 2A | 2.A8 | `RecurringSchedule`, `ScheduledVisit`, each visit a normal paid job | 018_recurring |
+| 12.12 Neighbours used them | 2B | 2.B1 | aggregate counts with minimum thresholds | — |
+| 12.14 Estate day | 2B | 2.B1 | artisan group price and minimum size, each home pays its own job | 019_group_jobs |
+| 12.15 Tenant → landlord | 2B | 2.B1 | landlord payer role, multiple properties | 019_group_jobs |
+| 12.16 Simple mode | 2B | 2.B2 | app setting, big-button flow | — |
+| 12.24 Accessibility | 2B | 2.B2 | screen reader labels, high contrast, text size, captions | — |
+| 12.17 Seasonal nudges | 2B | 2.B2 | uses the home passport, frequency cap, opt-out | — |
+| 12.20 Care tips | 2B | 2.B2 | `CareTip` library managed in admin | 020_content |
+| 12.18 Gift a service | 2B | 2.B3 | `GiftBooking` | 021_gift_split |
+| 12.19 Split the bill | 2B | 2.B3 | `BillSplit`, expiry, full refunds if not covered | 021_gift_split |
+| 12.22 Insurance claim pack | 2B | 2.B3 | export bundle | — |
+| 12.23 Loyalty tiers (non-paid) | 2B | 2.B3 | `LoyaltyTier`; perks Sleek-funded or non-monetary only | 022_loyalty |
+| 12.25 Ask a pro | 2B | 2.B4 | `ProQuestion` / `ProAnswer`, screened | 020_content |
+| 12.29 Artisan referrals | 2B | 2.B4 | extend `domain/referrals.ts` with abuse rules | — |
+| 12.30 Parts price checker | 2B | 2.B4 | admin-managed price table | 020_content |
+| 12.31 Shareable profile | 2B | 2.B4 | public read-only page, "Book on Sleek" only | — |
+| 12.27 Job bundling | 2B | 2.B5 | same-day route suggestion | — |
+| 12.35 Earnings and demand map | 2B | 2.B5 | extend `domain/insights.ts` | — |
+| 12.45 Satisfaction check-in | 2B | 2.B5 | scheduler; problems open a ticket | — |
+| 12.47 Public status page | 2B | 2.B5 | fed from monitoring (5.21) | — |
+| 12.10 AI photo diagnosis | 2-AI | 2.C1 | blocked by D19; safe-step allowlist only | — |
+| 12.33 AI quote helper | 2-AI | 2.C1 | draft only, the final quote is screened | — |
+| 12.42 AI first-line support | 2-AI | 2.C2 | hand-off rules to humans; may use Ugent later | — |
+| 12.43 Traffic-smart scheduling | 2-AI | 2.C3 | needs D5 maps | — |
+| 12.44 Weather-aware scheduling | 2-AI | 2.C3 | needs D18 weather provider | — |
+| 12.46 Offline maps | 2-AI | 2.C3 | needs D5 maps | — |
+| 12E (tool rental, solar monitoring, demand reports, instalments, partnerships) | 3 | design only | interfaces left open; nothing built | — |
+
+**Admin additions (12G)** ship with each milestone:
+- the family viewer with 2.A2;
+- the arrival checks queue with 1.10a;
+- inspections with 2.A3;
+- the emergency board and config with 2.A5;
+- the revenue-by-type report with 1.0a.
+
+## 11. Migrations (in order)
+
+| File | Phase | Contents |
+| --- | --- | --- |
+| `003_money_v2.sql` | 1 | Kobo + currency on every amount, `ledger_lines`, `guarantee_reserve`, `config_settings` (versioned), `feature_flags` |
+| `004_zones_quotes.sql` | 1 | Zones, waitlist, quotes, quote change requests (from v1 plan 1.3 and 1.4) |
+| `005_arrival_checks.sql` | 1 | `arrival_checks` |
+| `006_job_photos.sql` | 1 | `job_photos` with a stage (`precheck`, `before`, `during`, `after`) and a marketing-consent flag |
+| `007_screening.sql` | 1 | `screening_results`, appeals |
+| `008_tracking.sql` | 1 | Tracking sessions, location pings with retention |
+| `009_support_fraud.sql` | 1 | Support tickets, fraud signals |
+| `010_homes_team.sql` | 2A | `homes`, `favourite_artisans (home_id, trade_id, artisan_id)` |
+| `011_family.sql` | 2A | `family_accounts`, `family_members`, `family_activity` |
+| `012_compare_inspections.sql` | 2A | `compare_requests`, `inspections` |
+| `013_milestones_projects.sql` | 2A | `milestones`, `project_day_logs` |
+| `014_emergency.sql` | 2A | `emergency_rules` (per artisan, per time band), `vulnerable_flags` (private) |
+| `015_credits.sql` | 2A | `lateness_credits` |
+| `016_crew_apprentice.sql` | 2A | `crews`, `apprentice_links` |
+| `017_receipts.sql` | 2A | `receipts`, `invoices` |
+| `018_recurring.sql` | 2A | `recurring_schedules`, `scheduled_visits` |
+| `019_group_jobs.sql` | 2B | Estate-day groups, landlord–tenant links |
+| `020_content.sql` | 2B | `care_tips`, `pro_questions`, `pro_answers`, `parts_prices` |
+| `021_gift_split.sql` | 2B | `gift_bookings`, `bill_splits` |
+| `022_loyalty.sql` | 2B | `loyalty_tiers`, customer tier history |
+
+Each migration is forward-only, runs in a transaction and comes with a test that applies it to a copy of the seed. The v1 milestones keep their own migrations; the numbers above set the order.
+
+## 12. New decisions needed from the founders
+
+These add to D1 to D10 in section 6. Nothing will be signed up for; each blocked item is built behind an interface with a mock.
+
+- **D11: Tips (M1).** Tips go 100% to the artisan today. Section 1a says 20% of "any other fee". Recommendation: keep tips commission-free and state it in the professional terms, because a tip is a gift rather than a fee. Applying 20% is a one-line config change if you prefer.
+- **D12: Professionals aged 16 and 17 (V7).** Recommendation: they can't take emergency or night jobs (12.8) or jobs with a vulnerable person flag (12.40), and they can't be crew leads.
+- **D13: Face match for the arrival selfie (blocks 1.10a, Phase 1).** This is now on the launch path. It is part of D2 (Smile ID, Prembly, Dojah or Youverify): choose a provider that also does selfie-to-photo matching on low-end phones.
+- **D14: Lateness credit.** Amount (fixed or % of the booking fee), grace period, and who funds it: from Sleek's 20%, or charged back to the artisan. Recommendation: Sleek-funded at first, with repeated lateness affecting the artisan's ranking instead.
+- **D15: Family accounts.** The default limit is 30 (from the spec). Do the default member permissions start at "needs approval for every booking"? Recommendation: yes.
+- **D16: Name of the guarantee for customers.** Keep "Sleek Protection", or use "Sleek Guarantee" as in the spec?
+- **D17: Launch flags.** Confirm that Sleek Services (shop, rentals, riders), agencies and Ugent are **off** for launch, and that teams become crew accounts.
+- **D18: Weather data (12.44).** Options: Open-Meteo (free, no key for low volume), Tomorrow.io, or OpenWeather.
+- **D19: AI for photo diagnosis, the quote helper and first-line support (12.10, 12.33, 12.42).** Options: Me AI models (if ready), or a hosted vision and language model through the provider interface. The safety rules (no live electrical, gas or heights advice) are enforced by our own allowlist whichever model is used.
+- **D20: Receipts and invoices (12.21).** Is Sleek VAT-registered? Should invoices be issued in the artisan's name for the job, with Sleek's own invoice for the 20%? This needs the accountant's view.
+
+## 13. Updated order of work
+
+1. 1.0 Foundations and **1.0a Money v2** (20% on every line, kobo, ledger lines, config, flags)
+2. 1.1 Admin identity and API, wiring the existing `admin/` console to `/admin/v1`
+3. 1.2 State machine v2, 1.3 Zones, **1.3a Booking form without voice**
+4. 1.4 Quotes, **1.6a Unlock parity**
+5. 1.5 Payments v2 (after D1)
+6. 1.7 Matching
+7. 1.8 Verification (after D2 / D13)
+8. 1.12 Photo proof with **1.12a Pre-check**, then **1.10a Arrival check** (after D13)
+9. 1.9 Screening (after D3, D4), 1.11 Cancellations
+10. 1.10 Tracking (after D5)
+11. 1.13 to 1.22, as in section 8
+12. 1.18 Go Live
+13. Phase 2 wave A (2.A1 to 2.A8), then wave B (2.B1 to 2.B5), then the AI items (2.C1 to 2.C3) as their decisions land
+
+Each step is a small PR with tests. Each PR states which spec sections it closes.
+
+**Waiting for approval before building anything.** Please approve or change:
+- the conflict fixes in `docs/CURRENT_STATE.md` (M1 to M10, V1 to V7, S1 to S6);
+- decisions D1 to D20;
+- the order of work above.

@@ -64,7 +64,7 @@ export default function Account({ children }: { children?: React.ReactNode }) {
         {worker ? <ListItem icon="flag-outline" title={t('dispute.centre')} subtitle="Open, follow and read decisions" onPress={() => router.push('/disputes')} /> : null}
         {user.role === 'customer' ? <ListItem icon="receipt-outline" title="Sleek Services orders" subtitle="Track deliveries with your Sleek rider" onPress={() => router.push('/orders')} /> : null}
         {worker ? <ListItem icon="gift-outline" title="Refer & earn" subtitle="Invite friends and artisans" onPress={() => router.push('/referrals')} /> : null}
-        {user.role === 'customer' ? <ListItem icon="sparkles-outline" title="Ugent assistant" subtitle="Let Me AI’s agent book for you, with your confirmation" onPress={() => router.push('/ugent')} /> : null}
+        {user.role === 'customer' ? <ListItem icon="sparkles-outline" title="Ugent" subtitle="Ugent books for you, with your confirmation" onPress={() => router.push('/ugent')} /> : null}
         <ListItem icon="pulse-outline" title="Connected providers (demo)" subtitle="Payments, identity, SMS, email, maps, storage" onPress={() => router.push('/providers')} />
         <ListItem icon="settings-outline" title="Settings & privacy" onPress={() => router.push('/settings')} />
         <ListItem icon="reader-outline" title="Terms and Conditions" subtitle="The rules for everyone on Sleek" onPress={() => router.push({ pathname: '/policies/[id]', params: { id: 'terms' } })} />

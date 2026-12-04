@@ -1,44 +1,44 @@
 /* Layout: fixed staff sidebar + scrolling work area; tables and side drawers for detail. Collapses to a top bar on phones. */
 :root {
-  --bg: #f4f7fb;
+  --bg: #f7f8fa;
   --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --ink: #0c2340;
-  --muted: #5a6b82;
-  --line: #e1e8f0;
+  --surface-2: #f1f2f4;
+  --ink: #111827;
+  --muted: #6b7280;
+  --line: #e2e4e8;
   --accent: #0284c7;
   --accent-ink: #ffffff;
-  --accent-soft: #e0f2fe;
+  --accent-soft: #eaf6fd;
   --brand-deep: #0b3d91;
-  --side-bg: #0b3d91;
-  --side-ink: #dbe8ff;
-  --side-muted: #9db7e6;
-  --side-active: rgba(255, 255, 255, 0.14);
+  --side-bg: #1c2230;
+  --side-ink: #e5e7eb;
+  --side-muted: #9aa1ac;
+  --side-active: rgba(14, 165, 233, 0.22);
   --good: #15803d;
   --good-soft: #dcfce7;
   --warn: #b45309;
   --warn-soft: #fef3c7;
   --bad: #b91c1c;
   --bad-soft: #fee2e2;
-  --shadow: 0 1px 2px rgba(12, 35, 64, 0.06), 0 4px 16px rgba(12, 35, 64, 0.05);
+  --shadow: 0 1px 2px rgba(17, 24, 39, 0.06), 0 4px 16px rgba(17, 24, 39, 0.05);
   --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   --radius: 12px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0a1220;
-    --surface: #111b2e;
-    --surface-2: #0e1727;
-    --ink: #e6eef8;
-    --muted: #93a4ba;
-    --line: #1f2b40;
+    --bg: #0f1115;
+    --surface: #171a21;
+    --surface-2: #13161c;
+    --ink: #e5e7eb;
+    --muted: #9aa1ac;
+    --line: #262a33;
     --accent: #38bdf8;
     --accent-ink: #04121f;
-    --accent-soft: #0c2a44;
-    --side-bg: #08142b;
-    --side-ink: #dbe8ff;
-    --side-muted: #7f95bd;
+    --accent-soft: #10263a;
+    --side-bg: #0b0d11;
+    --side-ink: #e5e7eb;
+    --side-muted: #8b919c;
     --side-active: rgba(56, 189, 248, 0.16);
     --good: #4ade80;
     --good-soft: #0f2a1a;
@@ -51,18 +51,18 @@
   }
 }
 :root[data-theme='dark'] {
-  --bg: #0a1220;
-  --surface: #111b2e;
-  --surface-2: #0e1727;
-  --ink: #e6eef8;
-  --muted: #93a4ba;
-  --line: #1f2b40;
+  --bg: #0f1115;
+  --surface: #171a21;
+  --surface-2: #13161c;
+  --ink: #e5e7eb;
+  --muted: #9aa1ac;
+  --line: #262a33;
   --accent: #38bdf8;
   --accent-ink: #04121f;
-  --accent-soft: #0c2a44;
-  --side-bg: #08142b;
-  --side-ink: #dbe8ff;
-  --side-muted: #7f95bd;
+  --accent-soft: #10263a;
+  --side-bg: #0b0d11;
+  --side-ink: #e5e7eb;
+  --side-muted: #8b919c;
   --side-active: rgba(56, 189, 248, 0.16);
   --good: #4ade80;
   --good-soft: #0f2a1a;

@@ -156,7 +156,7 @@ export function CoachTip({ id, title, body, icon = 'bulb-outline' }: { id: strin
   const dismiss = useStore((s) => s.dismissTip);
   if (seen) return null;
   return (
-    <View style={{ borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: c.primary, backgroundColor: c.primarySoft, padding: space.md, marginVertical: space.sm }}>
+    <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md, marginVertical: space.sm }}>
       <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
         <Icon name={icon} size={18} color={c.primary} />
         <View style={{ flex: 1 }}>

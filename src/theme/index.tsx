@@ -50,41 +50,54 @@ export interface Palette {
   star: string;
 }
 
-/** White — white with sky blue. The default theme. */
+/**
+ * White (default): neutral greys carry the interface; the brand blues are kept for
+ * actions, links, selection, the active tab and the logo, so they stand out.
+ */
+const GREY = {
+  50: '#F7F8FA', // page background
+  100: '#F1F2F4', // soft fills: segments, soft cards, neutral pills
+  150: '#EAECEF', // icon circles, secondary buttons
+  200: '#E2E4E8', // borders
+  400: '#9AA1AC',
+  500: '#6B7280', // muted text
+  700: '#374151',
+  900: '#111827', // main text
+};
 export const white: Palette = {
   name: 'white',
   scheme: 'light',
-  bg: '#FFFFFF',
-  surface: '#F5FAFE',
-  surfaceAlt: '#EEF7FD',
+  bg: GREY[50],
+  surface: '#FFFFFF',
+  surfaceAlt: GREY[100],
   card: '#FFFFFF',
-  border: '#DDEBF5',
-  text: '#102A43',
-  textMuted: '#5A7088',
+  border: GREY[200],
+  text: GREY[900],
+  textMuted: GREY[500],
   textInverse: '#FFFFFF',
   primary: brand.sky,
   primaryText: '#FFFFFF',
-  primarySoft: '#E0F2FE',
+  primarySoft: '#EAF6FD',
   primaryStrong: '#0369A1',
-  accent: brand.sky,
+  accent: brand.deep,
   success: '#15803D',
-  successSoft: '#DCFCE7',
+  successSoft: '#E7F7EC',
   warning: '#B45309',
-  warningSoft: '#FEF3C7',
+  warningSoft: '#FDF3E1',
   danger: '#B91C1C',
-  dangerSoft: '#FEE2E2',
-  info: '#0369A1',
-  infoSoft: '#E0F2FE',
-  neutralSoft: '#F1F6FA',
-  overlay: 'rgba(16,42,67,0.45)',
+  dangerSoft: '#FDECEC',
+  info: GREY[700],
+  infoSoft: GREY[100],
+  neutralSoft: GREY[150],
+  overlay: 'rgba(17,24,39,0.45)',
   tabBar: '#FFFFFF',
-  heroBg: brand.sky,
+  heroBg: '#1C2230', // graphite feature cards with a sky accent
   heroText: '#FFFFFF',
-  heroMuted: '#E0F2FE',
-  heroAccent: '#FFFFFF',
-  heroAccentText: '#0369A1',
+  heroMuted: '#B4BAC5',
+  heroAccent: brand.sky,
+  heroAccentText: '#FFFFFF',
   logoMark: brand.sky,
-  logoWord: brand.sky,
+  logoWord: brand.deep,
   star: '#F59E0B',
 };
 
@@ -127,15 +140,15 @@ export const black: Palette = {
   star: LIGHT_SKY,
 };
 
-/** Blue — the Sleek brand look: sky blue actions, deep blue text on white. */
+/** Blue — the brand-forward look: deep blue text and hero cards on neutral grey. */
 export const blue: Palette = {
   name: 'blue',
   scheme: 'light',
-  bg: '#FFFFFF',
-  surface: '#F4F8FC',
-  surfaceAlt: '#EAF4FD',
+  bg: '#F7F8FA',
+  surface: '#FFFFFF',
+  surfaceAlt: '#F1F2F4',
   card: '#FFFFFF',
-  border: '#DCE6F0',
+  border: '#E2E4E8',
   text: '#0B3D91',
   textMuted: '#4A6285',
   textInverse: '#FFFFFF',
@@ -152,8 +165,8 @@ export const blue: Palette = {
   dangerSoft: '#FEE2E2',
   info: '#0369A1',
   infoSoft: '#E0F2FE',
-  neutralSoft: '#EEF2F6',
-  overlay: 'rgba(11,61,145,0.45)',
+  neutralSoft: '#EAECEF',
+  overlay: 'rgba(17,24,39,0.45)',
   tabBar: '#FFFFFF',
   heroBg: brand.deep,
   heroText: '#FFFFFF',

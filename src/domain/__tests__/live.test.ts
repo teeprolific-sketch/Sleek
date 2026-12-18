@@ -95,3 +95,54 @@ describe('Live map', () => {
     expect(trackableJob(jobs, 'art_musa')?.id).toBe('job_demo_enroute');
   });
 });
+
+describe('Real map: positions and sharing', () => {
+  const { decodePolyline, pointAlong, validPosition, sharingActive, liveView, LIVE_STALE_MS } = require('../tracking') as typeof import('../tracking');
+  const now = Date.parse('2026-12-18T10:00:00Z');
+  const base = seedJobs(seedCustomers()[0]).jobs.find((j) => j.id === 'job_demo_enroute')!;
+  const enroute: Job = { ...base, status: 'funded', enRouteAt: new Date(now - 3 * 60_000).toISOString(), escrow: { ...base.escrow, state: 'held' } };
+  const musa = seedArtisans().find((a) => a.id === 'art_musa')!;
+
+  it('decodes a Google route line', () => {
+    const pts = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+    expect(pts).toHaveLength(3);
+    expect(pts[0]).toEqual({ lat: 38.5, lng: -120.2 });
+    expect(pts[2]).toEqual({ lat: 43.252, lng: -126.453 });
+  });
+
+  it('finds a point part of the way along a route', () => {
+    const path = [{ lat: 6.5, lng: 3.3 }, { lat: 6.5, lng: 3.4 }, { lat: 6.6, lng: 3.4 }];
+    expect(pointAlong(path, 0)).toEqual(path[0]);
+    expect(pointAlong(path, 1)).toEqual(path[2]);
+    const mid = pointAlong(path, 0.5);
+    expect(mid.lat).toBeCloseTo(6.5);
+    expect(mid.lng).toBeCloseTo(3.4);
+  });
+
+  it('accepts positions only inside Nigeria', () => {
+    expect(validPosition({ lat: 6.52, lng: 3.38 })).toBe(true);
+    expect(validPosition({ lat: 51.5, lng: -0.12 })).toBe(false);
+    expect(validPosition({ lat: NaN, lng: 3.3 })).toBe(false);
+  });
+
+  it('shares only between "on my way" and the start of work', () => {
+    expect(sharingActive(enroute)).toBe(true);
+    expect(sharingActive({ ...enroute, enRouteAt: undefined })).toBe(false);
+    expect(sharingActive({ ...enroute, status: 'in_progress' })).toBe(false);
+  });
+
+  it('uses the pro’s real position when it is fresh, and estimates otherwise', () => {
+    const est = liveView(enroute, musa, 0.5, now);
+    expect(est.isLive).toBe(false);
+    expect(est.from && est.to && est.position).toBeTruthy();
+
+    const live = liveView({ ...enroute, live: { lat: 6.5, lng: 3.37, at: new Date(now - 20_000).toISOString() } }, musa, 0.5, now);
+    expect(live.isLive).toBe(true);
+    expect(live.position).toEqual({ lat: 6.5, lng: 3.37 });
+    expect(live.kmLeft).not.toBeNull();
+    expect(live.etaMin).not.toBeNull();
+
+    const stale = liveView({ ...enroute, live: { lat: 6.5, lng: 3.37, at: new Date(now - LIVE_STALE_MS - 1000).toISOString() } }, musa, 0.5, now);
+    expect(stale.isLive).toBe(false);
+  });
+});

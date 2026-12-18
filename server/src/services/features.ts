@@ -19,6 +19,8 @@ import { protectionCover, protectionEligible, protectionWindow } from '../../../
 import { searchAvailable } from '../../../src/domain/ranking';
 import { isValidReferralCode, makeReferralCode, referralQualifies, REFERRAL_REWARD } from '../../../src/domain/referrals';
 import { canMarkEnRoute } from '../../../src/domain/timeline';
+import { areaPoint, distanceKm } from '../../../src/domain/geo';
+import { LIVE_STALE_MS, sharingActive, tripMinutes, validPosition, type LatLng } from '../../../src/domain/tracking';
 import { validateTip } from '../../../src/domain/tips';
 import { categoryName } from '../../../src/data/categories';
 import type { Artisan, BusinessDetails, Customer, CustomerReview, Job, LedgerEntry, MatchingPrefs, NotificationCategory, NotificationPrefs, PayoutSchedule, Review, SafetyAlert, SafetyAlertKind, TimeWindow } from '../../../src/domain/types';
@@ -53,6 +55,49 @@ export async function markEnRoute(deps: Deps, s: Session, jobId: string) {
     await notify(deps, job.customerId, 'Your artisan is on the way', `For “${job.title}”.`, `/job/${jobId}`, c, 'job_progress');
     return jobView(job, s);
   });
+}
+
+// ---- live location (on the way to a paid job only) ------------------------------
+
+/** The pro's phone sends its position every few seconds while on the way. */
+export async function shareLocation(deps: Deps, s: Session, jobId: string, p: LatLng & { accuracyM?: number; heading?: number }) {
+  if (!validPosition(p)) throw badRequest('That location is outside Nigeria.');
+  return deps.db.tx(async (c) => {
+    const job = await lockedJobFor(deps, c, s, jobId, 'artisan');
+    if (!sharingActive(job)) throw ruleViolation('Location is shared only after “I’m on my way” and until you start the job.', 'not_sharing');
+    await deps.db.query(
+      `INSERT INTO job_live_location (job_id, lat, lng, accuracy_m, heading, recorded_at) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (job_id) DO UPDATE SET lat = EXCLUDED.lat, lng = EXCLUDED.lng, accuracy_m = EXCLUDED.accuracy_m, heading = EXCLUDED.heading, recorded_at = EXCLUDED.recorded_at`,
+      [jobId, p.lat, p.lng, p.accuracyM ?? null, p.heading ?? null, iso(deps)],
+      c,
+    );
+    return { ok: true };
+  });
+}
+
+async function readLive(deps: Deps, jobId: string) {
+  const r = await deps.db.one<{ lat: number; lng: number; heading: number | null; recorded_at: Date }>('SELECT lat, lng, heading, recorded_at FROM job_live_location WHERE job_id = $1', [jobId]);
+  if (!r) return null;
+  const at = new Date(r.recorded_at).getTime();
+  return { lat: r.lat, lng: r.lng, heading: r.heading, recordedAt: new Date(at).toISOString(), stale: deps.now() - at > LIVE_STALE_MS };
+}
+
+/** Both sides of a job see the pro's position and route while they're on the way. */
+export async function liveTrack(deps: Deps, s: Session, jobId: string) {
+  const job = await getJob(deps, jobId);
+  if (job.customerId !== s.userId && job.artisanId !== s.userId) throw forbidden('Not your job.');
+  if (!sharingActive(job)) return { sharing: false, live: null, route: null };
+  const artisan = await getArtisan(deps, job.artisanId);
+  const live = await readLive(deps, jobId);
+  const toPt = areaPoint(job.address.area, job.address.city);
+  const fromPt = live ? [live.lat, live.lng] : areaPoint(artisan.area, artisan.city);
+  if (!toPt || !fromPt) return { sharing: true, live, route: null };
+  const from = { lat: fromPt[0], lng: fromPt[1] };
+  const to = { lat: toPt[0], lng: toPt[1] };
+  const route = await deps.maps.route(from, to);
+  const km = route.meters != null ? route.meters / 1000 : distanceKm(fromPt as [number, number], toPt);
+  const etaMin = route.durationSec != null ? Math.max(1, Math.round(route.durationSec / 60)) : tripMinutes(km);
+  return { sharing: true, live, route: { points: route.points, provider: route.provider, km: Math.round(km * 10) / 10, etaMin } };
 }
 
 export async function requestExtension(deps: Deps, s: Session, jobId: string, extraMinutes: number, reason: string) {

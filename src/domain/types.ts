@@ -711,6 +711,8 @@ export interface Job {
   materials?: MaterialLine[];
   /** Artisan tapped "I'm on my way". */
   enRouteAt?: ISODate;
+  /** The pro's latest position, kept only while they're on the way (cleared when work starts). */
+  live?: { lat: number; lng: number; heading?: number; at: ISODate };
   startedAt?: ISODate;
   extensions?: ExtensionRequest[];
   tip?: { amount: number; at: ISODate; reference: string };

@@ -109,6 +109,7 @@ import type {
 import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/activation';
 import { bookingFeeOf, chatOpen, FEE_LABEL, FEE_LINE, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees, validateFeeAmount } from '../domain/fees';
 import { checkPoint, marketCheckEligibility } from '../domain/marketCheck';
+import { sharingActive, validPosition } from '../domain/tracking';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
@@ -357,6 +358,8 @@ export interface Actions {
 
   // Artisan extras
   markEnRoute(jobId: ID): Result;
+  /** The pro's phone sends its position while on the way (production: POST /v1/jobs/:id/location). */
+  shareLiveLocation(jobId: ID, p: { lat: number; lng: number; heading?: number }): Result;
   requestExtension(jobId: ID, extraMinutes: number, reason: string): Result;
   rateCustomer(jobId: ID, r: { professionalism: number; clarity: number; payment: number; comment: string }): Result;
   setPayoutSchedule(s: PayoutSchedule): void;
@@ -1003,6 +1006,14 @@ export const useStore = create<State>()(
         },
 
         // ---- artisan extras ----------------------------------------------------
+        shareLiveLocation: (jobId, p) => {
+          const j = job(jobId);
+          if (!j || j.artisanId !== me().userId) return fail('Only the job’s pro shares their location.');
+          if (!sharingActive(j)) return fail('Location is shared only after “I’m on my way” and until you start the job.');
+          if (!validPosition(p)) return fail('That location is outside Nigeria.');
+          set((s) => ({ jobs: s.jobs.map((x) => (x.id === jobId ? { ...x, live: { lat: p.lat, lng: p.lng, heading: p.heading, at: nowIso() } } : x)) }));
+          return ok(undefined);
+        },
         markEnRoute: (jobId) => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
@@ -1375,7 +1386,7 @@ export const useStore = create<State>()(
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can start the job.');
           if (!Esc.canStart(j, Date.now())) return fail('You can start from 1 hour before the agreed time, once Sleek Protect Pay is funded.');
-          patchJob(jobId, (x) => ({ status: 'in_progress', startedAt: nowIso(), enRouteAt: x.enRouteAt, timeline: timeline(x, 'Artisan started work', 'artisan') }));
+          patchJob(jobId, (x) => ({ status: 'in_progress', startedAt: nowIso(), enRouteAt: x.enRouteAt, live: undefined, timeline: timeline(x, 'Artisan started work', 'artisan') }));
           sys(jobId, 'The artisan has started work.');
           notify(j.customerId, 'Work started', `Your artisan has started “${j.title}”.`, `/job/${jobId}`);
           return ok(undefined);
@@ -1435,7 +1446,7 @@ export const useStore = create<State>()(
             settleFeesOnClose(jobId, `cancelled by the ${party}`);
             const q = Esc.quoteCancellation(j, party, Date.now());
             const { escrow, record } = Esc.applyCancellation(j, party, reason, Date.now(), rate());
-            patchJob(jobId, (x) => ({ status: 'cancelled', escrow, cancellation: record, timeline: timeline(x, `Cancelled by ${party}: ${reason}`, party) }));
+            patchJob(jobId, (x) => ({ status: 'cancelled', live: undefined, escrow, cancellation: record, timeline: timeline(x, `Cancelled by ${party}: ${reason}`, party) }));
             if (record.artisanCompensation > 0) {
               set((s) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: escrow.releasedToArtisan ?? 0, at: nowIso(), note: `Late cancellation: ${j.title}` }, ...s.ledger] }));
             }
@@ -2495,7 +2506,7 @@ export const useStore = create<State>()(
           if (!j) return fail('Job not found.');
           if (j.escrow.state !== 'held' && j.escrow.state !== 'frozen') return fail('Nothing is in Sleek Protect Pay for this job.');
           if (reason.trim().length < 5) return fail('Give a reason.');
-          patchJob(jobId, (x) => ({ status: 'cancelled', escrow: { ...x.escrow, state: 'refunded', refundedToCustomer: x.escrow.amount, releasedToArtisan: 0, commission: 0, releasedAt: nowIso() }, cancellation: { by: 'admin', reason: reason.trim(), at: nowIso(), refundAmount: x.escrow.amount, artisanCompensation: 0 } as Job['cancellation'], timeline: timeline(x, `Refunded in full by Sleek: ${reason.trim()}`, 'admin') }));
+          patchJob(jobId, (x) => ({ status: 'cancelled', live: undefined, escrow: { ...x.escrow, state: 'refunded', refundedToCustomer: x.escrow.amount, releasedToArtisan: 0, commission: 0, releasedAt: nowIso() }, cancellation: { by: 'admin', reason: reason.trim(), at: nowIso(), refundAmount: x.escrow.amount, artisanCompensation: 0 } as Job['cancellation'], timeline: timeline(x, `Refunded in full by Sleek: ${reason.trim()}`, 'admin') }));
           logProvider('payments', 'refund', `${providerInfo('payments').name}: refund of ${naira(j.escrow.amount)} sent to the customer`);
           sys(jobId, `Sleek refunded ${naira(j.escrow.amount)} to the customer. Reason: ${reason.trim()}`);
           notify(j.customerId, 'Refund sent', `${naira(j.escrow.amount)} for “${j.title}” is on its way back to you.`, `/job/${jobId}`, 'payments');

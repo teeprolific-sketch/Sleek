@@ -37,7 +37,9 @@ describe('customer ↔ artisan escrow flow (HTTP)', () => {
   it('searches available artisans ranked best first', async () => {
     const r = await h.call('GET', '/v1/artisans/search?category=mechanic&city=Lagos', cust);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.map((x: any) => x.artisan.id), ['art_tunde', 'art_sola']);
+    // Individuals ranked best first (the AutoFix Mobile team also offers mechanics and ranks on its own merits).
+    assert.deepEqual(r.body.filter((x: any) => x.artisan.accountType === 'individual').map((x: any) => x.artisan.id), ['art_tunde', 'art_sola']);
+    assert.ok(r.body.some((x: any) => x.artisan.id === 'art_autofix'), 'teams show up too');
     assert.equal(r.body[0].artisan.phone, undefined, 'phone never exposed');
   });
 

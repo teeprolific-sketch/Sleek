@@ -16,6 +16,8 @@ export interface Config {
   /** Paystack requires an email per charge; customers sign up with phone only. */
   customerEmailDomain: string;
   publicBaseUrl: string;
+  /** Google Maps key for routes and ETAs (server-side only). Empty = straight-line routes. */
+  googleMapsKey: string;
 }
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -30,6 +32,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     paystackCallbackUrl: env('PAYSTACK_CALLBACK_URL', 'sleek://payment-complete'),
     customerEmailDomain: env('CUSTOMER_EMAIL_DOMAIN', 'customers.sleek.ng'),
     publicBaseUrl: env('PUBLIC_BASE_URL', 'http://localhost:8080'),
+    googleMapsKey: env('GOOGLE_MAPS_SERVER_KEY', ''),
     ...overrides,
   };
   if (cfg.env === 'production' && cfg.jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters in production');

@@ -1,16 +1,13 @@
 /**
- * Speech-to-text for "Go live".
- *  - Web: the browser's SpeechRecognition (Chrome, Edge, Safari), Nigerian English.
- *  - Native: needs a speech module in the production build (expo-speech-recognition,
- *    which uses the phone's own recogniser). Until it is added, the screen asks the
- *    user to use the mic on their keyboard, which every phone has.
- *  - Demo builds: if the browser can't listen, a sample request is "spoken" so
- *    the whole flow can be tried.
+ * Speech-to-text for "Go live" on the web: the browser's SpeechRecognition
+ * (Chrome, Edge, Safari), Nigerian English. Phones use voice.native.ts (the
+ * phone's own recogniser). Demo builds "speak" a sample request so the whole
+ * flow can be tried in the preview.
  */
 import { Platform } from 'react-native';
 import { DEMO_CAPTURE } from '../utils/demo';
 
-export type VoiceMode = 'web' | 'demo' | 'keyboard';
+export type VoiceMode = 'native' | 'web' | 'demo' | 'keyboard';
 
 export interface VoiceHandlers {
   onText: (text: string, final: boolean) => void;

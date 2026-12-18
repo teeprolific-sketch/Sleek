@@ -206,6 +206,10 @@ export function buildApp(deps: Deps): FastifyInstance {
   // ---- jobs -----------------------------------------------------------------------
   const U = { preHandler: auth() };
   app.get('/v1/jobs', U, async (req) => jobs.listJobs(deps, sess(req), P(z.object({ filter: z.enum(['completed', 'cancelled', 'disputed', 'active']).optional() }), req.query).filter));
+  app.post('/v1/jobs/:id/location', { preHandler: auth(['artisan']) }, async (req) =>
+    feat.shareLocation(deps, sess(req), params(req).id, P(z.object({ lat: z.number(), lng: z.number(), accuracyM: z.number().min(0).max(5000).optional(), heading: z.number().min(0).max(360).optional() }), req.body)),
+  );
+  app.get('/v1/jobs/:id/live', U, async (req) => feat.liveTrack(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/en-route', { preHandler: auth(['artisan']) }, async (req) => feat.markEnRoute(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/extensions', { preHandler: auth(['artisan']) }, async (req) => {
     const b = P(z.object({ extraMinutes: z.number().int(), reason: z.string().max(300) }), req.body);

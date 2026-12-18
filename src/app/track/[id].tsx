@@ -9,7 +9,8 @@ import { ProviderPhoto, providerName } from '../../components/providers';
 import { Button, EmptyState, Icon, Row, Screen, Txt } from '../../components/ui';
 import { categoryName } from '../../data/categories';
 import { canMarkEnRoute } from '../../domain/timeline';
-import { phaseLabel, trackableJob, trackState } from '../../domain/tracking';
+import { liveView, phaseLabel, sharingActive, trackableJob, trackState } from '../../domain/tracking';
+import { useShareLocation } from '../../services/shareLocation';
 import { displayRating } from '../../domain/trust';
 import { useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -30,6 +31,9 @@ export default function Track() {
   const customer = useStore((s) => s.customers.find((x) => x.id === job?.customerId));
   const session = useStore((s) => s.session);
   const markEnRoute = useStore((s) => s.markEnRoute);
+  const shareLiveLocation = useStore((s) => s.shareLiveLocation);
+  // The pro's phone sends its position while they're on the way (phones only).
+  const sharing = useShareLocation(!!job && !!artisan && session.userId === job.artisanId && sharingActive(job), (p) => job && shareLiveLocation(job.id, p));
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -44,7 +48,10 @@ export default function Track() {
     );
   }
   const amPro = session.userId === job.artisanId;
-  const st = trackState(job, artisan, job.address, now);
+  const st0 = trackState(job, artisan, job.address, now);
+  const lv = liveView(job, artisan, st0.phase === 'waiting' ? 0 : st0.progress, now);
+  // A fresh real position beats the estimate.
+  const st = lv.isLive && (st0.phase === 'on_the_way' || st0.phase === 'arriving') ? { ...st0, km: lv.kmLeft, etaMin: lv.etaMin, phase: (lv.etaMin ?? 99) <= 3 ? ('arriving' as const) : ('on_the_way' as const) } : st0;
   const step = st.phase === 'waiting' ? 0 : st.phase === 'on_the_way' || st.phase === 'arriving' ? 1 : st.phase === 'arrived' ? 2 : st.phase === 'working' ? 3 : 3;
   const name = amPro ? customer?.name.split(' ')[0] ?? 'Customer' : providerName(artisan);
   const first = providerName(artisan).split(' ')[0];
@@ -69,7 +76,7 @@ export default function Track() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <LiveMap seed={job.id} progress={st.phase === 'waiting' ? 0 : st.progress} mover={providerName(artisan)} moverColor={artisan.avatarColor} moverIsMe={amPro} fromLabel={artisan.area} toLabel={amPro ? job.address.area : 'You'} height={520} />
+      <LiveMap seed={job.id} progress={st.phase === 'waiting' ? 0 : st.progress} mover={providerName(artisan)} moverColor={artisan.avatarColor} moverIsMe={amPro} fromLabel={artisan.area} toLabel={amPro ? job.address.area : 'You'} height={520} from={lv.from} to={lv.to} position={lv.position} isLive={lv.isLive} />
       <SafeAreaView edges={['top']} style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
         <Row style={{ justifyContent: 'space-between', paddingHorizontal: space.lg, paddingTop: space.sm }}>
           <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back" style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}>
@@ -144,6 +151,19 @@ export default function Track() {
         {amPro && st.live ? <Button variant="secondary" title="Directions in Maps" icon="navigate-outline" onPress={openMaps} /> : null}
         {!amPro && st.phase === 'arrived' ? <Button title="Open job" icon="briefcase-outline" onPress={() => router.push({ pathname: '/job/[id]', params: { id: job.id } })} /> : null}
 
+        {amPro && sharing === 'on' ? (
+          <Row gap={6}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' }} />
+            <Txt v="small" style={{ flex: 1 }}>
+              Sharing your location with {name}
+            </Txt>
+          </Row>
+        ) : null}
+        {amPro && sharing === 'denied' ? (
+          <Txt v="small" color={c.danger} style={{ flex: 1 }}>
+            Allow location for Sleek so {name} can see you coming.
+          </Txt>
+        ) : null}
         <Row gap={6}>
           <Icon name="lock-closed" size={12} color={c.textMuted} />
           <Txt v="tiny" muted style={{ flex: 1 }}>

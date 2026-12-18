@@ -380,6 +380,8 @@ export async function startJob(deps: Deps, s: Session, jobId: string) {
     job.startedAt = iso(deps);
     addTimeline(deps, job, 'Artisan started work', 'artisan');
     await saveJob(deps, job, c);
+    // Live location stops the moment work starts.
+    await deps.db.query('DELETE FROM job_live_location WHERE job_id = $1', [jobId], c);
     await systemMessage(deps, jobId, 'The artisan has started work.', c);
     await notify(deps, job.customerId, 'Work started', `Your artisan has started “${job.title}”.`, `/job/${jobId}`, c);
     return jobView(job, s);
@@ -502,6 +504,7 @@ export async function cancelJob(deps: Deps, s: Session, jobId: string, reason: s
     job.status = 'cancelled';
     addTimeline(deps, job, `Cancelled by ${party}: ${reason}`, party === 'admin' ? 'system' : party);
     await saveJob(deps, job, c);
+    await deps.db.query('DELETE FROM job_live_location WHERE job_id = $1', [jobId], c);
     if (applied.record.artisanCompensation > 0) {
       await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'cancellation_fee', $4, $5)", [newId('led'), job.artisanId, job.id, applied.escrow.releasedToArtisan ?? 0, `Late cancellation: ${job.title}`], c);
       await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: 'cancellation_fee', grossNaira: applied.record.artisanCompensation, payeeId: job.artisanId });

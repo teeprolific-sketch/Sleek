@@ -1,9 +1,10 @@
+import { MARKET_CHECK_CITIES, marketCheckLabel } from '../../domain/marketCheck';
 import { router, useLocalSearchParams } from 'expo-router';
 import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Select } from '../../components/Select';
-import { Banner, Button, Card, Field, Icon, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
 import { guarantorStage, hoursLeft, linkExpired } from '../../domain/guarantor';
 import { idSummary } from '../../domain/idDocuments';
 import type { Guarantor } from '../../domain/types';
@@ -159,6 +160,11 @@ export default function VerifyHub() {
             Every worker on your {me.accountType} must pass the same identity and skill checks before they can be assigned jobs.
           </Txt>
           <Button variant="ghost" title="Manage workers" icon="people-outline" onPress={() => router.push('/team')} />
+        </Section>
+      ) : null}
+      {!worker && MARKET_CHECK_CITIES.includes(me.city) ? (
+        <Section title="Extra: in-person check (optional)">
+          <ListItem icon="storefront-outline" title={me.marketCheck?.status === 'passed' ? 'Market Verified' : 'Get Market Verified'} subtitle={me.marketCheck ? marketCheckLabel(me.marketCheck) : '30 minutes at a Sleek hub in a Lagos market'} onPress={() => router.push('/verify/market')} />
         </Section>
       ) : null}
       <View style={{ marginTop: space.xl }}>

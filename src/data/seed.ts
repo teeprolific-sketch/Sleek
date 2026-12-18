@@ -117,6 +117,14 @@ function artisan(
   };
 }
 
+/** Demo: Lagos pros who passed the in-person check at a Sleek hub. */
+const MARKET_PASSED: Record<string, string> = { art_autofix: 'hub_ladipo', art_homecare: 'hub_computer_village', art_chioma: 'hub_yaba', art_kelechi: 'hub_yaba', art_musa: 'hub_yaba' };
+export function withMarketChecks(list: Artisan[]): Artisan[] {
+  const tomorrow = new Date(Date.now() + DAY);
+  tomorrow.setHours(11, 0, 0, 0);
+  return list.map((a) => (a.id === 'art_femi' ? { ...a, marketCheck: { pointId: 'hub_computer_village', slot: tomorrow.toISOString(), status: 'booked' as const, bookedAt: iso(Date.now() - DAY) } } : MARKET_PASSED[a.id] ? { ...a, marketCheck: { pointId: MARKET_PASSED[a.id], slot: iso(Date.now() - 40 * DAY), status: 'passed' as const, bookedAt: iso(Date.now() - 45 * DAY), checkedAt: iso(Date.now() - 40 * DAY), checkedBy: 'Sleek agent' } } : a));
+}
+
 const worker = (id: string, name: string, skills: SkillVerification[], color: string): Worker => ({
   id,
   name,
@@ -420,7 +428,19 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
   };
   messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦25,000 is protected. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
   messages.push({ id: 'msg_up2', jobId: upcoming.id, from: 'artisan', kind: 'materials', text: 'Materials needed (2)', at: iso(now - 3_000_000), materials: [{ name: 'Engine oil 5W-30 4 litres', qty: 1 }, { name: 'Oil filter Corolla', qty: 1 }] });
-  return { jobs: [ac, upcoming, ...history], messages };
+  const soon = new Date(now + 40 * 60_000);
+  const enroute: Job = {
+    ...past('job_demo_enroute', 'art_musa', 'plumber', 'Bathroom tap and shower fix', 0, 14000, {}),
+    window: { start: soon.toISOString(), end: new Date(soon.getTime() + 2 * 3_600_000).toISOString() },
+    status: 'funded',
+    escrow: { state: 'held', amount: 14000, fundedAt: iso(now - 2 * 3_600_000), paymentRef: 'ESC_demo_enroute' },
+    enRouteAt: iso(now - 3 * 60_000),
+    startedAt: undefined,
+    proof: undefined,
+  };
+  messages.push({ id: 'msg_er1', jobId: enroute.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦14,000 is protected. The job address is now shared with the artisan.', at: iso(now - 2 * 3_600_000) });
+  messages.push({ id: 'msg_er2', jobId: enroute.id, from: 'system', kind: 'system', text: 'Musa is on the way. Open the live map to follow the trip.', at: iso(now - 3 * 60_000) });
+  return { jobs: [enroute, ac, upcoming, ...history], messages };
 }
 
 export function seedDisputes(): Dispute[] {

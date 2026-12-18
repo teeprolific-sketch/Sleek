@@ -2,7 +2,8 @@ import React from 'react';
 import { isMinor } from '../../../src/domain/age';
 import { category } from '../../../src/data/categories';
 import { idSummary } from '../../../src/domain/idDocuments';
-import type { Guarantor, PostReview } from '../../../src/domain/types';
+import type { Guarantor, PostReview, SkillPhoto } from '../../../src/domain/types';
+import { checkPoint } from '../../../src/domain/marketCheck';
 import { REVIEW_SLA_HOURS, reviewHoursLeft } from '../../../src/domain/verification';
 import { useStore } from '../../../src/store';
 import { runOp } from '../ops';
@@ -81,6 +82,8 @@ interface ReviewItem {
   face?: number;
   guarantor?: Guarantor;
   minor?: boolean;
+  /** Proof-of-work photos (the artisan at work, face visible). */
+  photos?: SkillPhoto[];
 }
 
 const dueLabel = (submittedAt: string) => {
@@ -95,7 +98,8 @@ const dueLabel = (submittedAt: string) => {
  */
 export function Verification() {
   const s = useStore();
-  const [tab, setTab] = React.useState<'review' | 'pending' | 'revoked' | 'confirmed'>('review');
+  const [tab, setTab] = React.useState<'review' | 'market' | 'pending' | 'revoked' | 'confirmed'>('review');
+  const [failCheck, setFailCheck] = React.useState<string | null>(null);
   const [revoke, setRevoke] = React.useState<AuditItem | null>(null);
   const [open, setOpenItem] = React.useState<ReviewItem | null>(null);
   const [watched, setWatched] = React.useState<Record<string, boolean>>({});
@@ -113,10 +117,11 @@ export function Verification() {
     for (const { k, w } of skills) {
       if (k.status !== 'in_review' && k.status !== 'submitted') continue;
       const cat = category(k.categoryId);
-      queue.push({ key: `${u.id}:${w?.id ?? ''}:${k.categoryId}`, kind: 'skill', userId: u.id, workerId: w?.id, categoryId: k.categoryId, who: w?.name ?? u.name, account, submittedAt: k.submittedAt ?? new Date().toISOString(), highRisk: cat.risk === 'high', videoSec: k.video?.durationSec, videoUri: k.video?.uri, face: k.video?.faceMatchScore });
+      queue.push({ key: `${u.id}:${w?.id ?? ''}:${k.categoryId}`, kind: 'skill', userId: u.id, workerId: w?.id, categoryId: k.categoryId, who: w?.name ?? u.name, account, submittedAt: k.submittedAt ?? new Date().toISOString(), highRisk: cat.risk === 'high', videoSec: k.video?.durationSec, videoUri: k.video?.uri, face: k.photos?.length ? Math.min(...k.photos.map((p) => p.faceMatchScore ?? 0)) : k.video?.faceMatchScore, photos: k.photos });
     }
   }
   queue.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  const marketChecks = s.artisans.filter((a) => a.marketCheck?.status === 'booked').sort((a, b) => a.marketCheck!.slot.localeCompare(b.marketCheck!.slot));
   const overdue = queue.filter((q) => reviewHoursLeft(q.submittedAt) <= 0).length;
 
   // ---- audit (after automatic identity checks) ----
@@ -150,7 +155,7 @@ export function Verification() {
   return (
     <>
       <div className="notice small">
-        The Sleek team decides every <b style={{ display: 'inline' }}>skill video</b> (up to 10 minutes) and every <b style={{ display: 'inline' }}>guarantor live check</b> (video + photo of their physical ID) before the person can receive work. Target: within {REVIEW_SLA_HOURS} hours of submission. Identity checks (any accepted ID, photo of the hard copy, liveness, face match) pass automatically and are audited afterwards.
+        The Sleek team decides every set of <b style={{ display: 'inline' }}>proof-of-work photos</b> (3–6 photos of the artisan at work, face visible) and every <b style={{ display: 'inline' }}>guarantor live check</b> (video + photo of their physical ID) before the person can receive work. Target: within {REVIEW_SLA_HOURS} hours of submission. Identity checks (any accepted ID, photo of the hard copy, liveness, face match) pass automatically and are audited afterwards.
       </div>
       <Panel
         pad={false}
@@ -160,6 +165,7 @@ export function Verification() {
             onChange={setTab}
             options={[
               { value: 'review', label: `Review before work (${queue.length}${overdue ? `, ${overdue} overdue` : ''})` },
+              { value: 'market', label: `In-person checks (${marketChecks.length})` },
               { value: 'pending', label: `Identity audit (${count('pending')})` },
               { value: 'revoked', label: `Revoked (${count('revoked')})` },
               { value: 'confirmed', label: `Confirmed (${count('confirmed')})` },
@@ -195,7 +201,7 @@ export function Verification() {
                           {i.minor ? <Badge tone="warn">Under 18: parent or guardian</Badge> : null}
                         </div>
                         <div className="small muted" style={{ marginTop: 4 }}>
-                          {i.videoSec ? `${i.videoSec}s video` : 'Video'} · face match {Math.round((i.face ?? 0) * 100)}%{i.guarantor?.submission ? ` · ${idSummary(i.guarantor.submission.idType, i.guarantor.submission.idLast4)}` : ''}
+                          {i.photos?.length ? `${i.photos.length} photos` : i.videoSec ? `${i.videoSec}s video` : 'Video'} · face match {Math.round((i.face ?? 0) * 100)}%{i.guarantor?.submission ? ` · ${idSummary(i.guarantor.submission.idType, i.guarantor.submission.idLast4)}` : ''}
                         </div>
                       </td>
                       <td className="small muted">{when(i.submittedAt)}</td>
@@ -204,7 +210,7 @@ export function Verification() {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <Btn sm kind="ghost" onClick={() => setOpen(i)}>
-                          ▶ Watch & decide
+                          {i.photos?.length ? 'View & decide' : '▶ Watch & decide'}
                         </Btn>
                       </td>
                     </tr>
@@ -212,7 +218,53 @@ export function Verification() {
                 })}
               </tbody>
             </table>
-            {!queue.length ? <Empty>Nothing waiting. New skill videos and guarantor live checks show up here.</Empty> : null}
+            {!queue.length ? <Empty>Nothing waiting. New proof-of-work photos and guarantor live checks show up here.</Empty> : null}
+          </div>
+        ) : tab === 'market' ? (
+          <div className="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Artisan</th>
+                  <th>Hub</th>
+                  <th>Booked for</th>
+                  <th style={{ textAlign: 'right' }}>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {marketChecks.map((a) => {
+                  const p = checkPoint(a.marketCheck!.pointId);
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <div className="cellname">{a.name}</div>
+                        <div className="tiny muted">
+                          {a.businessName ?? a.accountType} · {a.skills.filter((k) => k.status === 'approved').map((k) => category(k.categoryId).name).join(', ')}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="small">{p?.market ?? a.marketCheck!.pointId}</div>
+                        <div className="tiny muted">{p?.area}</div>
+                      </td>
+                      <td className="small muted">{when(a.marketCheck!.slot)}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <Gate perm="verify.decide">
+                          <div className="row" style={{ justifyContent: 'flex-end' }}>
+                            <Btn sm kind="good" onClick={() => done(runOp('market.decide', { artisanId: a.id, passed: true }), 'Market Verified badge added')}>
+                              Passed
+                            </Btn>
+                            <Btn sm kind="danger" onClick={() => setFailCheck(a.id)}>
+                              Not passed
+                            </Btn>
+                          </div>
+                        </Gate>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!marketChecks.length ? <Empty>No in-person checks booked. Lagos artisans book a 30-minute check at a Sleek hub; the agent records the result here.</Empty> : null}
           </div>
         ) : (
           <div className="tablewrap">
@@ -270,7 +322,24 @@ export function Verification() {
 
       {open ? (
         <Drawer title={open.kind === 'guarantor' ? `Guarantor: ${open.who}` : `${category(open.categoryId!).name}: ${open.who}`} sub={open.kind === 'guarantor' ? `Vouching for ${open.account}` : open.account} onClose={() => setOpen(null)}>
+          {open.photos?.length ? (
+            <div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {open.photos.map((ph) => (
+                  <figure key={ph.id} style={{ margin: 0 }}>
+                    <img src={ph.uri} alt="Proof-of-work photo" style={{ width: '100%', aspectRatio: '3 / 4', objectFit: 'cover', borderRadius: 8, border: ph.faceVisible ? '1px solid #CBD5E1' : '2px solid #DC2626' }} />
+                    <figcaption className="tiny muted">{ph.faceVisible ? `Face ${Math.round((ph.faceMatchScore ?? 0) * 100)}%` : 'No face found'}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '10px 0' }}>
+                <input type="checkbox" checked={!!watched[open.key]} onChange={(e) => setWatched((w) => ({ ...w, [open.key]: e.target.checked }))} />
+                I’ve looked at every photo
+              </label>
+            </div>
+          ) : (
           <ReviewPlayer uri={open.videoUri} seconds={open.videoSec} label={open.kind === 'guarantor' ? 'Guarantor’s live video' : `${category(open.categoryId!).name} skill video`} watched={!!watched[open.key]} onWatched={() => setWatched((w) => ({ ...w, [open.key]: true }))} />
+          )}
           {open.kind === 'guarantor' && open.guarantor?.submission ? (
             <KV
               rows={[
@@ -291,24 +360,26 @@ export function Verification() {
             <KV
               rows={[
                 ['Trade', `${category(open.categoryId!).name}${open.highRisk ? ' (high-risk: check the certificate)' : ''}`],
-                ['Video', `${open.videoSec ?? '?'}s (max 10 min) · recorded live in the app · face match ${Math.round((open.face ?? 0) * 100)}%`],
-                ['What it must show', category(open.categoryId!).videoBrief],
+                open.photos?.length
+                  ? ['Photos', `${open.photos.length} taken in the Sleek camera · lowest face match ${Math.round((open.face ?? 0) * 100)}%`]
+                  : ['Video', `${open.videoSec ?? '?'}s (max 10 min) · recorded live in the app · face match ${Math.round((open.face ?? 0) * 100)}%`],
+                ['What it must show', open.photos?.length ? `The same person as the verified ID, face visible, doing real ${category(open.categoryId!).name.toLowerCase()} work.` : category(open.categoryId!).videoBrief],
                 ['Sent', when(open.submittedAt)],
                 ['Deadline', dueLabel(open.submittedAt).text],
               ]}
             />
           )}
           <div className="small muted" style={{ margin: '12px 0' }}>
-            {open.kind === 'guarantor' ? 'Check that the name and occupation match, the answer is plausible, the face matches the ID photo, and the ID photo is of a physical card (not a screen or photocopy).' : 'Watch the whole video. Approve only if it shows real work in this trade, done competently and safely, by the same person as the verified ID.'}
+            {open.kind === 'guarantor' ? 'Check that the name and occupation match, the answer is plausible, the face matches the ID photo, and the ID photo is of a physical card (not a screen or photocopy).' : open.photos?.length ? 'Look at every photo. Approve only if each shows the same person as the verified ID doing real work in this trade, competently and safely. Reject stock or downloaded pictures.' : 'Watch the whole video. Approve only if it shows real work in this trade, done competently and safely, by the same person as the verified ID.'}
           </div>
           <Gate perm="verify.decide">
             <div className="row">
-              <Btn kind="good" disabled={!watched[open.key]} title={watched[open.key] ? undefined : 'Watch the whole video first'} onClick={() => approve(open)}>
+              <Btn kind="good" disabled={!watched[open.key]} title={watched[open.key] ? undefined : open.photos?.length ? 'Look at every photo first' : 'Watch the whole video first'} onClick={() => approve(open)}>
                 {open.kind === 'guarantor' ? 'Verify guarantor' : 'Approve skill'}
               </Btn>
               {open.kind === 'skill' ? (
                 <Btn kind="ghost" onClick={() => setReject({ item: open, decision: 'needs_more' })}>
-                  Ask for a new video
+                  {open.photos?.length ? 'Ask for new photos' : 'Ask for a new video'}
                 </Btn>
               ) : null}
               <Btn kind="danger" onClick={() => setReject({ item: open, decision: 'rejected' })}>
@@ -321,8 +392,8 @@ export function Verification() {
 
       {reject ? (
         <ReasonModal
-          title={reject.item.kind === 'guarantor' ? `Reject guarantor ${reject.item.who}?` : reject.decision === 'needs_more' ? 'Ask for a new video?' : `Reject ${category(reject.item.categoryId!).name}?`}
-          body={reject.item.kind === 'guarantor' ? 'The person is told the reason and can send a new link or choose another guarantor.' : 'The artisan is emailed this reason and can record a new video.'}
+          title={reject.item.kind === 'guarantor' ? `Reject guarantor ${reject.item.who}?` : reject.decision === 'needs_more' ? 'Ask for new photos?' : `Reject ${category(reject.item.categoryId!).name}?`}
+          body={reject.item.kind === 'guarantor' ? 'The person is told the reason and can send a new link or choose another guarantor.' : 'The artisan is emailed this reason and can take new photos.'}
           confirm={reject.decision === 'needs_more' ? 'Send request' : 'Reject'}
           danger={reject.decision === 'rejected'}
           onCancel={() => setReject(null)}
@@ -337,10 +408,25 @@ export function Verification() {
         />
       ) : null}
 
+      {failCheck ? (
+        <ReasonModal
+          title="Check not passed?"
+          body="The artisan is told this reason and can book again in 30 days."
+          confirm="Record result"
+          danger
+          onCancel={() => setFailCheck(null)}
+          onConfirm={(reason) => {
+            const r = done(runOp('market.decide', { artisanId: failCheck, passed: false, reason }), 'Result recorded');
+            if (r.ok) setFailCheck(null);
+            return r;
+          }}
+        />
+      ) : null}
+
       {revoke ? (
         <ReasonModal
           title={`Revoke ${revoke.kind === 'identity' ? 'identity' : category(revoke.categoryId!).name} for ${revoke.who}?`}
-          body={revoke.kind === 'identity' ? 'They go offline and can’t take jobs or sell until it’s resolved. They’re emailed this reason.' : 'They can’t take jobs in this trade until they record a new video. They’re emailed this reason.'}
+          body={revoke.kind === 'identity' ? 'They go offline and can’t take jobs or sell until it’s resolved. They’re emailed this reason.' : 'They can’t take jobs in this trade until they send new photos. They’re emailed this reason.'}
           confirm="Revoke"
           danger
           onCancel={() => setRevoke(null)}

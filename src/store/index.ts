@@ -24,6 +24,7 @@ import {
   seedProducts,
   seedSellers,
   seedArtisans,
+  withMarketChecks,
   seedCustomers,
   seedJobs,
   seedCustomerReviews,
@@ -107,6 +108,7 @@ import type {
 } from '../domain/types';
 import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/activation';
 import { bookingFeeOf, chatOpen, FEE_LABEL, FEE_LINE, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees, validateFeeAmount } from '../domain/fees';
+import { checkPoint, marketCheckEligibility } from '../domain/marketCheck';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
@@ -318,6 +320,11 @@ export interface Actions {
   submitSkillVideo(input: { categoryId: ID; uri: string; durationSec: number; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
   /** Proof of work for one skill: 3–6 photos taken in the Sleek camera, the artisan's face visible in each. */
   submitSkillPhotos(input: { categoryId: ID; uris: string[]; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
+  /** Book the optional in-person check at a Sleek hub (Lagos first). */
+  bookMarketCheck(pointId: ID, slot: string): Result;
+  cancelMarketCheck(): Result;
+  /** Sleek agent (or the demo) records the result of an in-person check. */
+  recordMarketCheck(artisanId: ID, passed: boolean, note?: string, by?: string): Result;
   addWorker(name: string): Result<ID>;
   setWorkerActive(workerId: ID, active: boolean): void;
   setPayoutAccount(acct: PayoutAccount): void;
@@ -485,7 +492,7 @@ function withFees(list: Artisan[]): Artisan[] {
 }
 
 function initialData(): Data {
-  const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(seedArtisans()))).map((a) => (a.identity.faceMatch === 'passed' ? { ...a, shop: demoShop(a) } : a)), ...directoryArtisans()]);
+  const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(withMarketChecks(seedArtisans())))).map((a) => (a.identity.faceMatch === 'passed' ? { ...a, shop: demoShop(a) } : a)), ...directoryArtisans()]);
   const customers = seedCustomers();
   const seeded = seedJobs(customers[0]);
   // Demo: requests were accepted 10–40 minutes after they came in.
@@ -1726,6 +1733,31 @@ export const useStore = create<State>()(
           set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, family: (x.family ?? []).filter((m) => m.id !== mid) } : x)) }));
         },
 
+        bookMarketCheck: (pointId, slot) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan accounts only.');
+          const el = marketCheckEligibility(a);
+          if (!el.ok) return fail(el.reason!);
+          const p = checkPoint(pointId);
+          if (!p) return fail('Choose a Sleek hub.');
+          if (new Date(slot).getTime() < Date.now()) return fail('Choose a time in the future.');
+          patchArtisan(a.id, () => ({ marketCheck: { pointId, slot, status: 'booked', bookedAt: nowIso() } }));
+          notify(a.id, 'In-person check booked', `${p.name}, ${p.market}. Bring your ID and your work tools.`, '/verify/market', 'verification');
+          return ok(undefined);
+        },
+        cancelMarketCheck: () => {
+          const a = artisanById(me().userId ?? '');
+          if (!a?.marketCheck || a.marketCheck.status !== 'booked') return fail('Nothing to cancel.');
+          patchArtisan(a.id, () => ({ marketCheck: undefined }));
+          return ok(undefined);
+        },
+        recordMarketCheck: (artisanId, passed, note, by) => {
+          const a = artisanById(artisanId);
+          if (!a?.marketCheck) return fail('No in-person check booked.');
+          patchArtisan(artisanId, (x) => ({ marketCheck: { ...x.marketCheck!, status: passed ? 'passed' : 'failed', checkedAt: nowIso(), checkedBy: by ?? 'Sleek agent', note } }));
+          notify(artisanId, passed ? 'You’re Market Verified' : 'In-person check not passed', passed ? 'The Market Verified badge is now on your profile.' : note ?? 'You can book another check in 30 days.', '/verify/market', 'verification');
+          return ok(undefined);
+        },
         submitSkillPhotos: async ({ categoryId, uris, workerId }) => {
           const id = me().userId!;
           const a = artisanById(id);
@@ -2494,7 +2526,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 13,
+      version: 14,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2529,7 +2561,11 @@ export const useStore = create<State>()(
           version < 13 && prev.artisans
             ? [...prev.artisans.map((a) => (a.suspended ? a : { ...a, online: true })), ...fresh.artisans.filter((x) => SEED_IDS.has(x.id) && !prev.artisans!.some((a) => a.id === x.id))]
             : prev.artisans;
-        return { ...fresh, ...prev, ...(artisans ? { artisans } : {}), jobs, session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...(version < 13 ? fresh.products.filter((f) => !prev.products!.some((x) => x.id === f.id)) : [])] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
+        // v13 → v14: Market Verified demo badges, and a demo job with the artisan on the way (live map).
+        const artisans14 = version < 14 && artisans ? artisans.map((a) => (a.marketCheck ? a : { ...a, marketCheck: fresh.artisans.find((f) => f.id === a.id)?.marketCheck })) : artisans;
+        const jobs14 = version < 14 && jobs ? [...jobs, ...fresh.jobs.filter((f) => !jobs.some((j) => j.id === f.id))] : jobs;
+        const messages14 = version < 14 && prev.messages ? [...prev.messages, ...fresh.messages.filter((f) => !prev.messages!.some((m) => m.id === f.id))] : prev.messages;
+        return { ...fresh, ...prev, ...(artisans14 ? { artisans: artisans14 } : {}), jobs: jobs14, ...(messages14 ? { messages: messages14 } : {}), session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...(version < 13 ? fresh.products.filter((f) => !prev.products!.some((x) => x.id === f.id)) : [])] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
       },
     },
   ),

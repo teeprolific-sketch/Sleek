@@ -369,6 +369,8 @@ export interface Artisan {
   fees?: Record<ID, TradeFees>;
   authProvider?: AuthProvider;
   guarantor?: Guarantor;
+  /** In-person "Market Verified" check at a Sleek hub (Lagos first). Optional. */
+  marketCheck?: MarketCheck;
   /** Set when every onboarding check has passed; the dashboard opens only then. */
   activatedAt?: ISODate;
   consents?: PolicyConsent[];
@@ -992,4 +994,17 @@ export interface LedgerEntry {
   amount: number; // positive credit, negative debit
   at: ISODate;
   note: string;
+}
+
+/** An in-person check at a Sleek hub inside a market (see domain/marketCheck). */
+export interface MarketCheck {
+  pointId: string;
+  /** Booked session start. */
+  slot: ISODate;
+  status: 'booked' | 'passed' | 'failed' | 'missed';
+  bookedAt: ISODate;
+  checkedAt?: ISODate;
+  /** Sleek agent who ran the check. */
+  checkedBy?: string;
+  note?: string;
 }

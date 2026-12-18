@@ -6,6 +6,7 @@ import { FadeIn, GradientCard, PressScale, TintIcon } from '../../components/kit
 import type { TintName } from '../../theme';
 import { Banner, Card, EmptyState, Icon, IconButton, Row, Screen, Section, Stat, Txt } from '../../components/ui';
 import { availabilityNow } from '../../domain/availability';
+import { marketCheckEligibility } from '../../domain/marketCheck';
 import { displayRating, identityVerified, trustScore } from '../../domain/trust';
 import { balanceOf, useMyArtisan, useStore, useUnreadCount } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -32,9 +33,9 @@ export default function ArtisanDashboard() {
   const hasSkill = me.skills.some((s) => s.status === 'approved') || me.workers.some((w) => w.skills.some((s) => s.status === 'approved'));
   const name = (id: string) => customers.find((x) => x.id === id)?.name;
   const quick: { label: string; icon: string; tint: TintName; to: string }[] = [
-    { label: 'Verify a skill', icon: 'ribbon-outline', tint: 'sky', to: '/verify' },
-    { label: 'Insights', icon: 'stats-chart-outline', tint: 'violet', to: '/insights' },
-    { label: 'Shop', icon: 'storefront-outline', tint: 'teal', to: '/services-shop' },
+    { label: 'Live map', icon: 'map-outline', tint: 'sky', to: '/track/next' },
+    { label: 'Verify a skill', icon: 'ribbon-outline', tint: 'violet', to: '/verify' },
+    { label: 'Insights', icon: 'stats-chart-outline', tint: 'teal', to: '/insights' },
     me.accountType !== 'individual' ? { label: 'Team', icon: 'people-outline', tint: 'gold', to: '/team' } : { label: 'Refer & earn', icon: 'gift-outline', tint: 'green', to: '/referrals' },
   ];
 
@@ -75,6 +76,30 @@ export default function ArtisanDashboard() {
           </Row>
         </GradientCard>
       </FadeIn>
+
+      {/* Sleek Services: always one tap away for every artisan, team and agency */}
+      <PressScale onPress={() => router.push('/services-shop')} label="Sleek Services" style={{ marginTop: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.tints.teal.bg, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: 10 }}>
+        <Icon name="storefront" size={18} color={c.tints.teal.fg} />
+        <Txt v="small" style={{ flex: 1 }} numberOfLines={1}>
+          <Txt v="small" color={c.tints.teal.fg} style={{ fontWeight: '700' }}>
+            Sleek Services
+          </Txt>
+          {'  '}Buy, sell or rent tools
+        </Txt>
+        <Icon name="chevron-forward" size={16} color={c.tints.teal.fg} />
+      </PressScale>
+      {marketCheckEligibility(me).ok && !me.marketCheck ? (
+        <PressScale onPress={() => router.push('/verify/market')} label="Get Market Verified" style={{ marginTop: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.tints.green.bg, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: 10 }}>
+          <Icon name="storefront-outline" size={18} color={c.tints.green.fg} />
+          <Txt v="small" style={{ flex: 1 }} numberOfLines={1}>
+            <Txt v="small" color={c.tints.green.fg} style={{ fontWeight: '700' }}>
+              Get Market Verified
+            </Txt>
+            {'  '}30 min at a Lagos hub
+          </Txt>
+          <Icon name="chevron-forward" size={16} color={c.tints.green.fg} />
+        </PressScale>
+      ) : null}
 
       {me.business && !me.business.completedOnboarding ? (
         <View style={{ marginTop: space.md }}>

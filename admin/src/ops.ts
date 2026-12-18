@@ -84,7 +84,20 @@ export const OPS: Record<string, OpDef> = {
       return (
         res(S().reviewSkill({ artisanId: a.artisanId, workerId: a.workerId, categoryId: a.categoryId, decision: a.decision, quality: a.quality, note: a.reason ?? 'Approved after review' })) ?? {
           ok: true,
-          summary: `${a.decision === 'approved' ? 'Approved' : a.decision === 'rejected' ? 'Rejected' : 'Asked for a new video:'} ${category(a.categoryId).name} for ${nameOf(a.artisanId)}`,
+          summary: `${a.decision === 'approved' ? 'Approved' : a.decision === 'rejected' ? 'Rejected' : 'Asked for new photos:'} ${category(a.categoryId).name} for ${nameOf(a.artisanId)}`,
+          target: a.artisanId,
+        }
+      );
+    },
+  },
+  'market.decide': {
+    perm: 'verify.decide',
+    run: (a) => {
+      if (!a.passed && (!a.reason || a.reason.trim().length < 5)) return { ok: false, error: 'Give a reason. The artisan is told it.' };
+      return (
+        res(S().recordMarketCheck(a.artisanId, !!a.passed, a.reason, a.by)) ?? {
+          ok: true,
+          summary: `In-person check ${a.passed ? 'passed' : 'not passed'}: ${nameOf(a.artisanId)}`,
           target: a.artisanId,
         }
       );

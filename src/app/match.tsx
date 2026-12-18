@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Select, TRADE_LIST } from '../components/Select';
 import { readyForWork } from '../domain/activation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -37,9 +37,11 @@ export default function Match() {
   const artisans = useStore((s) => s.artisans);
   const jobs = useStore((s) => s.jobs);
   const createJob = useStore((s) => s.createJob);
-  const [catId, setCatId] = useState<string>(POPULAR_CATEGORY_IDS[0]);
-  const [desc, setDesc] = useState('');
-  const [when, setWhen] = useState(0);
+  const params = useLocalSearchParams<{ categoryId?: string; desc?: string; when?: string; auto?: string; via?: string }>();
+  const [catId, setCatId] = useState<string>(params.categoryId || POPULAR_CATEGORY_IDS[0]);
+  const [desc, setDesc] = useState(params.desc ?? '');
+  const [when, setWhen] = useState(Number(params.when ?? 0) || 0);
+  const autoStarted = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('form');
   const [list, setList] = useState<Candidate[]>([]);
@@ -53,6 +55,14 @@ export default function Match() {
   useEffect(() => () => {
     if (timer.current) clearInterval(timer.current);
   }, []);
+  // Arriving from Go live: the request is already described, so start matching straight away.
+  useEffect(() => {
+    if (params.auto === '1' && !autoStarted.current && me) {
+      autoStarted.current = true;
+      start();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
 
   if (!me) return null;
 
@@ -116,7 +126,7 @@ export default function Match() {
   };
 
   const start = () => {
-    if (desc.trim().length < 10) return setError('Describe the problem in a sentence or two.');
+    if (desc.trim().length < (params.via === 'live' ? 4 : 10)) return setError('Describe the problem in a sentence or two.');
     const m = moderateMessage(desc);
     if (!m.allowed) return setError(m.warning!);
     setError(null);

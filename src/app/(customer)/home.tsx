@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Expandable, FadeIn, Photo, PhotoTile, PressScale, Rail, RailHeader, TintIcon } from '../../components/kit';
+import { Expandable, FadeIn, Photo, PhotoTile, PressScale, Pulse, Rail, RailHeader, TintIcon } from '../../components/kit';
 import { JobCard } from '../../components/domain';
 import { ProviderPhoto, ProviderRow, providerName } from '../../components/providers';
 import { Slideshow } from '../../components/Slideshow';
@@ -17,7 +17,7 @@ import { naira } from '../../utils/format';
 
 const QUICK = [
   { label: 'Favourites', icon: 'heart-outline', tint: 'rose' as const, to: '/favourites' },
-  { label: 'Packages', icon: 'gift-outline', tint: 'gold' as const, to: '/packages' },
+  { label: 'Live map', icon: 'map-outline', tint: 'sky' as const, to: '/track/next' },
   { label: 'Shop', icon: 'bag-handle-outline', tint: 'teal' as const, to: '/services' },
   { label: 'Refer & earn', icon: 'cash-outline', tint: 'green' as const, to: '/referrals' },
 ];
@@ -82,9 +82,9 @@ export default function CustomerHome() {
         <Txt muted style={{ flex: 1 }} numberOfLines={1}>
           {t('home.searchPlaceholder')}
         </Txt>
-        <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="flash" size={15} color="#FFFFFF" />
-        </View>
+        <Pressable onPress={() => router.push('/go-live')} accessibilityRole="button" accessibilityLabel="Say what you need" hitSlop={6} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="mic" size={16} color="#FFFFFF" />
+        </Pressable>
       </Pressable>
 
       {/* Slideshow: skill videos and moments */}
@@ -94,10 +94,13 @@ export default function CustomerHome() {
 
       {/* Find + emergency */}
       <Row gap={space.sm} style={{ marginTop: space.md }}>
-        <PressScale onPress={() => router.push('/match')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.heroBg, borderRadius: radius.pill, paddingVertical: 12 }}>
-          <Icon name="flash" size={15} color="#FFFFFF" />
+        <PressScale onPress={() => router.push('/go-live')} label="Go live: say what you need" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: c.heroBg, borderRadius: radius.pill, paddingVertical: 12 }}>
+          <Pulse>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#F87171' }} />
+          </Pulse>
+          <Icon name="mic" size={15} color="#FFFFFF" />
           <Txt v="small" color="#FFFFFF" style={{ fontWeight: '700' }}>
-            Find me someone
+            Go live
           </Txt>
         </PressScale>
         <PressScale onPress={() => router.push('/match')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.tints.coral.bg, borderRadius: radius.pill, paddingVertical: 12 }}>

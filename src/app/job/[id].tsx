@@ -102,6 +102,7 @@ export default function JobDetail() {
         {party === 'customer' && job.status === 'price_agreed' ? <Button title={`Pay ${naira(job.pricePool.locked!.amount)} into Sleek Protect Pay`} icon="lock-closed" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && job.status === 'proof_submitted' ? <Button title="Review proof of work" icon="images-outline" onPress={() => router.push({ pathname: '/proof/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && closed && job.status !== 'declined' && !job.reviewId && job.status !== 'cancelled' ? <Button title="Rate this job" icon="star-outline" onPress={() => router.push({ pathname: '/review/[id]', params: { id: job.id } })} /> : null}
+        {job.status === 'funded' && job.escrow.state === 'held' ? <Button variant={job.enRouteAt ? 'primary' : 'secondary'} title={job.enRouteAt ? 'Track live on the map' : 'Open live map'} icon="map-outline" onPress={() => router.push({ pathname: '/track/[id]', params: { id: job.id } })} /> : null}
         {party === 'artisan' && job.status === 'funded' && !job.enRouteAt ? (
           <Button variant={canMarkEnRoute(job, now) ? 'primary' : 'secondary'} title="I’m on my way" icon="navigate-outline" disabled={!canMarkEnRoute(job, now)} onPress={() => run(actions.markEnRoute(job.id))} />
         ) : null}

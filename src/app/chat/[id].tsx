@@ -102,6 +102,11 @@ export default function Chat() {
             {job.title} · {category(job.categoryId).name}
           </Txt>
         </Pressable>
+        {job.status === 'funded' && job.escrow.state === 'held' ? (
+          <Pressable onPress={() => router.push({ pathname: '/track/[id]', params: { id: job.id } })} accessibilityRole="button" accessibilityLabel="Live map" hitSlop={8} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 6 }}>
+            <Icon name="map" size={18} color={c.primary} />
+          </Pressable>
+        ) : null}
         {['funded', 'in_progress', 'proof_submitted', 'disputed'].includes(job.status) && disclosed ? <SafetyButton job={job} compact /> : <JobStatusPill status={job.status} />}
       </Row>
       <NetworkBanner />

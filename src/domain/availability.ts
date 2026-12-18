@@ -71,7 +71,7 @@ export type AvailabilityState = 'available' | 'on_job' | 'offline' | 'fully_book
 export const AVAILABILITY_LABEL: Record<AvailabilityState, string> = {
   available: 'Available',
   on_job: 'On Job',
-  offline: 'Offline',
+  offline: 'Unavailable',
   fully_booked: 'Fully Booked',
 };
 

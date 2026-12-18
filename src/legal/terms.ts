@@ -41,7 +41,7 @@ export const TERMS_SECTIONS: PolicySection[] = [
     body: [
       'Sleek is a marketplace. It helps customers find verified independent professionals, agree a price, pay safely through Sleek Protect Pay, and resolve problems fairly. Sleek Services lets verified sellers sell or rent tools, materials and equipment, delivered by verified delivery partners.',
       'Professionals are independent. They are not Sleek’s employees, agents or partners. The professional, not Sleek, is responsible for doing the work, providing the goods or making the delivery safely, legally and with reasonable skill and care.',
-      'Sleek checks identities, guarantors and skills, and reviews skill videos before professionals can work. These checks lower risk but cannot remove it. Sleek does not guarantee any professional’s work, except as set out for Sleek Protection.',
+      'Sleek checks identities, guarantors and skills, and reviews proof-of-work photos before professionals can work. These checks lower risk but cannot remove it. Sleek does not guarantee any professional’s work, except as set out for Sleek Protection.',
       'Ratings, rankings, price guides, badges and AI suggestions are there to help you decide. They are based on information available to Sleek and are not promises about a particular job.',
     ],
   },
@@ -57,7 +57,7 @@ export const TERMS_SECTIONS: PolicySection[] = [
   {
     heading: '6. Verification',
     body: [
-      'Every account is verified before it can be used. Customers verify their identity with an accepted ID. Professionals verify their identity with a photo of the physical ID, a live face check, a guarantor (SMS code, then a live video and their own ID) and, for artisans, live skill videos reviewed by the Sleek team.',
+      'Every account is verified before it can be used. Customers add a profile photo; verifying their ID is optional and offered after a few paid jobs. Professionals verify their identity with a photo of the physical ID, a live face check, a guarantor (SMS code, then a live video and their own ID) and, for artisans, proof-of-work photos reviewed by the Sleek team.',
       'Using a fake, borrowed or altered identity, document, video or guarantor is fraud. It leads to permanent removal and may be reported to the police.',
       'Sleek may refuse, pause or revoke any verification it cannot confirm, and tells you the reason unless doing so would put someone at risk or break the law.',
     ],

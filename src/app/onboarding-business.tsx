@@ -58,7 +58,7 @@ export default function BusinessOnboarding() {
               </>
             ) : (
               <>
-                <Banner tone="info" icon="information-circle-outline" body="Teams don’t need CAC registration, and your account won’t be flagged without it. Instead, you and every worker go through the full verification: ID, liveness and face match, a guarantor, and a live skill video reviewed by the Sleek team." />
+                <Banner tone="info" icon="information-circle-outline" body="Teams don’t need CAC registration, and your account won’t be flagged without it. Instead, you and every worker go through the full verification: ID, liveness and face match, a guarantor, and a live proof-of-work photos reviewed by the Sleek team." />
                 <Field label="CAC number (optional)" placeholder="e.g. BN 1234567" value={cac} onChangeText={setCac} autoCapitalize="characters" style={{ marginTop: space.md }} />
               </>
             )}
@@ -81,7 +81,7 @@ export default function BusinessOnboarding() {
           <>
             <Txt v="h2">Add your first workers</Txt>
             <Txt muted style={{ marginVertical: space.sm }}>
-              Each worker verifies their own identity and records their own skill videos. Your account is bookable as soon as one verified worker is ready.
+              Each worker verifies their own identity and adds their own proof-of-work photos. Your account is bookable as soon as one verified worker is ready.
             </Txt>
             <Card>
               <ListItem icon="person-add-outline" title="Add a worker" subtitle={`${activeWorkers} added so far`} onPress={() => router.push('/team/add')} />

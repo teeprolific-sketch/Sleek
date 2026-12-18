@@ -9,23 +9,35 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 import type { ArtisanAccountType, AuthProvider } from '../../domain/types';
 import { POLICY_VERSION, policiesFor, policy } from '../../legal/policies';
 import { useStore } from '../../store';
-import { radius, space, useTheme } from '../../theme';
+import { FadeIn, Photo, PressScale } from '../../components/kit';
+import { radius, space, useTheme, type TintName } from '../../theme';
 
 type Choice = 'customer' | ArtisanAccountType | 'seller' | 'rider';
 
-const OPTIONS: { value: Choice; icon: string; title: string; body: string }[] = [
-  { value: 'customer', icon: 'person-outline', title: 'Customer', body: 'Book verified artisans and pay safely through Sleek Protect Pay.' },
-  { value: 'individual', icon: 'construct-outline', title: 'Individual artisan', body: 'Offer your verified skills and get paid through Sleek Protect Pay.' },
-  { value: 'team', icon: 'people-outline', title: 'Team account', body: 'A small crew. Every worker is verified and has their own schedule.' },
-  { value: 'agency', icon: 'business-outline', title: 'Agency / enterprise account', body: 'Many workers across trades. Assign jobs and manage calendars.' },
-  { value: 'seller', icon: 'storefront-outline', title: 'Sleek Services', body: 'Sell or rent tools and materials, or deliver orders as a Sleek rider.' },
+const TITLE: Record<Choice, string> = {
+  customer: 'Customer',
+  individual: 'Individual artisan',
+  team: 'Team',
+  agency: 'Agency',
+  seller: 'Sleek Services',
+  rider: 'Sleek Services delivery',
+};
+
+const PRO_KINDS: { value: ArtisanAccountType; icon: string; title: string; body: string; tint: TintName }[] = [
+  { value: 'individual', icon: 'person-outline', title: 'Individual', body: 'Just you', tint: 'sky' },
+  { value: 'team', icon: 'people-outline', title: 'Team', body: '2 or more of you', tint: 'violet' },
+  { value: 'agency', icon: 'business-outline', title: 'Agency', body: 'A registered business', tint: 'gold' },
+];
+const CUSTOMER_KINDS: { value: 'personal' | 'family'; icon: string; title: string; body: string; tint: TintName }[] = [
+  { value: 'personal', icon: 'person-circle-outline', title: 'Personal', body: 'Just for me', tint: 'sky' },
+  { value: 'family', icon: 'home-outline', title: 'Family', body: 'Up to 30 members', tint: 'rose' },
 ];
 
 const CHECKS: Record<Choice, string> = {
-  customer: 'Next: a quick ID check (NIN, passport, driver’s licence or voter’s card; name must match). Then you can book.',
-  individual: 'Before you can receive jobs: your ID (any accepted type) with a photo of the card, liveness and face match, a guarantor (SMS code, then a live video and their ID), and a live skill video for each trade. The Sleek team reviews within 24 hours.',
-  team: 'Before your team can receive jobs: your ID and face check, a guarantor (SMS code, then a live video and their ID), and verified workers with live skill videos reviewed by the Sleek team. You don’t need a registered business (CAC).',
-  agency: 'Before you can receive jobs: a director’s ID and face check, a guarantor (SMS code, then a live video and their ID), your CAC registration, and verified workers with live skill videos reviewed by the Sleek team.',
+  customer: 'No ID needed. Add a profile photo and you can book. After a few paid jobs you can get a verified badge if you like.',
+  individual: 'Before you can receive jobs: your ID (any accepted type) with a photo of the card, a live face check with live questions, a guarantor, and photos of you at work for each trade. The Sleek team reviews within 24 hours.',
+  team: 'Before your team can receive jobs: your ID, a live face check with live questions, a guarantor, and verified workers with proof-of-work photos reviewed by the Sleek team. You don’t need a registered business (CAC).',
+  agency: 'Before you can receive jobs: a director’s ID, a live face check with live questions, a guarantor, your CAC registration, and verified workers with proof-of-work photos reviewed by the Sleek team.',
   seller: 'Before you can sell: your ID and face check, and a guarantor (SMS code, then a live video and their ID). You don’t need a registered business (CAC). The Sleek team reviews within 24 hours.',
   rider: 'Before you can deliver: your ID and face check, a guarantor (SMS code, then a live video and their ID) and your vehicle, plate and driver’s licence. The Sleek team reviews within 24 hours.',
 };
@@ -41,6 +53,8 @@ export default function RoleSelect() {
   const sendEmailCode = useStore((s) => s.sendEmailCode);
   const sendSignInCode = useStore((s) => s.sendSignInCode);
   const [choice, setChoice] = useState<Choice>('customer');
+  const [side, setSide] = useState<'customer' | 'pro'>('customer');
+  const [customerKind, setCustomerKind] = useState<'personal' | 'family'>('personal');
   const [name, setName] = useState(p.name ?? '');
   const [business, setBusiness] = useState('');
   const [email, setEmail] = useState(p.email ?? '');
@@ -60,14 +74,14 @@ export default function RoleSelect() {
   const [code, setCode] = useState('');
 
   const pro = choice !== 'customer';
-  const needsBusiness = choice === 'team' || choice === 'agency' || choice === 'seller';
+  const needsBusiness = choice === 'team' || choice === 'agency';
   const required = policiesFor(choice);
   const phoneKnown = !!p.phone;
   const emailKnown = !!p.email;
   const digits = phone.replace(/\D/g, '');
 
   const validate = () => {
-    if (name.trim().split(/\s+/).length < 2) return 'Enter your first and last name exactly as on your ID.';
+    if (name.trim().split(/\s+/).length < 2) return pro ? 'Enter your first and last name exactly as on your ID.' : 'Enter your first and last name.';
     if (choice === 'agency' && business.trim().length < 2) return 'Enter your agency or company name.';
     const ageErr = ageProblem(choice, dateOfBirth);
     if (ageErr) return ageErr;
@@ -99,9 +113,10 @@ export default function RoleSelect() {
       guardian: choice === 'customer' && isMinor({ dateOfBirth }) ? { name: guardianName, phone: guardianPhone } : undefined,
       authProvider: provider,
       consents: required.map((id) => ({ policyId: id, version: POLICY_VERSION, at })),
+      customerKind: choice === 'customer' ? customerKind : undefined,
     });
     if (!res.ok) return setError(res.error);
-    router.replace(choice === 'customer' ? '/verify-customer' : '/verify');
+    router.replace(choice === 'customer' ? '/welcome-photo' : '/verify');
   };
 
   // After the details: confirm whatever the sign-in didn't already prove.
@@ -127,35 +142,76 @@ export default function RoleSelect() {
   };
 
   if (stage === 'type') {
-    const services = choice === 'seller' || choice === 'rider';
+    const pick = (sd: 'customer' | 'pro') => {
+      setSide(sd);
+      setChoice(sd === 'customer' ? 'customer' : choice === 'customer' || choice === 'seller' || choice === 'rider' ? 'individual' : choice);
+    };
     return (
       <Screen title="Create your account" subtitle={provider === 'phone' ? undefined : `Signed in with ${provider === 'google' ? 'Google' : provider === 'apple' ? 'Apple' : 'email'}`} footer={<Button title="Continue" onPress={() => setStage('details')} />}>
-        <Txt v="h1">How will you use Sleek?</Txt>
-        <Spacer />
-        {OPTIONS.map((o) => {
-          const active = o.value === 'seller' ? services : choice === o.value;
-          return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: active }} onPress={() => setChoice(o.value === 'seller' ? (services ? choice : 'seller') : o.value)} style={{ borderWidth: 1.5, borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primarySoft : c.card, borderRadius: radius.lg, padding: space.md, marginBottom: space.sm }}>
-              <Row gap={space.md}>
-                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: active ? c.card : c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name={o.icon} size={22} color={c.primary} />
+        <Txt v="h1">I’m joining as</Txt>
+        <Row gap={space.sm} style={{ marginTop: space.lg }}>
+          {([
+            { v: 'customer', title: 'Customer', body: 'Hire verified pros', photo: 'onb.customer', icon: 'person-outline' },
+            { v: 'pro', title: 'Artisan', body: 'Get jobs, get paid', photo: 'onb.artisan', icon: 'construct-outline' },
+          ] as const).map((o, i) => {
+            const on = side === o.v && choice !== 'rider';
+            return (
+              <FadeIn key={o.v} delay={i * 80} style={{ flex: 1 }}>
+                <PressScale onPress={() => pick(o.v)} label={o.title} style={{ borderRadius: radius.xl, overflow: 'hidden', borderWidth: 2.5, borderColor: on ? c.primary : 'transparent' }}>
+                  <Photo k={o.photo} icon={o.icon} tint={o.v === 'customer' ? 'sky' : 'deep'} style={{ height: 150 }} />
+                  <View style={{ padding: space.md, backgroundColor: on ? c.primarySoft : c.card }}>
+                    <Row style={{ justifyContent: 'space-between' }}>
+                      <Txt v="h3">{o.title}</Txt>
+                      <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={on ? c.primary : c.textMuted} />
+                    </Row>
+                    <Txt v="small" muted>
+                      {o.body}
+                    </Txt>
+                  </View>
+                </PressScale>
+              </FadeIn>
+            );
+          })}
+        </Row>
+
+        <Txt v="h3" style={{ marginTop: space.xl, marginBottom: space.md }}>
+          {side === 'customer' ? 'Account type' : 'You are'}
+        </Txt>
+        <Row gap={space.sm}>
+          {(side === 'customer' ? CUSTOMER_KINDS : PRO_KINDS).map((k) => {
+            const on = side === 'customer' ? customerKind === k.value && choice === 'customer' : choice === k.value;
+            return (
+              <PressScale
+                key={k.value}
+                onPress={() => (side === 'customer' ? (setCustomerKind(k.value as 'personal' | 'family'), setChoice('customer')) : setChoice(k.value as ArtisanAccountType))}
+                label={k.title}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: space.lg, paddingHorizontal: space.sm, borderRadius: radius.lg, borderWidth: 1.5, borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primarySoft : c.card }}
+              >
+                <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: c.tints[k.tint].bg, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={k.icon} size={22} color={c.tints[k.tint].fg} />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Txt v="bodyStrong">{o.title}</Txt>
-                  <Txt v="small" muted>
-                    {o.body}
-                  </Txt>
-                </View>
-                <Icon name={active ? 'radio-button-on' : 'ellipse-outline'} size={20} color={active ? c.primary : c.textMuted} />
-              </Row>
-              {o.value === 'seller' && services ? (
-                <View style={{ marginTop: space.md }}>
-                  <Select label="What will you do?" options={[{ value: 'seller', label: 'Sell or rent tools and materials', icon: 'storefront-outline' }, { value: 'rider', label: 'Deliver orders (rider or driver)', icon: 'bicycle-outline' }]} value={choice} onChange={(v) => setChoice(v as Choice)} />
-                </View>
-              ) : null}
-            </Pressable>
-          );
-        })}
+                <Txt v="bodyStrong" style={{ marginTop: space.sm }}>
+                  {k.title}
+                </Txt>
+                <Txt v="tiny" muted center>
+                  {k.body}
+                </Txt>
+              </PressScale>
+            );
+          })}
+        </Row>
+        <Row gap={6} style={{ marginTop: space.lg }}>
+          <Icon name={side === 'customer' ? 'happy-outline' : 'shield-checkmark-outline'} size={14} color={c.textMuted} />
+          <Txt v="small" muted style={{ flex: 1 }}>
+            {side === 'customer' ? 'No ID needed. Just a profile photo.' : 'Verification starts right after: ID, live face check, live questions.'}
+          </Txt>
+        </Row>
+        <Pressable onPress={() => setChoice(choice === 'rider' ? (side === 'customer' ? 'customer' : 'individual') : 'rider')} accessibilityRole="button" style={{ marginTop: space.xl, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name={choice === 'rider' ? 'checkmark-circle' : 'bicycle-outline'} size={16} color={c.primary} />
+          <Txt v="small" color={c.primary} style={{ fontWeight: '600' }}>
+            {choice === 'rider' ? 'Joining as a delivery rider' : 'Want to deliver orders? Join as a rider'}
+          </Txt>
+        </Pressable>
       </Screen>
     );
   }
@@ -174,11 +230,11 @@ export default function RoleSelect() {
   }
 
   return (
-    <Screen title="Your details" subtitle={OPTIONS.find((o) => o.value === choice)?.title ?? (choice === 'rider' ? 'Sleek Services delivery' : '')} footer={<Button title="Continue" onPress={submit} />}>
+    <Screen title="Your details" subtitle={choice === 'customer' ? (customerKind === 'family' ? 'Family account' : 'Personal account') : TITLE[choice]} footer={<Button title="Continue" onPress={submit} />}>
       <Banner tone="primary" icon="shield-checkmark-outline" body={CHECKS[choice]} />
       <Button small variant="ghost" title="Change account type" onPress={() => setStage('type')} />
       <Spacer />
-      <Field label="Full name (exactly as on your ID)" value={name} onChangeText={setName} placeholder="e.g. Amaka Johnson" autoCapitalize="words" />
+      <Field label={choice === 'customer' ? 'Full name' : 'Full name (exactly as on your ID)'} value={name} onChangeText={setName} placeholder="e.g. Amaka Johnson" autoCapitalize="words" />
       <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
         Date of birth
       </Txt>
@@ -210,7 +266,7 @@ export default function RoleSelect() {
           </Pressable>
         </View>
       ) : null}
-      {needsBusiness ? <Field label={choice === 'seller' ? 'Shop name (optional)' : choice === 'team' ? 'Team name (optional)' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'seller' ? 'e.g. Ladipo Spares' : choice === 'team' ? 'e.g. BrightClean Team' : 'e.g. BuildPro Services Ltd'} hint={choice === 'agency' ? undefined : 'You don’t need a registered business. Leave it empty to use your own name.'} /> : null}
+      {needsBusiness ? <Field label={choice === 'team' ? 'Team name (optional)' : 'Agency or company name'} value={business} onChangeText={setBusiness} placeholder={choice === 'team' ? 'e.g. BrightClean Team' : 'e.g. BuildPro Services Ltd'} hint={choice === 'agency' ? undefined : 'You don’t need a registered business. Leave it empty to use your own name.'} /> : null}
       {!phoneKnown ? <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="0803 123 4567" keyboardType="phone-pad" hint="We send a code to confirm it." /> : null}
       {!emailKnown ? <Field label={pro ? 'Email' : 'Email (optional)'} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /> : null}
       <LocationSelect city={city} area={area} onChange={(v) => { setCity(v.city); setArea(v.area); }} />

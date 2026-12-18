@@ -5,11 +5,10 @@ import { Banner, Button, Screen, Spacer, Steps, Txt } from '../components/ui';
 import { idSummary } from '../domain/idDocuments';
 import { useMyCustomer, useStore } from '../store';
 
-/** Customers do a simple check: any accepted ID with a matching name, plus a photo of the card. Then they can book. */
+/** Optional for customers: offered after a few paid jobs. Any accepted ID with a matching name, plus a photo of the card, earns the verified badge. */
 export default function VerifyCustomer() {
   const me = useMyCustomer();
   const verifyCustomer = useStore((s) => s.verifyCustomer);
-  const signOut = useStore((s) => s.signOut);
   const [form, setForm] = useState(() => emptyIdForm(me?.name ?? ''));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,19 +24,19 @@ export default function VerifyCustomer() {
     router.replace('/home');
   };
   return (
-    <Screen title="Verify your account" back={false} footer={done ? <Button title="Start booking" onPress={() => router.replace('/home')} /> : <Button title="Check my ID" loading={loading} onPress={submit} />}>
-      <Steps current={done ? 2 : 1} steps={['Phone confirmed', 'ID check', 'Ready to book']} />
+    <Screen title="Get your verified badge" footer={done ? <Button title="Done" onPress={() => router.replace('/home')} /> : <Button title="Check my ID" loading={loading} onPress={submit} />}>
+      <Steps current={done ? 2 : 1} steps={['Jobs done', 'ID check', 'Verified badge']} />
       <Spacer />
       {done ? (
-        <Banner tone="success" icon="checkmark-circle" title="You’re verified" body={`${idSummary(me.identity?.idType, me.identity?.ninLast4)}. You can now book verified artisans.`} />
+        <Banner tone="success" icon="checkmark-circle" title="You’re verified" body={`${idSummary(me.identity?.idType, me.identity?.ninLast4)}. Artisans now see your verified badge.`} />
       ) : (
         <>
-          <Txt muted>Every Sleek account is verified, so artisans know who they are working for. Use any accepted ID: NIN, international passport, driver’s licence or voter’s card. It takes about a minute.</Txt>
+          <Txt muted>Optional. A verified badge shows artisans you’re a trusted customer. Use NIN, passport, driver’s licence or voter’s card.</Txt>
           <Spacer />
           <IdForm value={form} onChange={setForm} error={error} />
           <Spacer />
           <Banner tone="primary" icon="lock-closed" body="We check it with the issuing authority through our licensed partner and keep only the last 4 characters. One ID can only be used for one customer account." />
-          <Button variant="ghost" title="Sign out" onPress={() => { signOut(); router.replace('/auth/sign-in'); }} />
+          <Button variant="ghost" title="Not now" onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
         </>
       )}
     </Screen>

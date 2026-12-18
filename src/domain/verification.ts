@@ -1,16 +1,17 @@
-import type { Category, IdentityVerification, SkillVerification, SkillVideo } from './types';
+import type { SkillPhoto, Category, IdentityVerification, SkillVerification, SkillVideo } from './types';
 
 /**
  * Verification rules — designed to be hard to fake.
  *
  * Identity: ID document check with the issuing authority (NIN, passport,
  * driver's licence, voter's card, ...) + a photo of the physical document +
- * active liveness challenge + face match with the document photo.
+ * live face check (active liveness challenges) + live random questions answered
+ * on camera (proves a real person, not a bot) + face match with the document.
  *
- * Skills: every skill needs its own in-app recorded proof-of-work video showing
- * live work AND the person's face, which must match the verified identity.
- * Each skill is approved separately. High-risk trades always get human review
- * and may need a certificate.
+ * Skills: every skill needs proof-of-work photos taken in the Sleek camera that
+ * show the artisan themselves, face visible, doing the work. The face must match
+ * the verified identity. Each skill is approved separately. High-risk trades
+ * always get human review and may need a certificate.
  */
 
 export const FACE_MATCH_THRESHOLD = 0.85;
@@ -62,6 +63,33 @@ export function pickChallenges(seed: number, count = 3): (typeof LIVENESS_CHALLE
   const pool = [...LIVENESS_CHALLENGES];
   const out: (typeof LIVENESS_CHALLENGES)[number][] = [];
   let x = seed || 1;
+  while (out.length < count && pool.length) {
+    x = (x * 1103515245 + 12345) & 0x7fffffff;
+    out.push(pool.splice(x % pool.length, 1)[0]);
+  }
+  return out;
+}
+
+/**
+ * Live random questions, answered out loud on camera straight after the face
+ * movements. A different pair every time, so a bot or a pre-recorded video
+ * can't pass. (Production: the speech is transcribed and checked, and the lips
+ * must move with it.)
+ */
+export const LIVE_QUESTIONS = [
+  { id: 'q_day', prompt: 'Say today’s day of the week' },
+  { id: 'q_count', prompt: 'Count from 1 to 5 out loud' },
+  { id: 'q_name_trade', prompt: 'Say your first name and your trade' },
+  { id: 'q_colour', prompt: 'What colour is your top?' },
+  { id: 'q_fingers', prompt: 'Hold up three fingers and say “three”' },
+  { id: 'q_city', prompt: 'Which city are you in right now?' },
+  { id: 'q_numbers', prompt: 'Read out these numbers: 7 · 2 · 9' },
+] as const;
+
+export function pickQuestions(seed: number, count = 2): (typeof LIVE_QUESTIONS)[number][] {
+  const pool = [...LIVE_QUESTIONS];
+  const out: (typeof LIVE_QUESTIONS)[number][] = [];
+  let x = (seed ^ 0x5bd1e995) & 0x7fffffff || 7;
   while (out.length < count && pool.length) {
     x = (x * 1103515245 + 12345) & 0x7fffffff;
     out.push(pool.splice(x % pool.length, 1)[0]);
@@ -126,9 +154,31 @@ export function canSubmitSkill(identity: IdentityVerification, current?: SkillVe
 
 export const SKILL_STATUS_LABEL: Record<SkillVerification['status'], string> = {
   not_started: 'Not started',
-  submitted: 'Checking video',
+  submitted: 'Checking photos',
   in_review: 'Sleek team reviewing (within 24h)',
   approved: 'Verified',
   rejected: 'Rejected',
   needs_more: 'More proof needed',
 };
+
+// ---------------------------------------------------------------------------
+// Proof-of-work photos (replace skill videos)
+// ---------------------------------------------------------------------------
+
+/** Each skill needs at least 3 (at most 6) photos of the artisan doing the work, face visible. */
+export const MIN_SKILL_PHOTOS = 3;
+export const MAX_SKILL_PHOTOS = 6;
+export const SKILL_PHOTO_FACE_THRESHOLD = 0.8;
+
+/** Automated checks on proof-of-work photos: taken in the app, the artisan's own face in every photo, no reused photos. */
+export function checkSkillPhotos(photos: SkillPhoto[]): VideoCheck {
+  const problems: string[] = [];
+  if (photos.length < MIN_SKILL_PHOTOS) problems.push(`Add at least ${MIN_SKILL_PHOTOS} photos of yourself doing the work.`);
+  if (photos.length > MAX_SKILL_PHOTOS) problems.push(`Use ${MAX_SKILL_PHOTOS} photos or fewer.`);
+  if (photos.some((p) => !p.takenInApp)) problems.push('Photos must be taken in the Sleek camera.');
+  const noFace = photos.filter((p) => !p.faceVisible).length;
+  if (noFace) problems.push(`${noFace === 1 ? 'One photo doesn’t' : `${noFace} photos don’t`} show your face. Every photo must show you doing the work.`);
+  else if (photos.some((p) => p.faceMatchScore < SKILL_PHOTO_FACE_THRESHOLD)) problems.push('The face in your photos must match your verified ID.');
+  if (new Set(photos.map((p) => p.captureHash)).size !== photos.length) problems.push('The same photo was used twice.');
+  return { ok: problems.length === 0, problems };
+}

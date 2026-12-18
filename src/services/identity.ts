@@ -34,6 +34,8 @@ export interface IdentityProvider {
   faceMatch(input: { selfieRef: string; referenceRef: string }): Promise<{ score: number }>;
   /** Runs liveness + face match on a recorded skill video. */
   analyseSkillVideo(input: { uri: string; durationSec: number; identityRef: string }): Promise<{ livenessPassed: boolean; faceMatchScore: number }>;
+  /** Finds the face in a proof-of-work photo and matches it to the verified identity. */
+  analyseSkillPhoto(input: { uri: string; identityRef: string }): Promise<{ faceVisible: boolean; faceMatchScore: number }>;
 }
 
 import { idType, type DocPhotoSignals, type IdTypeId } from '../domain/idDocuments';
@@ -74,6 +76,12 @@ export const mockIdentity: IdentityProvider = {
   async analyseSkillVideo({ durationSec }) {
     await wait(1500);
     return { livenessPassed: durationSec > 0, faceMatchScore: durationSec > 0 ? 0.9 : 0 };
+  },
+  async analyseSkillPhoto({ uri }) {
+    await wait(400);
+    // Demo: a file name containing "noface" simulates a photo without the artisan in it.
+    const face = !/noface/i.test(uri);
+    return { faceVisible: face, faceMatchScore: face ? 0.91 : 0 };
   },
 };
 

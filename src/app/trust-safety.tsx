@@ -11,7 +11,7 @@ const RULES = [
   { icon: 'lock-closed-outline', title: 'Sleek Protect Pay for every job', body: 'Customers pay Sleek, not the artisan. Money is released only after the customer approves the proof of work — or automatically if they don’t respond.' },
   { icon: 'chatbubbles-outline', title: 'Chat stays in the app', body: 'Phone numbers (in digits or words), emails, links, social handles and requests to pay outside Sleek are blocked before they send. Every attempt is logged.' },
   { icon: 'location-outline', title: 'Address after payment', body: 'Artisans only see the area until Sleek Protect Pay is funded. Then the exact address is unlocked for that job.' },
-  { icon: 'finger-print-outline', title: 'Serious verification', body: 'NIN check, random-movement face liveness and face match. Then a separate live video for every single skill, matched to the same face.' },
+  { icon: 'finger-print-outline', title: 'Serious verification', body: 'ID check, a live face check and live random questions (no bots). Then photos of them at work for every skill, matched to the same face.' },
   { icon: 'camera-outline', title: 'No free uploads', body: 'Photos are taken live for a specific purpose — like “photo of the issue” or “proof of work” — and logged. No gallery uploads, no files.' },
   { icon: 'call-outline', title: 'No calls', body: 'There are no calls on Sleek, and asking for one is treated as an off-app attempt.' },
 ];

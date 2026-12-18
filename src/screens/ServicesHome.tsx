@@ -2,18 +2,22 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Banner, Card, Icon, IconButton, Pill, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
+import { FadeIn, GradientCard, Photo, PressScale, TintIcon } from '../components/kit';
+import { Banner, Icon, IconButton, Pill, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
 import { categoryName } from '../data/categories';
 import type { ServiceItemKind } from '../domain/types';
 import { useStore } from '../store';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useTheme, type TintName } from '../theme';
+
+const TINTS: TintName[] = ['sky', 'gold', 'teal', 'violet', 'coral', 'green', 'rose', 'deep'];
 import { naira } from '../utils/format';
 
 /**
- * Sleek Services — a separate area from "Find Artisan": tools & materials
- * shop, and equipment rentals. Can be linked to a booked job (jobId param).
+ * Sleek Services: buy, sell and rent tools, materials and equipment. Open to
+ * every profile (customer, artisan, team, agency). Can be linked to a booked
+ * job (jobId param).
  */
-export default function ServicesHome() {
+export default function ServicesHome({ asPage }: { asPage?: boolean } = {}) {
   const { c } = useTheme();
   const params = useLocalSearchParams<{ jobId?: string; categoryId?: string }>();
   const cartCount = useStore((s) => s.cart.length);
@@ -32,24 +36,45 @@ export default function ServicesHome() {
   }, [kind, group, params.categoryId, SERVICE_ITEMS]);
 
   return (
-    <Screen title="Sleek Services" subtitle="Tools, materials & rentals" back={!!params.jobId} right={<IconButton icon="cart-outline" label="Cart" badge={cartCount} onPress={() => router.push({ pathname: '/cart', params: { jobId: params.jobId ?? '' } })} />}>
+    <Screen title="Sleek Services" back={!!params.jobId || !!asPage} right={<IconButton icon="cart-outline" label="Cart" badge={cartCount} onPress={() => router.push({ pathname: '/cart', params: { jobId: params.jobId ?? '' } })} />}>
       {job ? (
-        <Banner tone="primary" icon="link-outline" title={`For your job: ${job.title}`} body={`Showing items useful for ${categoryName(job.categoryId)} first. You can deliver straight to your artisan.`} />
+        <Banner tone="primary" icon="link-outline" title={`For your job: ${job.title}`} body={`Showing items for ${categoryName(job.categoryId)} first. Deliver straight to your artisan.`} />
       ) : (
-        <Banner tone="primary" icon="pricetag-outline" body="Verified sellers, protected payment, and a Sleek rider delivers to you or your artisan." />
-      )}
-      <Card onPress={() => router.push({ pathname: '/assistant', params: params.jobId ? { jobId: params.jobId } : {} })} style={{ marginTop: space.sm }}>
-        <Row gap={space.md}>
-          <Icon name="sparkles" color={c.primary} />
-          <View style={{ flex: 1 }}>
-            <Txt v="bodyStrong">Have a list? Let the live agent order it</Txt>
-            <Txt v="small" muted>
-              Paste what you need. Sleek finds it, you pay once, a rider delivers.
+        <FadeIn>
+          <GradientCard>
+            <Txt v="tiny" color="#7DD3FC" style={{ letterSpacing: 1.5 }}>
+              BUY · SELL · RENT
             </Txt>
-          </View>
-          <Icon name="chevron-forward" color={c.textMuted} />
-        </Row>
-      </Card>
+            <Txt v="h2" color="#FFFFFF" style={{ marginTop: 4, maxWidth: 260 }}>
+              Everything for the job, delivered
+            </Txt>
+            <Row gap={space.sm} style={{ marginTop: space.md }}>
+              <PressScale onPress={() => router.push('/seller')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 }}>
+                <Icon name="storefront-outline" size={15} color="#0B3D91" />
+                <Txt v="small" color="#0B3D91" style={{ fontWeight: '700' }}>
+                  Sell or rent yours
+                </Txt>
+              </PressScale>
+              <PressScale onPress={() => router.push('/orders')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 }}>
+                <Icon name="receipt-outline" size={15} color="#FFFFFF" />
+                <Txt v="small" color="#FFFFFF" style={{ fontWeight: '600' }}>
+                  My orders
+                </Txt>
+              </PressScale>
+            </Row>
+          </GradientCard>
+        </FadeIn>
+      )}
+      <PressScale onPress={() => router.push({ pathname: '/assistant', params: params.jobId ? { jobId: params.jobId } : {} })} style={{ marginTop: space.md, flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.tints.violet.bg, borderRadius: radius.lg, padding: space.md }}>
+        <TintIcon name="sparkles" tint="violet" size={38} />
+        <View style={{ flex: 1 }}>
+          <Txt v="bodyStrong">Have a list? Sleek AI orders it</Txt>
+          <Txt v="small" muted>
+            Cheapest prices, one payment, delivered.
+          </Txt>
+        </View>
+        <Icon name="chevron-forward" size={18} color={c.textMuted} />
+      </PressScale>
       <Spacer />
       <Segmented value={kind} onChange={(k) => { setKind(k); setGroup(null); }} options={[{ value: 'product', label: 'Shop tools & materials' }, { value: 'rental', label: 'Rentals' }]} />
       <Spacer />
@@ -67,9 +92,7 @@ export default function ServicesHome() {
               onPress={() => router.push({ pathname: '/item/[id]', params: { id: it.id, jobId: params.jobId ?? '' } })}
               style={{ width: '48%', flexGrow: 1, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md }}
             >
-              <View style={{ height: 76, borderRadius: radius.md, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name={it.icon} size={34} color={c.primary} />
-              </View>
+              <Photo k={`item.${it.id}`} icon={it.icon} tint={TINTS[(it.group.length + it.name.length) % TINTS.length]} style={{ height: 96, borderRadius: radius.md }} iconSize={34} />
               <Txt v="bodyStrong" numberOfLines={2} style={{ marginTop: space.sm, minHeight: 40 }}>
                 {it.name}
               </Txt>
@@ -89,16 +112,6 @@ export default function ServicesHome() {
           );
         })}
       </View>
-      <Spacer h={space.lg} />
-      <Card onPress={() => router.push('/orders')}>
-        <Row gap={space.md}>
-          <Icon name="receipt-outline" color={c.primary} />
-          <Txt v="bodyStrong" style={{ flex: 1 }}>
-            Orders & delivery tracking
-          </Txt>
-          <Icon name="chevron-forward" color={c.textMuted} />
-        </Row>
-      </Card>
     </Screen>
   );
 }

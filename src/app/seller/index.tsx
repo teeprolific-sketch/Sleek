@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { Banner, Button, Card, EmptyState, Field, Icon, IconButton, KeyValue, Pill, Row, Screen, Segmented, Stat, Txt } from '../../components/ui';
-import { useMySeller, useStore, useUnreadCount } from '../../store';
+import { useMyShop, useStore, useUnreadCount } from '../../store';
+import { FadeIn, GradientCard } from '../../components/kit';
 import { space, useTheme } from '../../theme';
 import { day, naira, time } from '../../utils/format';
 
@@ -14,7 +15,9 @@ const ORDER_TONE = { placed: 'warning', confirmed: 'info', dispatched: 'primary'
 /** Sleek Services seller home: orders to pack, listings and sales. */
 export default function SellerHome() {
   const { c } = useTheme();
-  const me = useMySeller();
+  const me = useMyShop();
+  const openShop = useStore((s) => s.openShop);
+  const [shopName, setShopName] = useState('');
   const unread = useUnreadCount();
   const allProducts = useStore((s) => s.products);
   const allOrders = useStore((s) => s.orders);
@@ -32,7 +35,35 @@ export default function SellerHome() {
 
   const products = useMemo(() => allProducts.filter((p) => p.sellerId === me?.id), [allProducts, me?.id]);
   const orders = useMemo(() => allOrders.filter((o) => o.lines.some((l) => products.some((p) => p.id === l.itemId))), [allOrders, products]);
-  if (!me) return null;
+  if (!me) {
+    // Anyone can sell or rent on Sleek Services: open a shop on this profile.
+    return (
+      <Screen title="Sell on Sleek Services">
+        <FadeIn>
+          <GradientCard style={{ paddingVertical: space.xl }}>
+            <Icon name="storefront" size={34} color="#FFFFFF" />
+            <Txt v="h1" color="#FFFFFF" style={{ marginTop: space.md }}>
+              Open your shop
+            </Txt>
+            <Txt color="#DCEBFB" style={{ marginTop: 4 }}>
+              Sell or rent tools, materials and more. Buyers pay through Sleek Protect Pay.
+            </Txt>
+          </GradientCard>
+        </FadeIn>
+        <View style={{ marginTop: space.lg }}>
+          <Field label="Shop name (optional)" value={shopName} onChangeText={setShopName} placeholder="e.g. Ladipo Spares" />
+          <Button
+            title="Open my shop"
+            icon="storefront-outline"
+            onPress={() => {
+              const r = openShop(shopName);
+              if (!r.ok) showMessage('Can’t open shop', r.error);
+            }}
+          />
+        </View>
+      </Screen>
+    );
+  }
   if (!me.activatedAt) return <Redirect href="/verify" />;
 
   const mineTotal = (o: (typeof orders)[number]) => o.lines.reduce((sum, l) => {
@@ -46,11 +77,11 @@ export default function SellerHome() {
     <Screen
       title={me.businessName}
       subtitle={me.storeLive ? 'Your store is live on Sleek Services' : 'Store not live yet'}
-      back={false}
+      back={!!me.ownerId}
       right={
         <Row gap={4}>
           <IconButton icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/notifications')} />
-          <IconButton icon="person-circle-outline" label="Profile" onPress={() => router.push('/seller/profile')} />
+          <IconButton icon="person-circle-outline" label="Profile" onPress={() => router.push(me.ownerId ? '/settings' : '/seller/profile')} />
         </Row>
       }
     >

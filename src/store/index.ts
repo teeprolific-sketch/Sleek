@@ -42,6 +42,7 @@ import { validateTip } from '../domain/tips';
 import { bookableFor, freeWorkersFor, workerFreeFor, workerSkillApproved } from '../domain/availability';
 import * as Esc from '../domain/escrow';
 import { moderateMessage, type ModerationResult } from '../domain/moderation';
+import { MAX_FAMILY_MEMBERS } from '../domain/customerTrust';
 import * as Pool from '../domain/pricePool';
 import { isTrusted } from '../domain/trust';
 import type {
@@ -80,7 +81,9 @@ import type {
   Review,
   Role,
   RuleViolation,
+  SkillPhoto,
   SkillVerification,
+  FamilyMember,
   ThemeMode,
   TimeWindow,
   UploadPurpose,
@@ -104,7 +107,7 @@ import type {
 } from '../domain/types';
 import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/activation';
 import { bookingFeeOf, chatOpen, FEE_LABEL, FEE_LINE, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees, validateFeeAmount } from '../domain/fees';
-import { checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
+import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
 import { payments, type PaymentMethod } from '../services/payments';
@@ -250,7 +253,12 @@ export function findByGuarantorToken(s: { artisans: Artisan[]; sellers: Seller[]
 export interface Actions {
   completeOnboarding(): void;
   signInDemo(kind: 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider'): void;
-  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; dateOfBirth?: string; guardian?: { name: string; phone: string }; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[] }): Result;
+  register(input: { phone: string; name: string; role: 'customer' | 'artisan' | 'seller' | 'rider'; accountType?: ArtisanAccountType; businessName?: string; dateOfBirth?: string; guardian?: { name: string; phone: string }; email?: string; city: string; area: string; referralCode?: string; authProvider?: AuthProvider; consents?: PolicyConsent[]; customerKind?: 'personal' | 'family' }): Result;
+  /** Customer profile photo (taken in the Sleek camera). */
+  setCustomerPhoto(uri: string): Result;
+  addFamilyMember(m: { name: string; relation: string; phone?: string }): Result<ID>;
+  updateFamilyMember(id: ID, p: Partial<Pick<FamilyMember, 'needsApproval' | 'relation'>>): void;
+  removeFamilyMember(id: ID): void;
   /** Guarantor for professional accounts; they confirm with an SMS code. Returns the (simulated) code sent to them. */
   setGuarantor(g: { name: string; phone: string; relationship: string; occupation: string }): Result<string>;
   confirmGuarantor(code: string): Result;
@@ -308,6 +316,8 @@ export interface Actions {
   verifyId(input: IdInput, workerId?: ID): Promise<Result>;
   completeLiveness(frames: string[], challenges: string[], workerId?: ID): Promise<Result>;
   submitSkillVideo(input: { categoryId: ID; uri: string; durationSec: number; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
+  /** Proof of work for one skill: 3–6 photos taken in the Sleek camera, the artisan's face visible in each. */
+  submitSkillPhotos(input: { categoryId: ID; uris: string[]; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
   addWorker(name: string): Result<ID>;
   setWorkerActive(workerId: ID, active: boolean): void;
   setPayoutAccount(acct: PayoutAccount): void;
@@ -394,6 +404,8 @@ export interface Actions {
   setSellerPayoutAccount(acct: PayoutAccount): void;
   /** The seller sets their own delivery fee per order (₦0 = free delivery). */
   setSellerDeliveryFee(amount: number): Result;
+  /** Opens a Sleek Services shop on the signed-in customer, artisan, team or agency profile. */
+  openShop(name?: string): Result<ID>;
 
   // Sleek Services delivery partners
   setVehicle(v: NonNullable<Courier['vehicle']>): Result;
@@ -630,6 +642,11 @@ export const useStore = create<State>()(
         });
       const adminIds = () => get().admins.map((a) => a.id);
       const sellerById = (id: ID) => get().sellers.find((x) => x.id === id);
+      /** The signed-in user's shop: a seller account, or the shop opened from their customer/artisan profile. */
+      const myShop = () => {
+        const uid0 = me().userId ?? '';
+        return get().sellers.find((x) => x.id === uid0 || x.ownerId === uid0);
+      };
       const courierById = (id: ID) => get().couriers.find((x) => x.id === id);
       const patchCourier = (id: ID, fn: (x: Courier) => Partial<Courier>) => set((st) => ({ couriers: st.couriers.map((x) => (x.id === id ? { ...x, ...fn(x) } : x)) }));
       const logProvider = (provider: ProviderKey, action: string, summary: string, okFlag = true) =>
@@ -811,7 +828,7 @@ export const useStore = create<State>()(
           sendEmail(email.trim(), 'Your Sleek confirmation code', `Your code is ${code}. It expires in 10 minutes. Sleek staff will never ask you for it.`);
           return code;
         },
-        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents, dateOfBirth, guardian }) => {
+        register: ({ phone: rawPhone, name, role, accountType, businessName, email, city, area, referralCode, authProvider, consents, dateOfBirth, guardian, customerKind }) => {
           const tooYoung = ageProblem(role === 'customer' ? 'customer' : role === 'seller' ? 'seller' : role === 'rider' ? 'rider' : accountType ?? 'individual', dateOfBirth);
           if (tooYoung) return fail(tooYoung);
           const digits = rawPhone.replace(/\D/g, '');
@@ -857,7 +874,7 @@ export const useStore = create<State>()(
             logProvider('sms', 'guardian_notice', `${providerInfo('sms').name}: parent/guardian told about ${name.split(' ')[0]}’s new Sleek customer account (•••• ${gd.slice(-4)})`);
           }
           if (role === 'customer') {
-            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, guardian: guardianRec, identity: emptyIdentity(), area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: stateOf(city) }] };
+            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, guardian: guardianRec, identity: emptyIdentity(), accountKind: customerKind ?? 'personal', family: customerKind === 'family' ? [] : undefined, area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: stateOf(city) }] };
             set((s) => ({ customers: [...s.customers, c] }));
           } else {
             const a: Artisan = {
@@ -1635,8 +1652,8 @@ export const useStore = create<State>()(
           } else if (passed && owner.kind === 'seller') {
             notify(id, 'Identity verified', 'Next: your guarantor and business registration.', '/verify', 'verification');
           } else if (passed) {
-            notify(id, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'You now have the Identity Verified badge. Next: record a video for your first skill.', '/verify');
-            if (!workerId) sendEmail(owner.email, 'Identity verified', `Hi ${owner.name.split(' ')[0]}, your NIN, liveness and face match passed. Next, record a short video of your work for each skill. Each approved skill goes live straight away.`, id);
+            notify(id, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'You now have the Identity Verified badge. Next: add photos of you at work for your first skill.', '/verify');
+            if (!workerId) sendEmail(owner.email, 'Identity verified', `Hi ${owner.name.split(' ')[0]}, your ID, live face check and live questions passed. Next, add photos of yourself at work for each skill. The Sleek team reviews each skill within 24 hours.`, id);
           }
           return passed ? ok(undefined) : fail('Your face did not match your NIN record photo. Try again in good light, or contact support.');
         },
@@ -1677,6 +1694,82 @@ export const useStore = create<State>()(
             notify(id, `${cat.name} video received`, 'The Sleek team watches every skill video and decides within 24 hours. You can receive jobs for this skill once it’s approved.', '/verify', 'verification');
             sendEmail(a.email, `We received your ${cat.name} video`, `Hi ${a.name.split(' ')[0]}, your ${cat.name} video passed the automatic checks (recorded live, your face matches your ID). A member of the Sleek team will watch it and decide within 24 hours. ${cat.name} shows on your profile, and customers can book you for it, as soon as it’s approved.`, id);
             for (const adm of adminIds()) notify(adm, 'Skill video to review (due in 24h)', `${a.businessName ?? a.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, undefined, 'verification');
+          }
+          return check.ok ? ok(status) : fail(check.problems.join(' '));
+        },
+
+        setCustomerPhoto: (uri) => {
+          const id = me().userId!;
+          if (!get().customers.some((x) => x.id === id)) return fail('Customer accounts only.');
+          set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, photoUri: uri } : x)) }));
+          logProvider('storage', 'upload', `${providerInfo('storage').name}: profile photo stored`);
+          return ok(undefined);
+        },
+        addFamilyMember: ({ name, relation, phone }) => {
+          const id = me().userId!;
+          const cu = get().customers.find((x) => x.id === id);
+          if (!cu) return fail('Customer accounts only.');
+          if (cu.accountKind !== 'family') return fail('Switch to a family account first.');
+          if ((cu.family ?? []).length >= MAX_FAMILY_MEMBERS) return fail(`A family account can have up to ${MAX_FAMILY_MEMBERS} members.`);
+          if (name.trim().length < 2) return fail('Enter their name.');
+          if (!moderateMessage(name).allowed) return fail('A name can’t include phone numbers, emails or links.');
+          const m: FamilyMember = { id: uid('fam'), name: name.trim(), relation: relation.trim() || 'Family', phone: phone?.trim() || undefined, needsApproval: true, addedAt: nowIso() };
+          set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, family: [...(x.family ?? []), m] } : x)) }));
+          return ok(m.id);
+        },
+        updateFamilyMember: (mid, p) => {
+          const id = me().userId!;
+          set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, family: (x.family ?? []).map((m) => (m.id === mid ? { ...m, ...p } : m)) } : x)) }));
+        },
+        removeFamilyMember: (mid) => {
+          const id = me().userId!;
+          set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, family: (x.family ?? []).filter((m) => m.id !== mid) } : x)) }));
+        },
+
+        submitSkillPhotos: async ({ categoryId, uris, workerId }) => {
+          const id = me().userId!;
+          const a = artisanById(id);
+          if (!a) return fail('Artisan accounts only.');
+          const ident = workerId ? a.workers.find((w) => w.id === workerId)?.identity : a.identity;
+          if (!ident || ident.faceMatch !== 'passed') return fail('Finish identity verification first.');
+          if (ident.postReview === 'revoked') return fail('Your identity verification was revoked by the Trust team. Open Help to talk to Support.');
+          if (!workerId && !tradeAllowedFor(a, category(categoryId))) return fail(`${category(categoryId).name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`);
+          const takenAt = nowIso();
+          const photos: SkillPhoto[] = [];
+          for (const uri of uris) {
+            const r = await identityProvider.analyseSkillPhoto({ uri, identityRef: id });
+            photos.push({ id: uid('sph'), uri, takenInApp: true, faceVisible: r.faceVisible, faceMatchScore: r.faceMatchScore, takenAt, captureHash: captureHash(uri, '') });
+          }
+          const check = checkSkillPhotos(photos);
+          const used = new Set(
+            get()
+              .artisans.flatMap((x) => [...x.skills.map((k) => ({ k, own: x.id === id && !workerId })), ...x.workers.flatMap((w) => w.skills.map((k) => ({ k, own: x.id === id && w.id === workerId })))])
+              .filter(({ k, own }) => !(own && k.categoryId === categoryId))
+              .flatMap(({ k }) => (k.photos ?? []).map((p) => p.captureHash)),
+          );
+          if (photos.some((p) => used.has(p.captureHash))) check.problems.push('One of these photos was already used for another skill or account.');
+          check.ok = check.problems.length === 0;
+          const cat = category(categoryId);
+          const status = statusAfterAutoCheck(cat, check);
+          logProvider('storage', 'upload', `${providerInfo('storage').name}: ${photos.length} proof-of-work photos stored privately`);
+          logProvider('identity', 'photo_check', `${providerInfo('identity').name}: face found in ${photos.filter((p) => p.faceVisible).length}/${photos.length} photos`, check.ok);
+          const entry: SkillVerification = {
+            categoryId,
+            status,
+            photos,
+            submittedAt: takenAt,
+            decidedAt: check.ok ? undefined : takenAt,
+            reviewerNote: check.ok ? undefined : check.problems.join(' '),
+            certificateRequired: cat.risk === 'high',
+            reviewDueAt: check.ok ? reviewDueAt(takenAt) : undefined,
+          };
+          const upsert = (skills: SkillVerification[]) => [...skills.filter((s) => s.categoryId !== categoryId), entry];
+          if (workerId) patchArtisan(id, (x) => ({ workers: x.workers.map((w) => (w.id === workerId ? { ...w, skills: upsert(w.skills) } : w)) }));
+          else patchArtisan(id, (x) => ({ skills: upsert(x.skills) }));
+          if (check.ok) {
+            notify(id, `${cat.name} photos received`, 'The Sleek team reviews every skill within 24 hours. You can receive jobs for this skill once it’s approved.', '/verify', 'verification');
+            sendEmail(a.email, `We received your ${cat.name} photos`, `Hi ${a.name.split(' ')[0]}, your ${cat.name} proof-of-work photos passed the automatic checks (taken in the app, your face matches your ID). A member of the Sleek team will review them and decide within 24 hours.`, id);
+            for (const adm of adminIds()) notify(adm, 'Skill photos to review (due in 24h)', `${a.businessName ?? a.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, undefined, 'verification');
           }
           return check.ok ? ok(status) : fail(check.problems.join(' '));
         },
@@ -1782,7 +1875,7 @@ export const useStore = create<State>()(
           logProvider('maps', 'route', `${providerInfo('maps').name}: delivery route planned to ${address.slice(0, 40)}`);
           notify(userId, 'Order placed', `Order #${id.slice(-6).toUpperCase()} — ${naira(totals.total)}. You’ll see your Sleek rider here once one accepts.`, `/orders/${id}`);
           for (const sid of [...new Set(lines.map((l) => get().products.find((x) => x.id === l.itemId)?.sellerId).filter(Boolean))] as ID[]) {
-            notify(sid, 'New order 🎉', `Order #${id.slice(-6).toUpperCase()}. Confirm and pack it for the Sleek rider.`, `/seller`, 'payments');
+            notify(sellerById(sid)?.ownerId ?? sid, 'New order 🎉', `Order #${id.slice(-6).toUpperCase()}. Confirm and pack it for the Sleek rider.`, `/seller`, 'payments');
           }
           if (deliverTo === 'artisan' && jobId) {
             const j = job(jobId)!;
@@ -2135,7 +2228,7 @@ export const useStore = create<State>()(
 
         // ---- sellers ---------------------------------------------------------
         addProduct: (p) => {
-          const sel = sellerById(me().userId ?? '');
+          const sel = myShop();
           if (!sel) return fail('Seller accounts only.');
           if (sel.suspended) return fail(SUSPENDED);
           if (!sel.storeLive) return fail('Verify your identity first. Your store opens as soon as it passes.');
@@ -2150,7 +2243,7 @@ export const useStore = create<State>()(
           return ok(item.id);
         },
         updateProduct: (id, p) => {
-          const sel = sellerById(me().userId ?? '');
+          const sel = myShop();
           const it = get().products.find((x) => x.id === id);
           if (!sel || !it || it.sellerId !== sel.id) return fail('Product not found.');
           if (p.description && !moderateMessage(p.description).allowed) return fail('Listings can’t include contact details.');
@@ -2158,7 +2251,7 @@ export const useStore = create<State>()(
           return ok(undefined);
         },
         sellerConfirmOrder: (orderId) => {
-          const sel = sellerById(me().userId ?? '');
+          const sel = myShop();
           const o = get().orders.find((x) => x.id === orderId);
           if (!sel || !o) return fail('Order not found.');
           if (o.status !== 'placed') return fail('This order is already confirmed.');
@@ -2167,8 +2260,40 @@ export const useStore = create<State>()(
           notify(o.userId, 'Order confirmed', `${sel.businessName} packed order #${orderId.slice(-6).toUpperCase()}.`, `/orders/${orderId}`, 'payments');
           return ok(undefined);
         },
+        openShop: (name) => {
+          const uid0 = me().userId ?? '';
+          const existing = myShop();
+          if (existing) return ok(existing.id);
+          const cu = get().customers.find((x) => x.id === uid0);
+          const ar = artisanById(uid0);
+          const owner = cu ?? ar;
+          if (!owner) return fail('Sign in first.');
+          if (owner.suspended) return fail(SUSPENDED);
+          const at = nowIso();
+          const shop: Seller = {
+            id: `shop_${uid0}`,
+            role: 'seller',
+            ownerId: uid0,
+            name: owner.name,
+            businessName: name?.trim() || (ar?.businessName ?? `${owner.name.split(' ')[0]}’s shop`),
+            phone: owner.phone,
+            email: owner.email ?? '',
+            area: owner.area,
+            city: owner.city,
+            joinedAt: at,
+            // Artisans are already verified; customers only need their profile photo.
+            identity: ar ? ar.identity : cu!.identity ?? emptyIdentity(),
+            storeLive: true,
+            avatarColor: ar?.avatarColor ?? '#0EA5E9',
+            payoutAccount: ar?.payoutAccount,
+            activatedAt: at,
+          };
+          set((st) => ({ sellers: [...st.sellers, shop] }));
+          notify(uid0, 'Your shop is open', 'List anything to sell or rent on Sleek Services. Buyers pay through Sleek Protect Pay.', '/seller');
+          return ok(shop.id);
+        },
         setSellerDeliveryFee: (amount) => {
-          const sel = sellerById(me().userId ?? '');
+          const sel = myShop();
           if (!sel) return fail('Only sellers can set a delivery fee.');
           const err = validateFeeAmount(amount, true);
           if (err) return fail(err);
@@ -2369,7 +2494,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 12,
+      version: 13,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2398,7 +2523,13 @@ export const useStore = create<State>()(
         const fresh = initialData();
         const session = prev.session?.role === 'admin' ? {} : prev.session;
         const jobs = version < 4 ? fresh.jobs.concat((prev.jobs ?? []).filter((j) => !fresh.jobs.some((f) => f.id === j.id))) : prev.jobs;
-        return { ...fresh, ...prev, jobs, session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ?? fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
+        const SEED_IDS = new Set(seedArtisans().map((a) => a.id));
+        // v12 → v13: no online/offline switch any more (everyone not suspended is visible) and the new demo teams and agencies.
+        const artisans =
+          version < 13 && prev.artisans
+            ? [...prev.artisans.map((a) => (a.suspended ? a : { ...a, online: true })), ...fresh.artisans.filter((x) => SEED_IDS.has(x.id) && !prev.artisans!.some((a) => a.id === x.id))]
+            : prev.artisans;
+        return { ...fresh, ...prev, ...(artisans ? { artisans } : {}), jobs, session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...(version < 13 ? fresh.products.filter((f) => !prev.products!.some((x) => x.id === f.id)) : [])] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
       },
     },
   ),
@@ -2461,6 +2592,11 @@ export function useMyCourier(): Courier | undefined {
 
 export function useMySeller(): Seller | undefined {
   return useStore((s) => (s.session.role === 'seller' ? s.sellers.find((a) => a.id === s.session.userId) : undefined));
+}
+
+/** The signed-in user's Sleek Services shop, whatever their account type (seller, customer, artisan, team, agency). */
+export function useMyShop(): Seller | undefined {
+  return useStore((s) => s.sellers.find((a) => a.id === s.session.userId || (!!a.ownerId && a.ownerId === s.session.userId)));
 }
 
 /** The person whose identity is being verified: an artisan (or one of their workers) or a seller. */

@@ -10,7 +10,7 @@ import { radius, space, useTheme } from '../../theme';
 import { requestCapture } from '../../utils/captureBus';
 import { day } from '../../utils/format';
 
-/** When a skill video is rejected or more proof is needed: what went wrong and how to fix it. */
+/** When skill proof is rejected or more proof is needed: what went wrong and how to fix it. */
 export default function Resubmit() {
   const { c } = useTheme();
   const { categoryId, workerId } = useLocalSearchParams<{ categoryId: string; workerId?: string }>();

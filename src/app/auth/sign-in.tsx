@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Logo } from '../../components/Logo';
+import { FadeIn, Gradient, Photo } from '../../components/kit';
 import { Banner, Button, Card, Divider, Field, Icon, ListItem, Row, Screen, Spacer, Txt } from '../../components/ui';
 import type { AuthProvider } from '../../domain/types';
 import { useStore } from '../../store';
@@ -79,14 +80,32 @@ export default function SignIn() {
 
   return (
     <Screen back={false}>
+      {stage === 'choose' ? (
+        <FadeIn>
+          <View style={{ height: 190, borderRadius: radius.xl, overflow: 'hidden', marginBottom: space.lg }}>
+            <Photo k="onb.artisan" icon="construct-outline" tint="sky" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+            <Gradient colors={['rgba(5,18,45,0)', 'rgba(11,61,145,0.85)']} angle={180} stops={[0.3, 1]} />
+            <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 }}>
+              <Logo height={20} />
+            </View>
+            <Txt v="h3" color="#FFFFFF" style={{ position: 'absolute', left: space.lg, bottom: space.md, right: space.lg }}>
+              Verified pros. Protected pay.
+            </Txt>
+          </View>
+        </FadeIn>
+      ) : null}
       <View style={{ alignItems: 'flex-start' }}>
-        <Logo height={34} />
-        <Spacer h={space.xl} />
+        {stage !== 'choose' ? (
+          <>
+            <Logo height={34} />
+            <Spacer h={space.xl} />
+          </>
+        ) : null}
         <Txt v="h1">
           {stage === 'choose' ? 'Welcome to Sleek' : stage === 'google' ? 'Continue with Google' : stage === 'apple' ? 'Continue with Apple' : stage.startsWith('email') ? 'Continue with email' : 'Continue with phone'}
         </Txt>
         <Txt muted style={{ marginTop: 6 }}>
-          {stage === 'choose' ? 'Sign in or create an account. Every account is verified before it opens.' : stage === 'phone_code' ? `We sent a code to ${phone}.` : stage === 'email_code' ? `We sent a code to ${email}.` : 'Your details are never shown to other users.'}
+          {stage === 'choose' ? 'Sign in or create your account.' : stage === 'phone_code' ? `We sent a code to ${phone}.` : stage === 'email_code' ? `We sent a code to ${email}.` : 'Your details are never shown to other users.'}
         </Txt>
       </View>
       <Spacer h={space.xl} />
@@ -163,7 +182,7 @@ export default function SignIn() {
       <Divider />
       <Txt v="h3">Explore with a demo account</Txt>
       <Txt v="small" muted style={{ marginBottom: space.sm }}>
-        Already verified, so you can try every flow.
+        Try every flow with ready-made accounts.
       </Txt>
       <Card>
         {(

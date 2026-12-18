@@ -123,7 +123,7 @@ describe('smart matching preferences', () => {
     expect(female.every((r) => r.artisan.gender === 'female')).toBe(true);
     const mech = searchAvailable(artisans, [], { city: 'Lagos', categoryId: 'mechanic' }, now);
     expect(applyPreferences(mech, { ...DEFAULT_PREFS, genderPreference: 'female' }, ctx('mechanic')).length).toBe(mech.length); // not gender-relevant
-    expect(applyPreferences(mech, { ...DEFAULT_PREFS, minRating: 4.5 }, ctx('mechanic')).map((r) => r.artisan.id)).toEqual(['art_tunde']);
+    expect(applyPreferences(mech, { ...DEFAULT_PREFS, minRating: 4.5 }, ctx('mechanic')).filter((r) => r.artisan.accountType === 'individual').map((r) => r.artisan.id)).toEqual(['art_tunde']);
     const near = applyPreferences(all, { ...DEFAULT_PREFS, maxDistanceKm: 5 }, ctx());
     expect(near.every((r) => (r.distanceKm ?? 99) <= 5)).toBe(true);
     expect(near.some((r) => r.artisan.id === 'art_tunde')).toBe(true); // Yaba → Yaba

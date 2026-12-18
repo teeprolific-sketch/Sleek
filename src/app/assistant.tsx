@@ -5,49 +5,19 @@ import { View } from 'react-native';
 import { showMessage } from '../components/domain';
 import { Banner, Button, Card, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
 import { isLocationDisclosed } from '../domain/escrow';
+import { matchText, type MaterialMatch } from '../domain/materialsMatch';
 import type { CartLine, ServiceItem } from '../domain/types';
 import { cartTotals, useMyCustomer, useStore } from '../store';
 import { space, useTheme } from '../theme';
 import { naira } from '../utils/format';
 
-interface Match {
-  line: string;
-  qty: number;
-  item?: ServiceItem;
-}
-
-const STOP = new Set(['and', 'the', 'for', 'with', 'of', 'a', 'an', 'x', 'pcs', 'pc', 'piece', 'pieces', 'set', 'new']);
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w));
-
-/** Finds the closest Sleek Services item for a line like "2 brake pads (Corolla)". */
-function matchLine(raw: string, items: ServiceItem[]): Match {
-  const m = raw.trim().match(/^(\d+)\s*[x×]?\s+(.*)$/i);
-  const qty = m ? Math.max(1, Number(m[1])) : 1;
-  const text = m ? m[2] : raw.trim();
-  const q = words(text);
-  let best: ServiceItem | undefined;
-  let bestScore = 0;
-  for (const it of items) {
-    const hay = new Set(words(`${it.name} ${it.group} ${it.description}`));
-    const name = new Set(words(it.name));
-    let score = 0;
-    for (const w of q) {
-      const stem = w.replace(/s$/, '');
-      if ([...name].some((h) => h.replace(/s$/, '') === stem)) score += 3;
-      else if ([...hay].some((h) => h.replace(/s$/, '') === stem)) score += 1;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = it;
-    }
-  }
-  return { line: text, qty, item: bestScore >= 2 ? best : undefined };
-}
+type Match = MaterialMatch;
+const matchLine = (raw: string, items: ServiceItem[]): Match => matchText(raw, items);
 
 /**
- * Sleek live agent: paste any shopping list (or use the artisan's materials list)
- * and it finds each item on Sleek Services, then orders and pays in one go.
- * Production uses Sleek AI for matching; the demo matches by keywords.
+ * Sleek AI agent: paste any shopping list (or use the artisan's materials list)
+ * and it finds the cheapest match for each item on Sleek Services, then orders
+ * and pays in one go. Production uses Sleek AI for matching; the demo matches by keywords.
  */
 export default function LiveAgent() {
   const { c } = useTheme();

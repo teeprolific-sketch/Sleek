@@ -103,16 +103,19 @@ describe('availability', () => {
 });
 
 describe('ranking & trust', () => {
-  const artisans = seedArtisans().map(asVerified);
+  // There's no online/offline switch any more; `online: false` is only set by Sleek (e.g. suspension).
+  const artisans = seedArtisans()
+    .map(asVerified)
+    .map((a) => (a.id === 'art_offline' ? { ...a, online: false } : a));
 
-  it('never returns offline artisans', () => {
+  it('never returns hidden (suspended) artisans', () => {
     const res = searchAvailable(artisans, [], {}, base + 2 * H);
     expect(res.find((r) => r.artisan.id === 'art_offline')).toBeUndefined();
   });
 
   it('ranks best to last', () => {
     const res = searchAvailable(artisans, [], { categoryId: 'mechanic' }, base + 2 * H);
-    expect(res.map((r) => r.artisan.id)).toEqual(['art_tunde', 'art_sola']);
+    expect(res.filter((r) => r.artisan.accountType === 'individual').map((r) => r.artisan.id)).toEqual(['art_tunde', 'art_sola']);
     const scores = res.map((r) => r.score.total);
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
   });

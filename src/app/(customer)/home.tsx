@@ -1,23 +1,41 @@
 import { router } from 'expo-router';
-import { RulesIntro } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { ArtisanCard, JobCard } from '../../components/domain';
-import { Avatar, Banner, Card, Icon, IconButton, Row, Screen, Section, Txt } from '../../components/ui';
-import { category, categoryName, POPULAR_CATEGORY_IDS } from '../../data/categories';
-import { availabilityNow } from '../../domain/availability';
-import { applyPreferences, DEFAULT_PREFS } from '../../domain/matching';
-import { searchAvailable } from '../../domain/ranking';
-import { useT, type TKey } from '../../i18n';
+import { Pressable, View } from 'react-native';
+import { Expandable, FadeIn, Photo, PhotoTile, PressScale, Rail, RailHeader, TintIcon } from '../../components/kit';
+import { JobCard } from '../../components/domain';
+import { ProviderPhoto, ProviderRow, providerName } from '../../components/providers';
+import { Slideshow } from '../../components/Slideshow';
+import { Icon, IconButton, Row, Screen, Txt } from '../../components/ui';
+import { customerVerifyOffer } from '../../domain/customerTrust';
+import { displayRating, identityVerified } from '../../domain/trust';
+import type { Artisan } from '../../domain/types';
+import { HERO_SLIDES, PACKAGES, POPULAR_SERVICES } from '../../data/showcase';
+import { useT } from '../../i18n';
 import { useMyCustomer, useStore, useUnreadCount } from '../../store';
 import { radius, space, useTheme } from '../../theme';
+import { naira } from '../../utils/format';
 
-const QUICK: { key: TKey; icon: string; to: string }[] = [
-  { key: 'home.quick.favourites', icon: 'heart-outline', to: '/favourites' },
-  { key: 'home.quick.history', icon: 'time-outline', to: '/history' },
-  { key: 'home.quick.disputes', icon: 'flag-outline', to: '/disputes' },
-  { key: 'home.quick.refer', icon: 'gift-outline', to: '/referrals' },
+const QUICK = [
+  { label: 'Favourites', icon: 'heart-outline', tint: 'rose' as const, to: '/favourites' },
+  { label: 'Packages', icon: 'gift-outline', tint: 'gold' as const, to: '/packages' },
+  { label: 'Shop', icon: 'bag-handle-outline', tint: 'teal' as const, to: '/services' },
+  { label: 'Refer & earn', icon: 'cash-outline', tint: 'green' as const, to: '/referrals' },
 ];
+
+type Kind = Artisan['accountType'];
+const TOP_TABS: { k: Kind; label: string }[] = [
+  { k: 'individual', label: 'Artisans' },
+  { k: 'team', label: 'Teams' },
+  { k: 'agency', label: 'Agencies' },
+];
+
+/** Best first: rating weighted by finished jobs. Only verified, active providers with an approved skill. */
+function topOf(all: Artisan[], kind: Kind, n = 8) {
+  return all
+    .filter((a) => a.accountType === kind && !a.suspended && identityVerified(a.identity) && a.skills.some((s) => s.status === 'approved'))
+    .sort((x, y) => displayRating(y) * Math.log(2 + y.stats.completedJobs) - displayRating(x) * Math.log(2 + x.stats.completedJobs))
+    .slice(0, n);
+}
 
 export default function CustomerHome() {
   const { c } = useTheme();
@@ -26,160 +44,206 @@ export default function CustomerHome() {
   const artisans = useStore((s) => s.artisans);
   const jobs = useStore((s) => s.jobs);
   const unread = useUnreadCount();
-  const [q, setQ] = useState('');
+  const [topKind, setTopKind] = useState<Kind>('individual');
 
-  const top = useMemo(() => {
-    const ranked = searchAvailable(artisans, jobs, { city: me?.city, categoryName }, Date.now());
-    return applyPreferences(ranked, { ...DEFAULT_PREFS, ...me?.prefs }, { customer: { area: me?.area ?? '', city: me?.city ?? '' }, jobs, now: Date.now() }).slice(0, 5);
-  }, [artisans, jobs, me?.city, me?.area, me?.prefs]);
   const attention = useMemo(
     () => jobs.filter((j) => j.customerId === me?.id && ['proof_submitted', 'price_agreed', 'requested', 'funded', 'in_progress', 'disputed'].includes(j.status)).slice(0, 2),
     [jobs, me?.id],
   );
   const saved = useMemo(() => artisans.filter((a) => me?.favourites?.includes(a.id)), [artisans, me?.favourites]);
+  const top = useMemo(() => topOf(artisans, topKind), [artisans, topKind]);
+  const verifyOffer = me ? customerVerifyOffer(me, jobs) : null;
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('home.morning') : hour < 17 ? t('home.afternoon') : t('home.evening');
 
   return (
     <Screen back={false}>
+      {/* Header */}
       <Row style={{ justifyContent: 'space-between' }}>
-        <View>
-          <Txt muted>{greet}</Txt>
-          <Txt v="h1">{me?.name.split(' ')[0] ?? 'there'} 👋</Txt>
+        <View style={{ flex: 1 }}>
+          <Txt v="small" muted>
+            {greet}
+          </Txt>
+          <Txt v="h1">{me?.name.split(' ')[0] ?? 'there'}</Txt>
         </View>
+        <Pressable onPress={() => router.push('/guarantee')} accessibilityRole="button" accessibilityLabel="How Sleek protects you" style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.tints.green.bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, marginRight: space.sm }}>
+          <Icon name="shield-checkmark" size={14} color={c.tints.green.fg} />
+          <Txt v="tiny" color={c.tints.green.fg}>
+            Protected
+          </Txt>
+        </Pressable>
         <IconButton icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/notifications')} />
       </Row>
 
-      <View style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, minHeight: 50 }}>
-        <Icon name="search-outline" color={c.textMuted} />
-        <TextInput
-          value={q}
-          onChangeText={setQ}
-          placeholder={t('home.searchPlaceholder')}
-          placeholderTextColor={c.textMuted}
-          style={{ flex: 1, color: c.text, fontSize: 16, minHeight: 48 }}
-          returnKeyType="search"
-          onSubmitEditing={() => router.push({ pathname: '/search', params: { q } })}
-        />
-        <Pressable onPress={() => router.push('/preferences')} hitSlop={8} accessibilityLabel="Matching preferences">
-          <Icon name="options-outline" color={c.textMuted} />
-        </Pressable>
-      </View>
-
-      <Pressable onPress={() => router.push('/match')} accessibilityRole="button" style={{ marginTop: space.md, backgroundColor: c.heroBg, borderRadius: radius.lg, padding: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.heroAccent, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="flash" size={22} color={c.heroAccentText} />
+      {/* Search */}
+      <Pressable onPress={() => router.push('/search')} accessibilityRole="search" style={{ marginTop: space.md, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: radius.pill, paddingHorizontal: space.md, height: 48 }}>
+        <Icon name="search-outline" size={18} color={c.textMuted} />
+        <Txt muted style={{ flex: 1 }} numberOfLines={1}>
+          {t('home.searchPlaceholder')}
+        </Txt>
+        <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="flash" size={15} color="#FFFFFF" />
         </View>
-        <View style={{ flex: 1 }}>
-          <Txt v="bodyStrong" color={c.heroText}>
-            Find me someone
-          </Txt>
-          <Txt v="small" color={c.heroMuted}>
-            Tell us the problem. We send it to the best verified artisan who’s free.
-          </Txt>
-        </View>
-        <Icon name="arrow-forward" size={20} color={c.heroText} />
       </Pressable>
 
+      {/* Slideshow: skill videos and moments */}
+      <FadeIn delay={60} style={{ marginTop: space.md }}>
+        <Slideshow slides={HERO_SLIDES} />
+      </FadeIn>
+
+      {/* Find + emergency */}
       <Row gap={space.sm} style={{ marginTop: space.md }}>
+        <PressScale onPress={() => router.push('/match')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.heroBg, borderRadius: radius.pill, paddingVertical: 12 }}>
+          <Icon name="flash" size={15} color="#FFFFFF" />
+          <Txt v="small" color="#FFFFFF" style={{ fontWeight: '700' }}>
+            Find me someone
+          </Txt>
+        </PressScale>
+        <PressScale onPress={() => router.push('/match')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: c.tints.coral.bg, borderRadius: radius.pill, paddingVertical: 12 }}>
+          <Icon name="moon-outline" size={15} color={c.tints.coral.fg} />
+          <Txt v="small" color={c.tints.coral.fg} style={{ fontWeight: '700' }}>
+            Emergency & night
+          </Txt>
+        </PressScale>
+      </Row>
+
+      {/* Quick actions */}
+      <Row style={{ marginTop: space.lg, justifyContent: 'space-between' }}>
         {QUICK.map((x) => (
-          <Pressable key={x.key} onPress={() => router.push(x.to as never)} accessibilityRole="button" style={{ flex: 1, alignItems: 'center', paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: c.surface }}>
-            <Icon name={x.icon} size={20} color={c.primary} />
-            <Txt v="tiny" center style={{ marginTop: 4 }} numberOfLines={1}>
-              {t(x.key)}
+          <PressScale key={x.label} onPress={() => router.push(x.to as never)} label={x.label} style={{ alignItems: 'center', width: 76 }}>
+            <TintIcon name={x.icon} tint={x.tint} size={48} />
+            <Txt v="tiny" center style={{ marginTop: 6, fontWeight: '600' }} numberOfLines={1}>
+              {x.label}
             </Txt>
-          </Pressable>
+          </PressScale>
         ))}
       </Row>
 
-      {/* One-time intro: shown to everyone until they dismiss it. */}
-      <RulesIntro who="customer" />
-
-      <Card onPress={() => router.push('/ugent')} style={{ marginTop: space.md }}>
-        <Row gap={space.md}>
-          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="sparkles" size={18} color={c.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Txt v="bodyStrong">{t('home.ugentTitle')}</Txt>
-            <Txt v="small" muted numberOfLines={1}>
-              {t('home.ugentBody')}
-            </Txt>
-          </View>
-          <Icon name="chevron-forward" color={c.textMuted} />
-        </Row>
-      </Card>
-
+      {/* Jobs that need you */}
       {attention.length ? (
-        <Section title={t('home.attention')} action={t('home.allJobs')} onAction={() => router.push('/jobs')}>
+        <>
+          <RailHeader title={t('home.attention')} action={t('home.allJobs')} to="/jobs" />
           {attention.map((j) => (
             <JobCard key={j.id} job={j} artisan={artisans.find((a) => a.id === j.artisanId)} />
           ))}
-        </Section>
-      ) : (
-        <View style={{ marginTop: space.lg }}>
-          <Banner tone="primary" icon="lock-closed" title={t('home.escrowTitle')} body={t('home.escrowBody')} action="What’s protected" onAction={() => router.push('/guarantee')} />
-        </View>
-      )}
-
-      {saved.length ? (
-        <Section title={t('home.saved')} action={t('common.seeAll')} onAction={() => router.push('/favourites')}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-            {saved.map((a) => {
-              const free = availabilityNow(jobs, a, Date.now()) === 'available';
-              return (
-                <Pressable key={a.id} onPress={() => router.push({ pathname: '/artisan/[id]', params: { id: a.id } })} style={{ width: 96, alignItems: 'center' }}>
-                  <View>
-                    <Avatar name={a.businessName ?? a.name} color={a.avatarColor} size={56} />
-                    <View style={{ position: 'absolute', right: 0, bottom: 0, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.bg, backgroundColor: free ? c.success : c.border }} />
-                  </View>
-                  <Txt v="small" center numberOfLines={1} style={{ marginTop: 4 }}>
-                    {(a.businessName ?? a.name).split(' ')[0]}
-                  </Txt>
-                  <Txt v="tiny" muted center numberOfLines={1}>
-                    {categoryName(a.skills.find((s) => s.status === 'approved')?.categoryId ?? '')}
-                  </Txt>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </Section>
+        </>
       ) : null}
 
-      <Section title={t('home.popular')} action="See all 60" onAction={() => router.push('/categories')}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          {POPULAR_CATEGORY_IDS.map((id) => {
-            const cat = category(id);
-            return (
-              <Pressable
-                key={id}
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/search', params: { categoryId: id } })}
-                style={{ width: '23%', flexGrow: 1, alignItems: 'center', paddingVertical: space.md, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}
-              >
-                <Icon name={cat.icon} size={24} color={c.primary} />
-                <Txt v="tiny" center numberOfLines={2} style={{ marginTop: 6, paddingHorizontal: 2 }}>
-                  {cat.name.split(' ')[0].replace('/', '')}
-                </Txt>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Section>
+      {/* Optional verification, offered after a few paid jobs */}
+      {verifyOffer ? (
+        <PressScale onPress={() => router.push('/verify-customer')} style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.tints.sky.bg, borderRadius: radius.lg, padding: space.md }}>
+          <TintIcon name="ribbon-outline" tint="sky" size={40} />
+          <View style={{ flex: 1 }}>
+            <Txt v="bodyStrong">Get your verified badge</Txt>
+            <Txt v="small" muted>
+              {verifyOffer.jobs} jobs done. Optional, takes 2 minutes.
+            </Txt>
+          </View>
+          <Icon name="chevron-forward" size={18} color={c.textMuted} />
+        </PressScale>
+      ) : null}
 
-      <Section title={t('home.topAvailable', { city: me?.city ?? '' })} action="Search" onAction={() => router.push('/search')}>
-        <Txt v="small" muted style={{ marginBottom: space.sm }}>
-          {t('home.rankedNote')}
-        </Txt>
-        {top.length ? (
-          top.map((r, i) => <ArtisanCard key={r.artisan.id} artisan={r.artisan} rank={i + 1} distanceKm={r.distanceKm} />)
-        ) : (
-          <Card tone="soft">
-            <Txt muted>No artisans match right now. Try “Book for later” in search, or relax your preferences.</Txt>
-          </Card>
-        )}
-      </Section>
+      {/* Popular services: 3, then see more */}
+      <RailHeader title={t('home.popular')} to="/categories" action="All" />
+      <Expandable count={1} more={`${POPULAR_SERVICES.length - 3} more services`} less="Fewer services" showCount={false}>
+        {chunk(POPULAR_SERVICES, 3).map((row, r) => (
+          <Row key={r} gap={space.sm}>
+            {row.map((s) => (
+              <View key={s.categoryId} style={{ flex: 1 }}>
+                <PhotoTile k={s.photo} icon={s.icon} tint={s.tint} title={s.title} height={118} onPress={() => router.push({ pathname: '/service/[id]', params: { id: s.categoryId } })} />
+              </View>
+            ))}
+          </Row>
+        ))}
+      </Expandable>
+
+      {/* Packages: 3, then see more */}
+      <RailHeader title="Packages" to="/packages" action="All" />
+      <Expandable count={3} more="More packages" less="Fewer packages">
+        {PACKAGES.map((p) => (
+          <PressScale key={p.id} onPress={() => router.push({ pathname: '/package/[id]', params: { id: p.id } })} label={p.title} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.card, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.sm }}>
+            <Photo k={p.photo} icon={p.icon} tint={p.tint} style={{ width: 76, height: 76, borderRadius: radius.md }} iconSize={26} />
+            <View style={{ flex: 1 }}>
+              <Txt v="bodyStrong">{p.title}</Txt>
+              <Txt v="small" muted numberOfLines={1}>
+                {p.items.length} services · {p.duration}
+              </Txt>
+              <Txt v="small" style={{ fontWeight: '700', marginTop: 2 }}>
+                From {naira(p.fromPrice)}
+              </Txt>
+            </View>
+            <View style={{ backgroundColor: c.primarySoft, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7, marginRight: 4 }}>
+              <Txt v="tiny" color={c.primaryStrong}>
+                1 TAP
+              </Txt>
+            </View>
+          </PressScale>
+        ))}
+      </Expandable>
+
+      {/* Favourites */}
+      {saved.length ? (
+        <>
+          <RailHeader title={t('home.saved')} to="/favourites" />
+          <Rail gap={space.lg}>
+            {saved.map((a) => (
+              <PressScale key={a.id} onPress={() => router.push({ pathname: '/artisan/[id]', params: { id: a.id } })} label={providerName(a)} style={{ width: 68, alignItems: 'center' }}>
+                <View style={{ padding: 2, borderRadius: 34, borderWidth: 2, borderColor: c.primary }}>
+                  <ProviderPhoto a={a} style={{ width: 58, height: 58, borderRadius: 29 }} textSize={18} />
+                </View>
+                <Txt v="tiny" center numberOfLines={1} style={{ marginTop: 6 }}>
+                  {providerName(a).split(' ')[0]}
+                </Txt>
+              </PressScale>
+            ))}
+          </Rail>
+        </>
+      ) : null}
+
+      {/* Top artisans / teams / agencies: one section, 3 each, then see more */}
+      <RailHeader title="Top on Sleek" to={`/pros?kind=${topKind}`} action="All" />
+      <Row gap={space.sm} style={{ marginBottom: space.md }}>
+        {TOP_TABS.map((x) => {
+          const on = x.k === topKind;
+          return (
+            <Pressable key={x.k} onPress={() => setTopKind(x.k)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: on ? c.heroBg : c.card, borderWidth: 1, borderColor: on ? c.heroBg : c.border }}>
+              <Txt v="small" color={on ? '#FFFFFF' : c.text} style={{ fontWeight: '600' }}>
+                {x.label}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </Row>
+      <Expandable key={topKind} count={3}>
+        {top.map((a) => (
+          <ProviderRow key={a.id} a={a} categoryId={a.skills.find((s) => s.status === 'approved')?.categoryId ?? ''} />
+        ))}
+      </Expandable>
+
+      {/* Refer & earn + Ugent */}
+      <Row gap={space.sm} style={{ marginTop: space.xl }}>
+        <PressScale onPress={() => router.push('/referrals')} style={{ flex: 1, backgroundColor: c.tints.gold.bg, borderRadius: radius.lg, padding: space.md, gap: space.sm }}>
+          <TintIcon name="gift-outline" tint="gold" size={36} />
+          <Txt v="bodyStrong">Refer & earn</Txt>
+          <Txt v="small" muted>
+            Invite friends, get credit
+          </Txt>
+        </PressScale>
+        <PressScale onPress={() => router.push('/ugent')} style={{ flex: 1, backgroundColor: c.tints.violet.bg, borderRadius: radius.lg, padding: space.md, gap: space.sm }}>
+          <TintIcon name="sparkles-outline" tint="violet" size={36} />
+          <Txt v="bodyStrong">Ugent</Txt>
+          <Txt v="small" muted>
+            Coming soon
+          </Txt>
+        </PressScale>
+      </Row>
     </Screen>
   );
+}
+
+function chunk<T>(xs: T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
 }

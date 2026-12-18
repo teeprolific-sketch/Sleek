@@ -106,7 +106,7 @@ function verificationPro(who: Pro | 'seller' | 'rider'): PolicySection {
       who === 'seller' || who === 'rider'
         ? `Your account opens when the checks above are done${who === 'rider' ? ' and your vehicle is saved' : ' and your CAC step is complete'}. ${extra}`
         : `Skills. For each trade you offer, record a live video of real work in the Sleek app, between 30 seconds and 10 minutes, with your face visible at the start and end. Gallery uploads are not accepted and a video already used on another skill or account is refused. A member of the Sleek team watches every video and approves or rejects it. Some high-risk trades also need a certificate or licence photo. ${extra}`,
-      `You can open your account and set everything up once the onboarding checks are done, but you cannot ${work} until the Sleek team has verified your guarantor’s live check${who === 'seller' || who === 'rider' ? '' : ' and approved at least one skill video'}. Until then you are not shown to customers.`,
+      `You can open your account and set everything up once the onboarding checks are done, but you cannot ${work} until the Sleek team has verified your guarantor’s live check${who === 'seller' || who === 'rider' ? '' : ' and approved at least one skill proof'}. Until then you are not shown to customers.`,
       'The Sleek team aims to decide every verification review within 24 hours of receiving it. If it takes longer, you are told why. [Sleek to confirm the published review time and staffing hours.]',
       'One person, one account. Using someone else’s identity, a borrowed or fake ID, a fake guarantor, a pre-recorded or edited video, or forged documents leads to permanent removal. Money in Sleek Protect Pay for you is frozen while Sleek investigates, and the case may be reported to the police.',
       'Sleek can ask you to verify again at any time, for example after a change of name, phone, payout account or device, after a safety report, or at random. Your identity or a skill can be revoked if a later review finds a problem; you are told the reason by email and can appeal.',
@@ -120,7 +120,7 @@ const VERIFICATION_CUSTOMER: PolicySection = {
     'Before you can book, confirm your phone number and verify your identity with any accepted ID: ' + IDS,
     'The name on the ID must match your account name, and you photograph the physical card or passport with the Sleek camera (not a screen, scan or photocopy). Sleek checks it with the issuing authority through a licensed partner and keeps only the result and the last 4 characters.',
     'One person can have one customer account. Booking for someone else (for example a parent) is allowed, but you remain responsible for the booking, the payment and the behaviour of the people at the address.',
-    'Every artisan, worker, seller and rider you meet on Sleek has passed identity checks, a two-phase guarantor check and (for artisans) a skill video reviewed by the Sleek team. Verification lowers risk but cannot remove it; see “Safety”.',
+    'Every artisan, worker, seller and rider you meet on Sleek has passed identity checks, a two-phase guarantor check and (for artisans) proof-of-work photos reviewed by the Sleek team. Verification lowers risk but cannot remove it; see “Safety”.',
   ],
 };
 
@@ -446,7 +446,7 @@ function penalties(who: Who): PolicySection {
       'Losing 3 disputes in 90 days, or approved Sleek Protection claims caused by poor work: an account review, which can lead to a skill being revoked.',
       'Sending someone who is not the verified artisan or assigned worker: that person is removed permanently and the account is suspended for 14 days.',
       'Asking for more money than agreed, or for payment outside Sleek: permanent removal.',
-      'Fake identity, fake guarantor, forged documents or a fake or reused skill video: permanent removal, money frozen during the investigation, and a possible police report.',
+      'Fake identity, fake guarantor, forged documents or fake or reused proof-of-work photos: permanent removal, money frozen during the investigation, and a possible police report.',
       team ? 'Strikes, lateness and no-shows by a worker count against the worker and against the team or agency account.' : 'Strikes stay on your record for 90 days.',
       '3 strikes in 30 days: suspended for 7 days. 5 strikes in 90 days: account review, which can lead to removal.',
       PENALTY_NOTE,
@@ -516,7 +516,7 @@ const TEAM_RULES: PolicySection = {
   heading: 'Running a team on Sleek',
   body: [
     'The team owner is the account holder and is responsible to customers and to Sleek for every job the team takes, including the conduct and quality of every worker.',
-    'Teams do not need CAC registration, and a team without it is not flagged. Instead, the owner and every worker must pass full verification: ID with a photo of the physical card, liveness and face match, and live skill videos reviewed by the Sleek team. The owner also gives a guarantor who completes both phases.',
+    'Teams do not need CAC registration, and a team without it is not flagged. Instead, the owner and every worker must pass full verification: ID with a photo of the physical card, a live face check with live questions, and proof-of-work photos reviewed by the Sleek team. The owner also gives a guarantor who completes both phases.',
     'Add every worker in the app. A worker can be assigned a job only for skills the Sleek team has approved for that worker. Remove workers who leave straight away.',
     'Only the verified worker assigned to a job may attend. The customer sees that worker’s name and photo before they arrive.',
     'Choose a shared calendar (everyone visible to the owner) or individual calendars. You are responsible for not double-booking workers.',
@@ -585,7 +585,7 @@ const UNDER_18: PolicySection = {
   body: [
     'You can offer a service, sell or deliver on Sleek from age 16. If you are 16 or 17, these extra rules protect you. They apply automatically, using the date of birth you gave and confirmed by your ID.',
     'Your guarantor must be your parent or legal guardian. In their live check they confirm who they are and that they consent to you working on Sleek, and they agree to these terms with you. They can withdraw their consent at any time through Support, which closes your account.',
-    'You can offer any trade except high-risk ones (for example electrical work, gas, roofing, building, security, driving, childcare and caregiving). These open on your 18th birthday once your skill video is approved.',
+    'You can offer any trade except high-risk ones (for example electrical work, gas, roofing, building, security, driving, childcare and caregiving). These open on your 18th birthday once your skill proof is approved.',
     'You can only work between 7am and 7pm, and your working hours are kept inside that window. Customers can’t book you outside it. Work must not get in the way of your schooling or training.',
     'Delivery partners under 18 deliver by bicycle only. Motorbikes, cars and vans need an adult driver’s licence.',
     'Your earnings can be paid into your own bank account or your verified parent or guardian’s account.',
@@ -634,7 +634,7 @@ export const POLICIES: Policy[] = [
           'Account details: name, phone number, email address, state, city and area, account type, and how you signed in (phone, Google, Apple or email). If you sign in with Google or Apple we receive only your name and email address.',
           'Identity verification: the type of ID you chose (NIN, passport, driver’s licence, voter’s card or another accepted document), its number, a photo of the physical document, a live selfie and liveness video, and the face-match result. The check is carried out by our licensed verification partner. Sleek keeps the result, the document type, the last 4 characters of the number, a one-way fingerprint of the number (so one ID cannot open two accounts) and the document photo for review. We do not keep the full ID number or your face images after the check, except where a review or investigation needs them.',
           'Guarantors: the name, phone number, relationship and occupation you give us; then, from the guarantor themselves, their short live video (in which they say their full name, occupation and an answer to one question), the type and last 4 characters of their ID, a photo of their physical ID, and the face-match result.',
-          'Professional accounts also give us: skill videos recorded live in the app, certificates where needed, CAC registration details for agencies (teams, sellers and delivery partners don’t need a registered business, but can add a CAC number if they have one), date of birth, workers’ verification details, and payout bank details (we keep the bank name, the last 4 digits and the verified account name; the full number is held by our payment partner).',
+          'Professional accounts also give us: proof-of-work photos taken in the app (showing you at work), certificates where needed, CAC registration details for agencies (teams, sellers and delivery partners don’t need a registered business, but can add a CAC number if they have one), date of birth, workers’ verification details, and payout bank details (we keep the bank name, the last 4 digits and the verified account name; the full number is held by our payment partner).',
           'Delivery partners also give us their vehicle type, plate number and driver’s licence number, and share their live location while they are delivering an order.',
           'Jobs and orders: what you book, sell or deliver, descriptions, voice notes, photos, prices, fees, payment status, ratings, reviews, disputes, splits, refunds and the job timeline.',
           'Chat and support: messages, voice notes and photos in job chats and support conversations. They are checked automatically for contact details before they are delivered, and voice notes may be transcribed by Sleek AI so the other side can read them.',
@@ -647,7 +647,7 @@ export const POLICIES: Policy[] = [
         heading: 'Why we use it (and our legal basis)',
         body: [
           'To run the service you asked for: accounts, bookings, Sleek Protect Pay, payouts, deliveries and support (contract).',
-          'To keep people safe and stop fraud: identity checks, guarantor checks, reviews of skill videos by the Sleek team, blocking contact sharing, detecting fake or duplicate accounts, investigating safety reports and disputes (legitimate interests and legal obligation).',
+          'To keep people safe and stop fraud: identity checks, guarantor checks, reviews of proof-of-work photos by the Sleek team, blocking contact sharing, detecting fake or duplicate accounts, investigating safety reports and disputes (legitimate interests and legal obligation).',
           'To meet legal duties: tax, accounting, anti-money-laundering and responding to lawful requests from authorities (legal obligation).',
           'To improve Sleek: matching, pricing guidance and fraud models, using data that is aggregated or de-identified where possible (legitimate interests).',
           'Marketing messages only with your consent. You can switch them off at any time in Notification settings.',
@@ -687,7 +687,7 @@ export const POLICIES: Policy[] = [
           'Account and job records: while your account is open, then 6 years for tax and dispute purposes.',
           'Chat messages and voice notes: 2 years after the job closes, longer if a dispute or investigation needs them.',
           'Live location during a trip: deleted 30 days after the trip ends unless needed for a safety case or dispute.',
-          'Skill videos: while the skill is active on your account, then 1 year.',
+          'Proof-of-work photos: while the skill is active on your account, then 1 year.',
           'Identity results and ID document photos: while the account exists, then [2 years] for ID photos and 6 years for results. Face images are not kept by Sleek after the check.',
           'Guarantor videos and ID photos: while the account they guarantee is open, then [1 year], unless needed for an investigation.',
           'Blocked messages and safety reports: 3 years.',
@@ -720,7 +720,7 @@ export const POLICIES: Policy[] = [
     summary: 'How booking and paying works for customers, what happens with cancellations, refunds, splits and disputes, Sleek Protection, and the rules both sides follow.',
     sections: [about('customer', 'Customer Terms'), DEFINITIONS, howItWorks('customer'), VERIFICATION_CUSTOMER, CUSTOMER_UNDER_18, CUSTOMER_DUTIES, money('customer'), protectPay('customer'), cancellations('customer'), ...refundsAndSplits('customer'), guarantee('customer'), ratings('customer'), CONDUCT, safety('customer'), penalties('customer'), SUSPENSION, privacySummary(), lawAndContact()],
   },
-  proTerms('artisan', 'Artisan Terms', 'For individual artisans: verification (ID, two-phase guarantor, skill videos reviewed by Sleek), your fees and Sleek’s 20%, getting paid, cancellations, refunds, splits, disputes and penalties.', []),
+  proTerms('artisan', 'Artisan Terms', 'For individual artisans: verification (ID, two-phase guarantor, proof-of-work photos reviewed by Sleek), your fees and Sleek’s 20%, getting paid, cancellations, refunds, splits, disputes and penalties.', []),
   proTerms('team', 'Team Account Terms', 'For teams: full verification for the owner and every worker (no CAC needed), running jobs with workers, fees and Sleek’s 20%, refunds, splits, disputes and penalties.', [TEAM_RULES]),
   proTerms('agency', 'Agency & Enterprise Terms', 'For agencies and companies: CAC and director verification, staff verification, larger contracts, fees and Sleek’s 20%, refunds, splits, disputes and penalties.', [AGENCY_RULES]),
   {

@@ -12,7 +12,7 @@ const FAQ = [
   { q: 'How are artisans verified?', a: 'NIN check with NIMC (the name must match), a random-movement face liveness check, a face match to the NIN photo, and a separate in-app video of real work for every skill. Each skill goes live the moment it passes, and the Trust team audits every one afterwards.' },
   { q: 'How do I track a Sleek Services order?', a: 'Open the order. You’ll see your Sleek rider on the map, their bike and plate number, and their phone number (unlocked because you’ve paid).' },
   { q: 'How do Team and Agency accounts work?', a: 'They have several individually verified workers. Each worker can only do one job at a time, so a team can take more jobs at once.' },
-  { q: 'What is Ugent?', a: 'Ugent is Me AI’s personal agent. It can search and book artisans for you through conversation, but every booking, price and payment needs your confirmation inside Sleek.' },
+  { q: 'What is Ugent?', a: 'Ugent is Me AI’s personal agent, coming soon. You’ll tell it what you need and it will find and book a verified artisan for you, with your confirmation at every step.' },
 ];
 
 export default function Help() {

@@ -160,7 +160,7 @@ export function seedArtisans(): Artisan[] {
     artisan('art_sola', 'Sola Akinwale', 'Magodo', 'Lagos', [skill('mechanic', 'approved', 4.1), skill('vulcanizer', 'approved', 4.0)], { mechanic: 12000, vulcanizer: 3000 }, stats(23, 4.2, { ruleViolations: 1, lastViolationAt: iso(Date.now() - 10 * DAY) }), { years: 3 }),
     artisan('art_ibrahim', 'Ibrahim Sani', 'Nassarawa', 'Kano', [skill('generator_tech', 'approved', 4.5), skill('welder', 'approved', 4.3)], { generator_tech: 8000, welder: 25000 }, stats(70, 4.6), { years: 9 }),
     artisan('art_yemi', 'Yemi Daniels', 'Lekki Phase 1', 'Lagos', [skill('dj', 'approved', 4.6), skill('mc', 'approved', 4.5), skill('sound_engineer', 'approved', 4.4)], { dj: 120000, mc: 100000, sound_engineer: 80000 }, stats(45, 4.7), { years: 7, hours: weekHours(10, 23, true) }),
-    artisan('art_offline', 'Peter Obi-Okon', 'Ikoyi', 'Lagos', [skill('painter', 'approved', 4.3)], { painter: 50000 }, stats(30, 4.3), { online: false }),
+    artisan('art_offline', 'Peter Obi-Okon', 'Ikoyi', 'Lagos', [skill('painter', 'approved', 4.3)], { painter: 50000 }, stats(30, 4.3)),
     artisan(DEMO_TEAM_ID, 'Funmi Alade', 'Ikeja', 'Lagos', [skill('cleaner', 'approved', 4.7), skill('deep_cleaning', 'approved', 4.6), skill('fumigation', 'approved', 4.4)], { cleaner: 18000, deep_cleaning: 60000, fumigation: 35000 }, stats(320, 4.8), {
       accountType: 'team',
       businessName: 'BrightClean Team',
@@ -184,6 +184,64 @@ export function seedArtisans(): Artisan[] {
         worker('wk_bp_3', 'Segun Martins', [skill('painter'), skill('pop_ceiling')], '#B45309'),
         worker('wk_bp_4', 'Kunle Ade', [skill('tiler'), skill('mason')], '#0F766E'),
         worker('wk_bp_5', 'Ebuka Mba', [skill('electrician')], '#1E40AF'),
+      ],
+    }),
+    artisan('art_swiftmove', 'Dayo Bankole', 'Ikeja', 'Lagos', [skill('movers', 'approved', 4.7), skill('handyman', 'approved', 4.5), skill('tv_mounting', 'approved', 4.6)], { movers: 85000, handyman: 10000, tv_mounting: 12000 }, stats(268, 4.8), {
+      accountType: 'team',
+      businessName: 'SwiftMove Crew',
+      bio: 'A verified crew of 5 with our own van. Packing, moving, and setting up your new place the same day.',
+      years: 7,
+      workers: [
+        worker('wk_sm_1', 'Dayo Bankole', [skill('movers'), skill('handyman')], '#B45309'),
+        worker('wk_sm_2', 'Uche Obi', [skill('movers')], '#0B3D91'),
+        worker('wk_sm_3', 'Sani Bala', [skill('movers'), skill('tv_mounting')], '#0EA5E9'),
+      ],
+    }),
+    artisan('art_glamsquad', 'Tolu Ajayi', 'Lekki Phase 1', 'Lagos', [skill('makeup', 'approved', 4.9), skill('gele', 'approved', 4.8), skill('hair_stylist', 'approved', 4.7), skill('nails', 'approved', 4.6)], { makeup: 35000, gele: 10000, hair_stylist: 20000, nails: 12000 }, stats(305, 4.9), {
+      accountType: 'team',
+      businessName: 'Glam Squad NG',
+      bio: 'Bridal and owambe glam: makeup, gele, hair and nails. We come to you, early-morning calls welcome.',
+      years: 5,
+      hours: weekHours(5, 21, true),
+      workers: [
+        worker('wk_gs_1', 'Tolu Ajayi', [skill('makeup')], '#D23B6E'),
+        worker('wk_gs_2', 'Ada Kalu', [skill('gele'), skill('hair_stylist')], '#6D4AE6'),
+        worker('wk_gs_3', 'Zainab Yusuf', [skill('nails')], '#0EA5E9'),
+      ],
+    }),
+    artisan('art_autofix', 'Ikenna Obi', 'Surulere', 'Lagos', [skill('mechanic', 'approved', 4.6), skill('auto_ac', 'approved', 4.5), skill('car_detailing', 'approved', 4.7), skill('auto_electrician', 'approved', 4.4)], { mechanic: 18000, auto_ac: 15000, car_detailing: 20000, auto_electrician: 18000 }, stats(190, 4.7), {
+      accountType: 'team',
+      businessName: 'AutoFix Mobile',
+      bio: 'Mobile car care team: servicing, AC, diagnostics and detailing at your home or office.',
+      years: 8,
+      workers: [
+        worker('wk_af_1', 'Ikenna Obi', [skill('mechanic')], '#0B3D91'),
+        worker('wk_af_2', 'Wale Ojo', [skill('auto_ac'), skill('auto_electrician')], '#0F766E'),
+        worker('wk_af_3', 'Emmanuel Udo', [skill('car_detailing')], '#0EA5E9'),
+      ],
+    }),
+    artisan('art_homecare', 'Bola Adewale', 'Ikeja GRA', 'Lagos', [skill('generator_tech', 'approved', 4.7), skill('electrician', 'approved', 4.6), skill('plumber', 'approved', 4.5), skill('ac_tech', 'approved', 4.6), skill('solar_installer', 'approved', 4.5), skill('deep_cleaning', 'approved', 4.6), skill('fumigation', 'approved', 4.5), skill('handyman', 'approved', 4.6)], { generator_tech: 12000, electrician: 14000, plumber: 12000, ac_tech: 16000, solar_installer: 90000, deep_cleaning: 65000, fumigation: 38000, handyman: 10000 }, stats(640, 4.8), {
+      accountType: 'agency',
+      businessName: 'HomeCare Pro',
+      bio: 'Home maintenance agency: generators, power, plumbing, AC and cleaning. One call, the right verified pro.',
+      years: 11,
+      workers: [
+        worker('wk_hc_1', 'Bola Adewale', [skill('generator_tech'), skill('electrician')], '#E0532F'),
+        worker('wk_hc_2', 'Garba Musa', [skill('ac_tech')], '#0EA5E9'),
+        worker('wk_hc_3', 'Nkechi Ani', [skill('deep_cleaning'), skill('fumigation')], '#0F9C8A'),
+        worker('wk_hc_4', 'Tayo Ade', [skill('plumber'), skill('handyman')], '#0B3D91'),
+      ],
+    }),
+    artisan('art_eventhub', 'Kemi Lawson', 'Victoria Island', 'Lagos', [skill('dj', 'approved', 4.7), skill('caterer', 'approved', 4.8), skill('decorator', 'approved', 4.7), skill('mc', 'approved', 4.6), skill('ushers', 'approved', 4.5)], { dj: 110000, caterer: 150000, decorator: 120000, mc: 90000, ushers: 40000 }, stats(220, 4.8), {
+      accountType: 'agency',
+      businessName: 'EventHub',
+      bio: 'Owambe to corporate: DJ, MC, catering, décor and ushers from one verified agency.',
+      years: 9,
+      hours: weekHours(8, 23, true),
+      workers: [
+        worker('wk_eh_1', 'Kemi Lawson', [skill('decorator')], '#D23B6E'),
+        worker('wk_eh_2', 'DJ Spinz', [skill('dj')], '#6D4AE6'),
+        worker('wk_eh_3', 'Mama Tee', [skill('caterer')], '#B7791F'),
       ],
     }),
   ];
@@ -361,6 +419,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     proof: undefined,
   };
   messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦25,000 is protected. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
+  messages.push({ id: 'msg_up2', jobId: upcoming.id, from: 'artisan', kind: 'materials', text: 'Materials needed (2)', at: iso(now - 3_000_000), materials: [{ name: 'Engine oil 5W-30 4 litres', qty: 1 }, { name: 'Oil filter Corolla', qty: 1 }] });
   return { jobs: [ac, upcoming, ...history], messages };
 }
 
@@ -402,6 +461,9 @@ export const SERVICE_ITEMS: ServiceItem[] = [
   { id: 'p_pipe', kind: 'product', name: 'PVC Pipe & Fittings Kit', group: 'Materials', icon: 'water-outline', price: 14500, listPrice: 17000, unit: 'kit', description: '1/2" and 3/4" pipes, elbows, tees and tape.', vendor: 'PlumbMart', vendorArea: 'Surulere, Lagos', stock: 35, relatedCategoryIds: ['plumber'] },
   { id: 'p_cleaning_kit', kind: 'product', name: 'Pro Cleaning Kit', group: 'Supplies', icon: 'sparkles-outline', price: 12000, listPrice: 15000, unit: 'kit', description: 'Mop, microfibre cloths, disinfectant, degreaser and gloves.', vendor: 'CleanCo Supplies', vendorArea: 'Yaba, Lagos', stock: 80, relatedCategoryIds: ['cleaner', 'deep_cleaning'] },
   { id: 'p_toolbox', kind: 'product', name: '108-piece Mechanic Toolbox', group: 'Tools', icon: 'construct-outline', price: 42000, listPrice: 55000, unit: 'set', description: 'Sockets, spanners, ratchets and screwdrivers in a steel case.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 15, relatedCategoryIds: ['mechanic'] },
+  { id: 'p_engine_oil', kind: 'product', name: 'Engine Oil 5W-30 (4 litres)', group: 'Parts', icon: 'water-outline', price: 19500, listPrice: 22000, unit: 'can', description: 'Fully synthetic engine oil for petrol cars.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 40, relatedCategoryIds: ['mechanic'] },
+  { id: 'p_engine_oil_b', kind: 'product', name: 'Engine Oil 5W-30 (4 litres)', group: 'Parts', icon: 'water-outline', price: 17800, listPrice: 21000, unit: 'can', description: 'Fully synthetic engine oil, sealed can.', vendor: 'Alaba Tools Hub', vendorArea: 'Ojo, Lagos', stock: 25, relatedCategoryIds: ['mechanic'] },
+  { id: 'p_oil_filter', kind: 'product', name: 'Oil Filter (Toyota Corolla)', group: 'Parts', icon: 'funnel-outline', price: 3500, listPrice: 4200, unit: 'each', description: 'OEM-spec oil filter, 2009–2018 models.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 60, relatedCategoryIds: ['mechanic'] },
   { id: 'p_brake_pads', kind: 'product', name: 'Brake Pads (Toyota Corolla)', group: 'Parts', icon: 'car-outline', price: 16000, listPrice: 19500, unit: 'set', description: 'Front ceramic brake pads, 2009–2018 models.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 30, relatedCategoryIds: ['mechanic'] },
   { id: 'p_fabric', kind: 'product', name: 'Ankara Fabric (6 yards)', group: 'Materials', icon: 'shirt-outline', price: 9000, listPrice: 10500, unit: 'pack', description: 'Premium wax print. Many designs.', vendor: 'Balogun Market Partners', vendorArea: 'Lagos Island', stock: 100, relatedCategoryIds: ['tailor'] },
   { id: 'p_tiles', kind: 'product', name: 'Floor Tiles 60×60 (per m²)', group: 'Materials', icon: 'grid-outline', price: 7800, listPrice: 9000, unit: 'm²', description: 'Polished porcelain tiles.', vendor: 'TileWorld', vendorArea: 'Ajah, Lagos', stock: 500, relatedCategoryIds: ['tiler'] },

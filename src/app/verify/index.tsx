@@ -12,7 +12,7 @@ import { CATEGORIES, category } from '../../data/categories';
 import { identityVerified } from '../../domain/trust';
 import type { SkillVerification } from '../../domain/types';
 import { isMinor } from '../../domain/age';
-import { MAX_SKILL_VIDEO_SEC, nextIdentityStep, reviewHoursLeft, SKILL_STATUS_LABEL } from '../../domain/verification';
+import { nextIdentityStep, reviewHoursLeft, SKILL_STATUS_LABEL } from '../../domain/verification';
 import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
 import { allDone, artisanSteps, courierSteps, readyForWork, sellerSteps, workBlockers, type Step } from '../../domain/activation';
 import { showMessage } from '../../components/domain';
@@ -61,7 +61,7 @@ export default function VerifyHub() {
       {!worker ? <Checklist steps={artisanSteps(me)} active={!!me.activatedAt} kind="artisan" blockers={workBlockers(me)} /> : null}
       {!worker && me.activatedAt && readyForWork(me) ? (
         <View style={{ marginBottom: space.md }}>
-          <Banner tone="success" icon="rocket-outline" title="You’re live on Sleek" body={`${liveSkills} approved skill${liveSkills === 1 ? '' : 's'}. Go online to start receiving jobs.`} action="Go to dashboard" onAction={() => router.replace('/dashboard')} />
+          <Banner tone="success" icon="rocket-outline" title="You’re live on Sleek" body={`${liveSkills} approved skill${liveSkills === 1 ? '' : 's'}. Customers can book you now.`} action="Go to dashboard" onAction={() => router.replace('/dashboard')} />
         </View>
       ) : null}
       <Section title="1. Identity">
@@ -103,9 +103,9 @@ export default function VerifyHub() {
         </Section>
       ) : null}
 
-      <Section title={`${!worker && me.accountType !== 'individual' ? 4 : worker ? 2 : 3}. Skills — one live video per skill`}>
+      <Section title={`${!worker && me.accountType !== 'individual' ? 4 : worker ? 2 : 3}. Skills: photos of ${who} at work`}>
         <Txt v="small" muted style={{ marginBottom: space.sm }}>
-          For each skill {who} want{worker ? 's' : ''} to offer, record a live video of real work in the app (30 seconds to {MAX_SKILL_VIDEO_SEC / 60} minutes). Your face must be visible and match your ID. The Sleek team watches every video and decides within 24 hours. The skill shows on the platform, and you can receive jobs for it, only after it’s approved.
+          3–6 photos per skill, taken in the app, with {worker ? 'their' : 'your'} face visible. The Sleek team reviews within 24 hours.
         </Txt>
         {skills.length ? (
           skills.map((s) => {
@@ -127,7 +127,7 @@ export default function VerifyHub() {
                       </Txt>
                     ) : s.status === 'in_review' ? (
                       <Txt v="small" muted>
-                        The Sleek team is watching your video. {s.submittedAt ? (reviewHoursLeft(s.submittedAt) > 0 ? `Decision within ${reviewHoursLeft(s.submittedAt)} hours.` : 'Decision due now.') : 'Decision within 24 hours.'}
+                        The Sleek team is reviewing your photos. {s.submittedAt ? (reviewHoursLeft(s.submittedAt) > 0 ? `Decision within ${reviewHoursLeft(s.submittedAt)} hours.` : 'Decision due now.') : 'Decision within 24 hours.'}
                       </Txt>
                     ) : null}
                   </View>

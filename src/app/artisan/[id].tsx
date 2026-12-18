@@ -50,7 +50,7 @@ export default function ArtisanProfile() {
       footer={
         role === 'customer' ? (
           <Button
-            title={state === 'offline' ? 'Offline — check back later' : `Request ${category(primaryCat).name}`}
+            title={state === 'offline' ? 'Not taking bookings' : `Request ${category(primaryCat).name}`}
             icon="chatbubbles-outline"
             disabled={state === 'offline' || !primaryCat}
             onPress={() => router.push({ pathname: '/book/[id]', params: { id: artisan.id, categoryId: primaryCat } })}

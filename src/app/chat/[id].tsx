@@ -10,6 +10,7 @@ import { useT } from '../../i18n';
 import { Banner, Button, Field, Icon, Row, Txt, toneColors } from '../../components/ui';
 import { category } from '../../data/categories';
 import { isLocationDisclosed } from '../../domain/escrow';
+import { matchedTotal, matchMaterials } from '../../domain/materialsMatch';
 import { moderateMessage } from '../../domain/moderation';
 import { canAccept, latestPending, validateAmount } from '../../domain/pricePool';
 import { PriceGuide } from '../../components/PriceGuide';
@@ -601,35 +602,117 @@ function FeeOfferBubble({ m, mine, job }: { m: ChatMessage; mine: boolean; job: 
   );
 }
 
-/** The artisan's materials list, with one-tap ordering through the Sleek live agent. */
+/**
+ * The artisan's materials list. For the customer, Sleek AI matches every line to
+ * the cheapest listing on Sleek Services and offers to book it all in one tap.
+ * Everything stays inside Sleek: payment is protected and a Sleek rider delivers.
+ */
 function MaterialsBubble({ m, mine, job }: { m: ChatMessage; mine: boolean; job: Job }) {
   const { c } = useTheme();
   const session = useStore((s) => s.session);
+  const products = useStore((s) => s.products);
+  const placeOrder = useStore((s) => s.placeOrder);
+  const customer = useStore((s) => s.customers.find((x) => x.id === job.customerId));
   const isCustomer = session.userId === job.customerId;
+  const matches = useMemo(() => matchMaterials(m.materials ?? [], products), [m.materials, products]);
+  const found = matches.filter((x) => x.item);
+  const total = matchedTotal(found);
+  const [state, setState] = useState<'ask' | 'busy' | 'done' | 'dismissed'>('ask');
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const toArtisan = isLocationDisclosed(job);
+
+  const book = async () => {
+    if (!found.length) return;
+    setState('busy');
+    // Order exactly these items, without touching anything already in the cart.
+    const saved = useStore.getState().cart;
+    useStore.setState({ cart: found.map((x) => ({ itemId: x.item!.id, qty: x.qty })) });
+    const address = toArtisan ? `${job.address.line1}, ${job.address.area}` : `${customer?.addresses[0]?.line1 ?? ''}, ${customer?.addresses[0]?.area ?? customer?.area ?? ''}`;
+    const r = await placeOrder({ deliverTo: toArtisan ? 'artisan' : 'customer', jobId: toArtisan ? job.id : undefined, address, method: 'card' });
+    useStore.setState({ cart: saved });
+    if (!r.ok) {
+      setState('ask');
+      return showMessage('Couldn’t book', r.error);
+    }
+    setOrderId(r.value);
+    setState('done');
+  };
+
   return (
-    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', width: 270, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md, gap: 6 }}>
-      <Row gap={6}>
-        <Icon name="list" size={16} color={c.primary} />
-        <Txt v="bodyStrong">Materials needed</Txt>
-      </Row>
-      {m.materials!.map((l, i) => (
-        <Txt key={i} v="small">
-          {l.qty} × {l.name}
-        </Txt>
-      ))}
-      {isCustomer ? (
-        <>
-          <Button small icon="sparkles" title="Order all with Sleek" style={{ marginTop: 4 }} onPress={() => router.push({ pathname: '/assistant', params: { jobId: job.id } })} />
-          <Button small variant="ghost" title="Browse Sleek Services" onPress={() => router.push({ pathname: '/shop', params: { jobId: job.id, categoryId: job.categoryId } })} />
-        </>
-      ) : (
+    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', width: 290, gap: space.sm }}>
+      <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md, gap: 6 }}>
+        <Row gap={6}>
+          <Icon name="list" size={16} color={c.primary} />
+          <Txt v="bodyStrong">Materials needed</Txt>
+        </Row>
+        {m.materials!.map((l, i) => (
+          <Txt key={i} v="small">
+            {l.qty} × {l.name}
+          </Txt>
+        ))}
+        {!isCustomer ? (
+          <Txt v="tiny" muted>
+            Sleek AI offers the customer the cheapest prices on Sleek Services, delivered to you.
+          </Txt>
+        ) : null}
         <Txt v="tiny" muted>
-          The customer can order these through Sleek and have them delivered to you.
+          {time(m.at)}
         </Txt>
-      )}
-      <Txt v="tiny" muted>
-        {time(m.at)}
-      </Txt>
+      </View>
+
+      {isCustomer && state !== 'dismissed' && found.length ? (
+        <View style={{ borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: c.tints.violet.bg, backgroundColor: c.card }}>
+          <View style={{ backgroundColor: c.tints.violet.bg, paddingHorizontal: space.md, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Icon name="sparkles" size={14} color={c.tints.violet.fg} />
+            <Txt v="tiny" color={c.tints.violet.fg} style={{ letterSpacing: 0.6 }}>
+              SLEEK AI
+            </Txt>
+          </View>
+          <View style={{ padding: space.md, gap: 6 }}>
+            {state === 'done' ? (
+              <>
+                <Row gap={6}>
+                  <Icon name="checkmark-circle" size={18} color={c.success} />
+                  <Txt v="bodyStrong">Booked · {naira(total)}</Txt>
+                </Row>
+                <Txt v="small" muted>
+                  A Sleek rider is bringing it to {toArtisan ? 'your artisan' : 'you'}.
+                </Txt>
+                <Button small variant="secondary" title="Track order" icon="navigate-outline" onPress={() => orderId && router.push({ pathname: '/orders/[id]', params: { id: orderId } })} />
+              </>
+            ) : (
+              <>
+                <Txt v="bodyStrong">Can I book these for you?</Txt>
+                {found.map((x, i) => (
+                  <Row key={i} style={{ justifyContent: 'space-between' }} gap={6}>
+                    <Txt v="small" numberOfLines={1} style={{ flex: 1 }}>
+                      {x.qty} × {x.item!.name}
+                    </Txt>
+                    <Txt v="small" style={{ fontWeight: '600' }}>
+                      {naira(x.item!.price * x.qty)}
+                    </Txt>
+                  </Row>
+                ))}
+                {found.length < matches.length ? (
+                  <Txt v="tiny" muted>
+                    {matches.length - found.length} item{matches.length - found.length === 1 ? '' : 's'} not on Sleek Services yet
+                  </Txt>
+                ) : null}
+                <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+                  <Txt v="small" muted>
+                    Cheapest on Sleek · delivered
+                  </Txt>
+                  <Txt v="bodyStrong">{naira(total)}</Txt>
+                </Row>
+                <Row gap={space.sm} style={{ marginTop: 4 }}>
+                  <Button small variant="ghost" title="Not now" full={false} style={{ flex: 1 }} onPress={() => setState('dismissed')} />
+                  <Button small title="Yes, book" icon="flash" full={false} style={{ flex: 1.4 }} loading={state === 'busy'} onPress={book} />
+                </Row>
+              </>
+            )}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -126,7 +126,7 @@ export default function Insights() {
               ['Experience', score.experience, 20],
               ['Ratings', score.rating, 25],
               ['Reliability (on time, quick replies, no cancellations)', score.reliability, 15],
-              ['Skill video & proof quality', score.proofQuality, 10],
+              ['Skill proof & job quality', score.proofQuality, 10],
             ] as const
           ).map(([label, v, max]) => (
             <View key={label} style={{ marginBottom: 8 }}>
@@ -156,7 +156,7 @@ export default function Insights() {
             ['star-outline', 'Ratings', 'Good reviews from real Sleek jobs. New accounts start in the middle, not at the bottom.'],
             ['checkmark-done-outline', 'Completed jobs', 'Each finished, paid job adds to your experience score.'],
             ['time-outline', 'Reliability', 'Arrive on time, reply to requests quickly and don’t cancel paid jobs.'],
-            ['images-outline', 'Proof quality', 'Clear skill videos and proof photos; jobs approved without disputes.'],
+            ['images-outline', 'Proof quality', 'Clear proof-of-work photos; jobs approved without disputes.'],
             ['warning-outline', 'What lowers it', 'Lost disputes, sharing contact details in chat, and cancelling paid jobs.'],
           ].map(([icon, title, body]) => (
             <Row key={title} gap={space.md} style={{ alignItems: 'flex-start' }}>

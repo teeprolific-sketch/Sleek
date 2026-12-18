@@ -177,11 +177,27 @@ export interface SkillVideo {
   captureHash: string;
 }
 
+/** One proof-of-work photo: the artisan themselves, face visible, doing the work. Taken in the Sleek camera. */
+export interface SkillPhoto {
+  id: ID;
+  uri: string;
+  takenInApp: true;
+  /** A face was found in the photo… */
+  faceVisible: boolean;
+  /** …and it matches the verified identity (0..1). */
+  faceMatchScore: number;
+  takenAt: ISODate;
+  captureHash: string;
+}
+
 export interface SkillVerification {
   categoryId: ID;
   status: SkillVerificationStatus;
+  /** Proof of work: 3–6 photos of the artisan at work (face visible). Replaces skill videos. */
+  photos?: SkillPhoto[];
+  /** Older records: proof-of-work video. */
   video?: SkillVideo;
-  /** Reviewer quality score 0..5 of the proof-of-work video. */
+  /** Reviewer quality score 0..5 of the proof of work. */
   qualityScore?: number;
   reviewerNote?: string;
   submittedAt?: ISODate;
@@ -242,6 +258,23 @@ export interface Customer {
   consents?: PolicyConsent[];
   phoneVerified?: boolean;
   emailVerified?: boolean;
+  /** Personal (default) or Family account. No ID check needed for either: a profile photo is enough. */
+  accountKind?: 'personal' | 'family';
+  /** Profile photo, taken in the Sleek camera at sign-up. */
+  photoUri?: string;
+  /** Family accounts: up to 30 members. */
+  family?: FamilyMember[];
+}
+
+/** Someone on a family account. By default the head approves every booking they make. */
+export interface FamilyMember {
+  id: ID;
+  name: string;
+  relation: string;
+  phone?: string;
+  /** The family head must approve each booking this member makes (default true). */
+  needsApproval: boolean;
+  addedAt: ISODate;
 }
 
 export type GenderPreference = 'any' | 'female' | 'male';
@@ -438,6 +471,8 @@ export interface Seller {
   deliveryFee?: number;
   phoneVerified?: boolean;
   emailVerified?: boolean;
+  /** Shops opened from a customer, artisan, team or agency profile: the owner's account id. (Anyone can list on Sleek Services.) */
+  ownerId?: ID;
 }
 
 /** Sleek Services delivery partner (rider or driver). */
@@ -615,7 +650,8 @@ export type UploadPurpose =
   | 'id_document' // the physical ID card / passport (hard copy), for anyone verifying
   | 'portfolio' // a photo of work for the shop page
   | 'profile_photo'
-  | 'cover_photo';
+  | 'cover_photo'
+  | 'skill_proof'; // artisan: themselves at work, face visible (skill verification)
 
 export interface JobTimelineEvent {
   at: ISODate;

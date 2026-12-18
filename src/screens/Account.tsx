@@ -62,9 +62,12 @@ export default function Account({ children }: { children?: React.ReactNode }) {
         <ListItem icon="chatbubbles-outline" title="Support" subtitle="Chat with a real person at Sleek" onPress={() => router.push('/support')} />
         {worker ? <ListItem icon="time-outline" title="Job history" subtitle="Completed, cancelled and disputed jobs" onPress={() => router.push('/history')} /> : null}
         {worker ? <ListItem icon="flag-outline" title={t('dispute.centre')} subtitle="Open, follow and read decisions" onPress={() => router.push('/disputes')} /> : null}
-        {user.role === 'customer' ? <ListItem icon="receipt-outline" title="Sleek Services orders" subtitle="Track deliveries with your Sleek rider" onPress={() => router.push('/orders')} /> : null}
+        {user.role === 'customer' && user.accountKind === 'family' ? <ListItem icon="home-outline" title="Family" subtitle={`${user.family?.length ?? 0} of 30 members`} onPress={() => router.push('/family')} /> : null}
+        {user.role === 'customer' || user.role === 'artisan' ? <ListItem icon="storefront-outline" title="My shop on Sleek Services" subtitle="Sell or rent anything" onPress={() => router.push('/seller')} /> : null}
+        {user.role === 'artisan' ? <ListItem icon="bag-handle-outline" title="Sleek Services" subtitle="Buy or rent tools and materials" onPress={() => router.push('/services-shop')} /> : null}
+        {user.role === 'customer' || user.role === 'artisan' ? <ListItem icon="receipt-outline" title="Sleek Services orders" subtitle="Track deliveries with your Sleek rider" onPress={() => router.push('/orders')} /> : null}
         {worker ? <ListItem icon="gift-outline" title="Refer & earn" subtitle="Invite friends and artisans" onPress={() => router.push('/referrals')} /> : null}
-        {user.role === 'customer' ? <ListItem icon="sparkles-outline" title="Ugent" subtitle="Ugent books for you, with your confirmation" onPress={() => router.push('/ugent')} /> : null}
+        {user.role === 'customer' ? <ListItem icon="sparkles-outline" title="Ugent" subtitle="Coming soon" onPress={() => router.push('/ugent')} /> : null}
         <ListItem icon="pulse-outline" title="Connected providers (demo)" subtitle="Payments, identity, SMS, email, maps, storage" onPress={() => router.push('/providers')} />
         <ListItem icon="settings-outline" title="Settings & privacy" onPress={() => router.push('/settings')} />
         <ListItem icon="reader-outline" title="Terms and Conditions" subtitle="The rules for everyone on Sleek" onPress={() => router.push({ pathname: '/policies/[id]', params: { id: 'terms' } })} />

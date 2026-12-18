@@ -133,7 +133,7 @@ export default function Search() {
       <Spacer h={space.sm} />
       {effectiveCat && category(effectiveCat).risk === 'high' ? (
         <View style={{ marginBottom: space.md }}>
-          <Banner tone="warning" icon="shield-checkmark-outline" body={`${category(effectiveCat).name} is a higher-risk trade. Every artisan shown passed an extra human review of their skill video.`} />
+          <Banner tone="warning" icon="shield-checkmark-outline" body={`${category(effectiveCat).name} is a higher-risk trade. Every artisan shown passed an extra human review of their proof of work.`} />
         </View>
       ) : null}
       {view === 'map' ? (
@@ -144,7 +144,7 @@ export default function Search() {
         <EmptyState
           icon="search-outline"
           title="No available artisans"
-          body={hidden > 0 ? 'Your filters are hiding some artisans. Try widening the distance or lowering the minimum rating.' : when === 'now' ? 'Everyone verified for this is busy or offline right now. Try “Book for later” or another city.' : 'Nobody is free in that window. Try a different day or time.'}
+          body={hidden > 0 ? 'Your filters are hiding some artisans. Try widening the distance or lowering the minimum rating.' : when === 'now' ? 'Everyone verified for this is busy right now. Try “Book for later” or another city.' : 'Nobody is free in that window. Try a different day or time.'}
           action={hidden > 0 ? 'Edit filters' : when === 'now' ? 'Book for later' : undefined}
           onAction={() => (hidden > 0 ? router.push('/preferences') : setWhen('later'))}
         />

@@ -7,7 +7,7 @@ export interface QueueItem {
   skill: SkillVerification;
 }
 
-/** Every skill video waiting for a human decision, oldest first, high-risk flagged. */
+/** Every skill proof waiting for a human decision, oldest first, high-risk flagged. */
 export function verificationQueue(artisans: Artisan[]): QueueItem[] {
   const out: QueueItem[] = [];
   for (const a of artisans) {

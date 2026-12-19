@@ -7,6 +7,7 @@ import { category } from '../data/categories';
 import { executeUgentAction, runConfirmedRequest, UGENT_TOOLS } from '../ugent/actions';
 import { parseIntent, windowFromText } from '../ugent/parser';
 import { useStore } from '../store';
+import { FadeIn, GradientCard, Pulse, TintIcon } from '../components/kit';
 import { radius, space, useTheme } from '../theme';
 import { relative } from '../utils/format';
 
@@ -20,8 +21,58 @@ interface Turn {
 
 const SUGGESTIONS = ['Find a mechanic in Lagos tomorrow morning', 'I need a cleaner on Saturday 10am', 'Get me a photographer for Friday afternoon', 'What’s the status of my jobs?'];
 
-/** Ugent console: the Me AI agent books through Sleek actions; the user confirms every step here. */
-export default function Ugent() {
+/** Ugent is coming soon: this is the screen everyone sees for now. */
+export default function UgentComingSoon() {
+  const { c } = useTheme();
+  const [joined, setJoined] = useState(false);
+  return (
+    <Screen title="" back>
+      <FadeIn>
+        <GradientCard style={{ paddingVertical: space.xxl * 1.5, alignItems: 'center' }}>
+          <Pulse style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="sparkles" size={28} color={c.primary} />
+            </View>
+          </Pulse>
+          <Txt v="tiny" color="#BFE6FB" style={{ marginTop: space.lg, letterSpacing: 2 }}>
+            COMING SOON
+          </Txt>
+          <Txt v="display" color="#FFFFFF" center style={{ marginTop: 6 }}>
+            Ugent
+          </Txt>
+          <Txt color="#DCEBFB" center style={{ marginTop: 6, maxWidth: 260 }}>
+            Your personal agent from Me AI. Just say what you need.
+          </Txt>
+        </GradientCard>
+      </FadeIn>
+      <FadeIn delay={120}>
+        <Row gap={space.sm} style={{ marginTop: space.lg }}>
+          {[
+            { i: 'chatbubble-ellipses-outline', t: 'Ask', tint: 'sky' as const },
+            { i: 'search-outline', t: 'It finds', tint: 'violet' as const },
+            { i: 'checkmark-circle-outline', t: 'You confirm', tint: 'green' as const },
+          ].map((x) => (
+            <View key={x.t} style={{ flex: 1, alignItems: 'center', backgroundColor: c.card, borderRadius: radius.lg, paddingVertical: space.lg, borderWidth: 1, borderColor: c.border }}>
+              <TintIcon name={x.i} tint={x.tint} />
+              <Txt v="small" style={{ marginTop: space.sm, fontWeight: '600' }}>
+                {x.t}
+              </Txt>
+            </View>
+          ))}
+        </Row>
+      </FadeIn>
+      <FadeIn delay={220}>
+        <View style={{ marginTop: space.xl }}>
+          <Button title={joined ? 'You’re on the list' : 'Notify me'} icon={joined ? 'checkmark' : 'notifications-outline'} variant={joined ? 'secondary' : 'primary'} onPress={() => setJoined(true)} />
+          <Button title="Back to Sleek" variant="ghost" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={{ marginTop: space.sm }} />
+        </View>
+      </FadeIn>
+    </Screen>
+  );
+}
+
+/** The Ugent console (kept for launch): the Me AI agent books through Sleek actions; the user confirms every step here. */
+export function UgentConsole() {
   const { c } = useTheme();
   const role = useStore((s) => s.session.role);
   const linked = useStore((s) => s.settings.ugentLinked);
@@ -171,7 +222,7 @@ export default function Ugent() {
               <Card key={r.artisan_id} style={{ marginTop: space.sm }}>
                 <Txt v="bodyStrong">{r.name}</Txt>
                 <Txt v="small" muted>
-                  ★ {r.rating} · {r.completed_escrow_jobs} escrow jobs · {r.area}
+                  ★ {r.rating} · {r.completed_escrow_jobs} completed jobs · {r.area}
                 </Txt>
                 <Row wrap gap={4} style={{ marginTop: 6 }}>
                   {r.badges.slice(0, 3).map((b) => (

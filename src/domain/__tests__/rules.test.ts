@@ -55,7 +55,8 @@ describe('price pool', () => {
   });
 
   it('rejects invalid amounts', () => {
-    expect(() => propose({ offers: [] }, 'artisan', 500, 'o', 't')).toThrow(/minimum/);
+    expect(() => propose({ offers: [] }, 'artisan', 0, 'o', 't')).toThrow(/above ₦0/);
+    expect(() => propose({ offers: [] }, 'artisan', 500, 'o', 't')).not.toThrow(); // Sleek sets no minimum price
     expect(() => propose({ offers: [] }, 'artisan', 1000.5, 'o', 't')).toThrow(/whole/);
   });
 });
@@ -102,16 +103,19 @@ describe('availability', () => {
 });
 
 describe('ranking & trust', () => {
-  const artisans = seedArtisans();
+  // There's no online/offline switch any more; `online: false` is only set by Sleek (e.g. suspension).
+  const artisans = seedArtisans()
+    .map(asVerified)
+    .map((a) => (a.id === 'art_offline' ? { ...a, online: false } : a));
 
-  it('never returns offline artisans', () => {
+  it('never returns hidden (suspended) artisans', () => {
     const res = searchAvailable(artisans, [], {}, base + 2 * H);
     expect(res.find((r) => r.artisan.id === 'art_offline')).toBeUndefined();
   });
 
   it('ranks best to last', () => {
     const res = searchAvailable(artisans, [], { categoryId: 'mechanic' }, base + 2 * H);
-    expect(res.map((r) => r.artisan.id)).toEqual(['art_tunde', 'art_sola']);
+    expect(res.filter((r) => r.artisan.accountType === 'individual').map((r) => r.artisan.id)).toEqual(['art_tunde', 'art_sola']);
     const scores = res.map((r) => r.score.total);
     expect([...scores].sort((a, b) => b - a)).toEqual(scores);
   });
@@ -159,3 +163,8 @@ describe('verification', () => {
     expect(checkSkillVideo({ ...v, livenessPassed: false }).ok).toBe(false);
   });
 });
+
+/** Seeded artisans as the app stores them: onboarded, guarantor verified by the Sleek team. */
+function asVerified<T extends { joinedAt: string; identity: { faceMatch: string } }>(a: T): T {
+  return a.identity.faceMatch === 'passed' ? { ...a, activatedAt: a.joinedAt, guarantor: { name: 'G One', phone: '0803', relationship: 'x', occupation: 'y', status: 'confirmed', check: 'verified' } } : a;
+}

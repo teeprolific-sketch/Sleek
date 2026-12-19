@@ -115,7 +115,7 @@ export function Screen({
       )}
       <NetworkBanner />
       <View style={{ flex: 1 }}>{body}</View>
-      {footer ? <View style={[styles.footer, { borderTopColor: c.border, backgroundColor: c.bg }]}>{footer}</View> : null}
+      {footer ? <View style={[styles.footer, { borderTopColor: c.border, backgroundColor: c.card }]}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
@@ -191,8 +191,8 @@ export function Button({
   full?: boolean;
 }) {
   const { c } = useTheme();
-  const bg = { primary: c.primary, secondary: c.primarySoft, ghost: 'transparent', danger: c.danger, deep: c.heroBg, hero: c.heroAccent }[variant];
-  const fg = { primary: c.primaryText, secondary: c.primaryStrong, ghost: c.primaryStrong, danger: '#FFFFFF', deep: c.heroText, hero: c.heroAccentText }[variant];
+  const bg = { primary: c.primary, secondary: c.neutralSoft, ghost: 'transparent', danger: c.danger, deep: c.heroBg, hero: c.heroAccent }[variant];
+  const fg = { primary: c.primaryText, secondary: c.text, ghost: c.primaryStrong, danger: '#FFFFFF', deep: c.heroText, hero: c.heroAccentText }[variant];
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -238,6 +238,7 @@ export function Field({ label, hint, error, style, ...props }: TextInputProps & 
       ) : null}
       <TextInput
         placeholderTextColor={c.textMuted}
+        accessibilityLabel={label}
         {...props}
         style={[
           styles.input,
@@ -277,7 +278,7 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
 export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   const { c } = useTheme();
   return (
-    <View style={[styles.segment, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View style={[styles.segment, { backgroundColor: c.surfaceAlt, borderColor: c.border }]}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -413,8 +414,8 @@ export function ListItem({
   return (
     <Pressable accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} style={({ pressed }) => [styles.listItem, { borderBottomColor: c.border }, pressed && onPress && { opacity: 0.7 }]}>
       {icon ? (
-        <View style={[styles.listIcon, { backgroundColor: danger ? c.dangerSoft : c.primarySoft }]}>
-          <Icon name={icon} size={18} color={danger ? c.danger : c.primaryStrong} />
+        <View style={[styles.listIcon, { backgroundColor: danger ? c.dangerSoft : c.neutralSoft }]}>
+          <Icon name={icon} size={18} color={danger ? c.danger : c.text} />
         </View>
       ) : null}
       <View style={{ flex: 1 }}>
@@ -436,7 +437,7 @@ export function EmptyState({ icon, title, body, action, onAction }: { icon: stri
   const { c } = useTheme();
   return (
     <View style={{ alignItems: 'center', paddingVertical: space.xxl, paddingHorizontal: space.lg }}>
-      <View style={[styles.emptyIcon, { backgroundColor: c.primarySoft }]}>
+      <View style={[styles.emptyIcon, { backgroundColor: c.neutralSoft }]}>
         <Icon name={icon} size={34} color={c.primary} />
       </View>
       <Txt v="h3" center style={{ marginTop: space.lg }}>

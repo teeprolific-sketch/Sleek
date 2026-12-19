@@ -1,13 +1,13 @@
 import React from 'react';
+import { hourOptions, Select } from '../components/Select';
 import { View } from 'react-native';
-import { Banner, Card, Chip, Icon, Row, Screen, Section, Toggle, Txt } from '../components/ui';
+import { Banner, Card, Icon, Row, Screen, Section, Toggle, Txt } from '../components/ui';
 import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_CATEGORIES } from '../domain/notifications';
 import { useStore } from '../store';
 import { space, useTheme } from '../theme';
 
 const HOURS = [20, 21, 22, 23];
 const ENDS = [5, 6, 7, 8];
-const h = (n: number) => `${n % 12 || 12}${n >= 12 ? 'pm' : 'am'}`;
 
 /** Push notification centre: choose what reaches your phone. Everything still appears in the in-app inbox. */
 export default function NotificationSettings() {
@@ -57,21 +57,13 @@ export default function NotificationSettings() {
           </Row>
           {prefs.quietHours.enabled ? (
             <View style={{ marginTop: space.md, gap: 6 }}>
-              <Txt v="small" muted>
-                From
-              </Txt>
-              <Row wrap gap={6}>
-                {HOURS.map((x) => (
-                  <Chip key={x} label={h(x)} selected={prefs.quietHours.start === x} onPress={() => setQuiet({ ...prefs.quietHours, start: x })} />
-                ))}
-              </Row>
-              <Txt v="small" muted>
-                Until
-              </Txt>
-              <Row wrap gap={6}>
-                {ENDS.map((x) => (
-                  <Chip key={x} label={h(x)} selected={prefs.quietHours.end === x} onPress={() => setQuiet({ ...prefs.quietHours, end: x })} />
-                ))}
+              <Row gap={space.sm}>
+                <View style={{ flex: 1 }}>
+                  <Select label="From" options={hourOptions(HOURS)} value={String(prefs.quietHours.start)} onChange={(v) => setQuiet({ ...prefs.quietHours, start: Number(v) })} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Select label="Until" options={hourOptions(ENDS)} value={String(prefs.quietHours.end)} onChange={(v) => setQuiet({ ...prefs.quietHours, end: Number(v) })} />
+                </View>
               </Row>
             </View>
           ) : null}

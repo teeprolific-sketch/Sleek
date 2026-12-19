@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
+import { hourOptions, Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Avatar, Banner, Button, Card, Chip, EmptyState, Icon, Row, Screen, Section, Segmented, Toggle, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Card, EmptyState, Icon, Row, Screen, Section, Segmented, Toggle, Txt } from '../../components/ui';
 import { categoryName } from '../../data/categories';
 import { BLOCKING_STATUSES, STATUS_LABEL } from '../../domain/escrow';
 import type { Job } from '../../domain/types';
@@ -55,12 +56,9 @@ export default function Schedule() {
   const weekDays = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getTime() + i * 86_400_000));
 
   const workerChips = isTeam ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: space.sm }} contentContainerStyle={{ gap: 8 }}>
-      <Chip label={me.calendarMode === 'individual' ? 'All workers' : 'Shared calendar'} icon="people-outline" selected={workerFilter === 'all'} onPress={() => setWorkerFilter('all')} />
-      {me.workers.filter((w) => w.active).map((w) => (
-        <Chip key={w.id} label={w.name.split(' ')[0]} selected={workerFilter === w.id} onPress={() => setWorkerFilter(w.id)} />
-      ))}
-    </ScrollView>
+    <View style={{ marginTop: space.sm }}>
+      <Select label="Whose calendar" options={[{ value: 'all', label: me.calendarMode === 'individual' ? 'All workers' : 'Shared calendar', icon: 'people-outline' }, ...me.workers.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name }))]} value={workerFilter} onChange={setWorkerFilter} />
+    </View>
   ) : null;
 
   return (
@@ -69,11 +67,9 @@ export default function Schedule() {
 
       {tab === 'day' ? (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: space.md }} contentContainerStyle={{ gap: 8 }}>
-            {Array.from({ length: 14 }, (_, o) => (
-              <Chip key={o} label={day(new Date(Date.now() + o * 86_400_000))} selected={offset === o} onPress={() => setOffset(o)} />
-            ))}
-          </ScrollView>
+          <View style={{ marginTop: space.md }}>
+            <Select label="Day" options={Array.from({ length: 14 }, (_, o) => ({ value: String(o), label: day(new Date(Date.now() + o * 86_400_000)) }))} value={String(offset)} onChange={(v) => setOffset(Number(v))} />
+          </View>
           {workerChips}
           <Section title={day(dayDate)}>
             {offOn(dayDate) ? <Banner tone="warning" icon="airplane-outline" body={`Time off: ${offOn(dayDate)!.reason}. Customers can’t book you.`} /> : !me.workingHours[dayDate.getDay()] ? <Banner tone="neutral" body="You’re not working this day. Customers can’t book you." /> : null}
@@ -84,7 +80,7 @@ export default function Schedule() {
             )}
           </Section>
           <Txt v="small" muted style={{ marginTop: space.md }}>
-            A slot is only blocked once escrow is funded. Several jobs a day are fine as long as times don’t overlap (30-minute travel gap).
+            A slot is only blocked once the customer pays into Sleek Protect Pay. Several jobs a day are fine as long as times don’t overlap (30-minute travel gap).
           </Txt>
         </>
       ) : null}
@@ -151,7 +147,7 @@ export default function Schedule() {
             })}
           </View>
           <Row wrap gap={space.md} style={{ marginTop: space.md }}>
-            <Legend color={c.primary} label="Booked (escrow funded)" />
+            <Legend color={c.primary} label="Booked (paid into Sleek Protect Pay)" />
             <Legend color="transparent" border={c.primary} label="Request, not yet paid" />
             <Legend color={c.card} border={c.border} label="Working hours" />
             <Legend color={c.warningSoft} label="Time off" />
@@ -170,7 +166,7 @@ export default function Schedule() {
               <Txt v="small" muted style={{ marginBottom: space.sm }}>
                 Shared: you see and assign everyone’s jobs. Individual: each worker manages their own bookings; you still see all.
               </Txt>
-              <Segmented value={me.calendarMode ?? 'shared'} onChange={(v) => updateProfile({ calendarMode: v })} options={[{ value: 'shared', label: 'Shared' }, { value: 'individual', label: 'Individual' }]} />
+              <Select value={me.calendarMode ?? 'shared'} onChange={(v) => updateProfile({ calendarMode: v })} options={[{ value: 'shared', label: 'Shared' }, { value: 'individual', label: 'Individual' }]} />
             </Card>
           ) : null}
           <Section title="Weekly hours">
@@ -189,21 +185,13 @@ export default function Schedule() {
                   </Row>
                   {editing === i && hours ? (
                     <View style={{ marginTop: space.md, gap: 6 }}>
-                      <Txt v="small" muted>
-                        Start
-                      </Txt>
-                      <Row wrap gap={6}>
-                        {STARTS.map((s) => (
-                          <Chip key={s} label={h(s)} selected={hours.start === s} onPress={() => setWorkingHours(i, { ...hours, start: s })} />
-                        ))}
-                      </Row>
-                      <Txt v="small" muted>
-                        End
-                      </Txt>
-                      <Row wrap gap={6}>
-                        {ENDS.map((e) => (
-                          <Chip key={e} label={h(e)} selected={hours.end === e} onPress={() => setWorkingHours(i, { ...hours, end: e })} />
-                        ))}
+                      <Row gap={space.sm}>
+                        <View style={{ flex: 1 }}>
+                          <Select label="Start" options={hourOptions(STARTS)} value={String(hours.start)} onChange={(v) => setWorkingHours(i, { ...hours, start: Number(v) })} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Select label="End" options={hourOptions(ENDS)} value={String(hours.end)} onChange={(v) => setWorkingHours(i, { ...hours, end: Number(v) })} />
+                        </View>
                       </Row>
                     </View>
                   ) : null}
@@ -218,27 +206,9 @@ export default function Schedule() {
         <>
           <Section title="Add time off">
             <Card>
-              <Txt v="small" muted>
-                Starting
-              </Txt>
-              <Row wrap gap={6} style={{ marginVertical: 6 }}>
-                {[0, 1, 2, 3, 7, 14].map((o) => (
-                  <Chip key={o} label={day(new Date(Date.now() + o * 86_400_000))} selected={offStart === o} onPress={() => setOffStart(o)} />
-                ))}
-              </Row>
-              <Txt v="small" muted>
-                For
-              </Txt>
-              <Row wrap gap={6} style={{ marginVertical: 6 }}>
-                {[1, 2, 3, 5, 7, 14].map((d) => (
-                  <Chip key={d} label={`${d} day${d > 1 ? 's' : ''}`} selected={offDays === d} onPress={() => setOffDays(d)} />
-                ))}
-              </Row>
-              <Row wrap gap={6} style={{ marginVertical: 6 }}>
-                {['Holiday', 'Sick', 'Travel', 'Family', 'Training'].map((r) => (
-                  <Chip key={r} label={r} selected={offReason === r} onPress={() => setOffReason(r)} />
-                ))}
-              </Row>
+              <Select label="Starting" options={Array.from({ length: 30 }, (_, o) => ({ value: String(o), label: day(new Date(Date.now() + o * 86_400_000)) }))} value={String(offStart)} onChange={(v) => setOffStart(Number(v))} />
+              <Select label="For" options={[1, 2, 3, 4, 5, 7, 10, 14, 21, 30].map((d) => ({ value: String(d), label: `${d} day${d > 1 ? 's' : ''}` }))} value={String(offDays)} onChange={(v) => setOffDays(Number(v))} />
+              <Select label="Reason" options={['Holiday', 'Sick', 'Travel', 'Family', 'Training', 'Religious observance', 'Bereavement', 'Other']} value={offReason} onChange={setOffReason} />
               <Button
                 title="Block these days"
                 icon="airplane-outline"
@@ -316,7 +286,7 @@ function DayBlock({ job: j, me, customerName, isTeam }: { job: Job; me: NonNulla
           ) : null}
           {!held ? (
             <Txt v="tiny" muted style={{ marginTop: 4 }}>
-              NOT BLOCKING · SLOT HELD ONLY AFTER ESCROW
+              NOT BLOCKING · SLOT BOOKED ONLY AFTER PAYMENT INTO SLEEK PROTECT PAY
             </Txt>
           ) : null}
         </View>

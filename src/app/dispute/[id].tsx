@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { confirmAction, showMessage } from '../../components/domain';
-import { Banner, Button, Card, Chip, Field, Icon, KeyValue, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { Banner, Button, Card, Field, Icon, KeyValue, Pill, Screen, Section, Steps, Txt } from '../../components/ui';
 import { DISPUTE_REASONS } from '../../data/disputes';
 import type { CapturedMedia, DisputeReason } from '../../domain/types';
 import { useJob, useStore } from '../../store';
@@ -31,19 +32,15 @@ export default function DisputeScreen() {
 
   if (!dispute) {
     const submit = () =>
-      confirmAction('Open a dispute?', `${naira(job.escrow.amount)} will stay frozen in escrow until Sleek reviews the chat history, photos and proof of work.`, 'Open dispute', () => {
+      confirmAction('Open a dispute?', `${naira(job.escrow.amount)} will stay frozen in Sleek Protect Pay until Sleek reviews the chat history, photos and proof of work.`, 'Open dispute', () => {
         const r = openDispute(job.id, reason, details, evidence);
         if (!r.ok) showMessage('Could not open dispute', r.error);
       });
     return (
       <Screen title="Open a dispute" subtitle={job.title} footer={<Button variant="danger" title="Submit dispute" icon="flag-outline" onPress={submit} />}>
-        <Banner tone="primary" icon="shield-checkmark-outline" body="Your money stays safely in escrow. A Sleek reviewer reads the full in-app chat, the agreed price and all logged photos before deciding." />
+        <Banner tone="primary" icon="shield-checkmark-outline" body="Your money stays safely in Sleek Protect Pay. A Sleek reviewer reads the full in-app chat, the agreed price and all logged photos before deciding." />
         <Section title="What went wrong?">
-          <Row wrap gap={8}>
-            {DISPUTE_REASONS.map((r) => (
-              <Chip key={r.id} label={r.label} selected={reason === r.id} onPress={() => setReason(r.id)} />
-            ))}
-          </Row>
+          <Select placeholder="Choose a reason" options={DISPUTE_REASONS.map((r) => ({ value: r.id, label: r.label }))} value={reason ?? ''} onChange={(v) => setReason(v as typeof reason & string)} />
         </Section>
         <Section title="Explain">
           <Field multiline value={details} onChangeText={setDetails} placeholder="Describe the problem clearly. What was agreed and what happened?" />
@@ -69,14 +66,14 @@ export default function DisputeScreen() {
   return (
     <Screen title="Dispute" subtitle={job.title} right={<Pill label={dispute.status.replace('_', ' ')} tone={dispute.status === 'resolved' ? 'success' : 'danger'} />}>
       <Card>
-        <Steps current={step} steps={['Dispute opened — escrow frozen', 'Sleek is reviewing chat & proof of work', 'Decision & payout']} />
+        <Steps current={step} steps={['Dispute opened — Sleek Protect Pay frozen', 'Sleek is reviewing chat & proof of work', 'Decision & payout']} />
       </Card>
       <Section title="Case">
         <Card>
           <KeyValue k="Opened by" v={dispute.openedBy === party ? 'You' : dispute.openedBy} />
           <KeyValue k="Reason" v={DISPUTE_REASONS.find((r) => r.id === dispute.reason)?.label ?? dispute.reason} />
           <KeyValue k="Opened" v={`${day(dispute.openedAt)} ${time(dispute.openedAt)}`} />
-          <KeyValue k="Escrow" v={`${naira(job.escrow.amount)} ${dispute.status === 'resolved' ? '' : '(frozen)'}`} />
+          <KeyValue k="In Sleek Protect Pay" v={`${naira(job.escrow.amount)} ${dispute.status === 'resolved' ? '' : '(frozen)'}`} />
           <Txt style={{ marginTop: space.sm }}>{dispute.details}</Txt>
           <ScrollView horizontal style={{ marginTop: space.sm }} contentContainerStyle={{ gap: 8 }}>
             {dispute.evidence.map((p) => (

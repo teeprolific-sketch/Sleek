@@ -1,15 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Pressable } from 'react-native';
+import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { confirmAction, JobStatusPill, showMessage } from '../../components/domain';
 import { AutoReleaseCountdown, CoachTip, EscrowBadge } from '../../components/feedback';
 import { JobTimeline, rebook, SafetyButton } from '../../components/jobParts';
-import { Avatar, Banner, Button, Card, Chip, Divider, Field, Icon, KeyValue, Row, Screen, Section, Stars, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Card, Divider, Field, Icon, KeyValue, Row, Screen, Section, Stars, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
 import { freeWorkersFor } from '../../domain/availability';
 import { customerBadge, customerScore } from '../../domain/customerRating';
-import { canStart, isLocationDisclosed, quoteCancellation } from '../../domain/escrow';
+import { canStart, canSubmitProof, isLocationDisclosed, quoteCancellation } from '../../domain/escrow';
+import { amountToFund } from '../../domain/payPlan';
+import { PayPartsCard, WorkDaysCard } from '../../components/bigJobs';
+import { ContactCard } from '../../components/ContactCard';
+import { FEE_LABEL, feeCancelNote } from '../../domain/fees';
 import { canRequestExtension, EXTENSION_OPTIONS_MIN, pendingExtension } from '../../domain/extensions';
 import { PROTECTION_DAYS, protectionCover, protectionEligible, protectionWindow } from '../../domain/protection';
 import { canMarkEnRoute } from '../../domain/timeline';
@@ -23,6 +29,9 @@ import { day, naira, time, windowLabel } from '../../utils/format';
 export default function JobDetail() {
   const { c } = useTheme();
   const t = useT();
+  const addProofToShop = useStore((s) => s.addProofToShop);
+  const shopList = useStore((s) => s.artisans.find((a) => a.id === s.session.userId)?.shop?.portfolio);
+  const shopUris = new Set((shopList ?? []).map((p) => p.uri));
   const { id } = useLocalSearchParams<{ id: string }>();
   const job = useJob(id);
   const session = useStore((s) => s.session);
@@ -30,7 +39,7 @@ export default function JobDetail() {
   const customer = useStore((s) => s.customers.find((x) => x.id === job?.customerId));
   const jobs = useStore((s) => s.jobs);
   const actions = useStore(
-    useShallow((s) => ({ startJob: s.startJob, cancelJob: s.cancelJob, declineJob: s.declineJob, assignWorker: s.assignWorker, markEnRoute: s.markEnRoute, requestExtension: s.requestExtension, decideExtension: s.decideExtension })),
+    useShallow((s) => ({ startJob: s.startJob, cancelJob: s.cancelJob, declineJob: s.declineJob, assignWorker: s.assignWorker, markEnRoute: s.markEnRoute, requestExtension: s.requestExtension, decideExtension: s.decideExtension, markFeeDone: s.markFeeDone })),
   );
   const [reason, setReason] = useState('');
   const [showCancel, setShowCancel] = useState(false);
@@ -38,7 +47,7 @@ export default function JobDetail() {
   const [extReason, setExtReason] = useState('');
   const [showExt, setShowExt] = useState(false);
 
-  const freeWorkers = useMemo(() => (job && artisan ? freeWorkersFor(jobs.filter((j) => j.id !== job.id), artisan, job.categoryId, job.window) : []), [jobs, job, artisan]);
+  const freeWorkers = useMemo(() => (job && artisan ? freeWorkersFor(jobs.filter((j) => j.id !== job.id), artisan, job.categoryId, job.window, job.days) : []), [jobs, job, artisan]);
 
   if (!job || !artisan || !customer) return <Screen title="Job">{<Txt>Not found.</Txt>}</Screen>;
   const party: 'customer' | 'artisan' = session.userId === job.customerId ? 'customer' : 'artisan';
@@ -57,9 +66,13 @@ export default function JobDetail() {
   const run = (r: { ok: boolean; error?: string }) => {
     if (!r.ok) showMessage('Not possible', r.error);
   };
+  const artisanFirst = artisan.businessName ?? artisan.name.split(' ')[0];
+  const feeNote = party === 'customer' ? feeCancelNote(job, artisanFirst) : (job.fees ?? []).some((f) => f.status === 'held') ? 'The customer gets the fee back in full.' : null;
+  // Before payment for the work, the only money involved is the fee.
+  const cancelText = feeNote ? (job.escrow.state === 'none' ? feeNote : `${quote.summary} ${feeNote}`) : quote.summary;
   const doCancel = () => {
     if (reason.trim().length < 4) return showMessage('Add a reason', 'Tell the other side briefly why you are cancelling.');
-    confirmAction('Cancel this job?', quote.summary, 'Cancel job', () => {
+    confirmAction('Cancel this job?', cancelText, 'Cancel job', () => {
       run(actions.cancelJob(job.id, reason.trim()));
       setShowCancel(false);
     }, true);
@@ -78,30 +91,54 @@ export default function JobDetail() {
       {prot.eligible && !['cancelled', 'declined'].includes(job.status) ? (
         <Row gap={6} style={{ marginTop: space.sm }}>
           <Icon name="ribbon-outline" size={14} color={c.primary} />
-          <Txt v="small" color={c.primary} style={{ fontWeight: '700' }}>
+          <Txt v="small" color={c.primary} style={{ fontWeight: '700', flex: 1 }}>
             Sleek Protection · {PROTECTION_DAYS}-day guarantee up to {naira(protectionCover(job))}
           </Txt>
+          <Pressable onPress={() => router.push('/guarantee')} hitSlop={8} accessibilityRole="link">
+            <Txt v="small" color={c.primary} style={{ textDecorationLine: 'underline' }}>
+              What’s covered
+            </Txt>
+          </Pressable>
         </Row>
       ) : null}
 
       {/* Primary next action */}
       <View style={{ marginTop: space.lg, gap: space.sm }}>
         {job.status === 'proof_submitted' ? <AutoReleaseCountdown job={job} /> : null}
-        {party === 'customer' && job.status === 'price_agreed' ? <Button title={`Pay ${naira(job.pricePool.locked!.amount)} into escrow`} icon="lock-closed" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} /> : null}
+        {party === 'customer' && job.status === 'price_agreed' ? <Button title={`Pay ${naira(amountToFund(job))} into Sleek Protect Pay`} icon="lock-closed" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && job.status === 'proof_submitted' ? <Button title="Review proof of work" icon="images-outline" onPress={() => router.push({ pathname: '/proof/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && closed && job.status !== 'declined' && !job.reviewId && job.status !== 'cancelled' ? <Button title="Rate this job" icon="star-outline" onPress={() => router.push({ pathname: '/review/[id]', params: { id: job.id } })} /> : null}
+        {job.status === 'funded' && job.escrow.state === 'held' ? <Button variant={job.enRouteAt ? 'primary' : 'secondary'} title={job.enRouteAt ? 'Track live on the map' : 'Open live map'} icon="map-outline" onPress={() => router.push({ pathname: '/track/[id]', params: { id: job.id } })} /> : null}
         {party === 'artisan' && job.status === 'funded' && !job.enRouteAt ? (
           <Button variant={canMarkEnRoute(job, now) ? 'primary' : 'secondary'} title="I’m on my way" icon="navigate-outline" disabled={!canMarkEnRoute(job, now)} onPress={() => run(actions.markEnRoute(job.id))} />
         ) : null}
         {party === 'artisan' && job.status === 'funded' ? (
           <Button title={canStart(job, now) ? 'Start job now' : `Starts ${day(job.window.start)} ${time(job.window.start)}`} icon="play-outline" variant={job.enRouteAt || !canMarkEnRoute(job, now) ? 'primary' : 'ghost'} disabled={!canStart(job, now) || (isTeam && !job.workerId)} onPress={() => run(actions.startJob(job.id))} />
         ) : null}
-        {party === 'artisan' && job.status === 'in_progress' ? <Button title="Upload proof of work" icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/proof-upload/[id]', params: { id: job.id } })} /> : null}
+        {party === 'artisan' && job.status === 'in_progress' && canSubmitProof(job) ? <Button title={job.payPlan ? 'Final stage done · upload proof of work' : 'Upload proof of work'} icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/proof-upload/[id]', params: { id: job.id } })} /> : null}
+        {party === 'artisan' && job.proof?.photos.length && !['cancelled', 'disputed'].includes(job.status) && job.proof.photos.some((ph) => !shopUris.has(ph.uri)) ? (
+          <Button variant="secondary" title="Add proof photos to my shop page" icon="storefront-outline" onPress={() => { const r = addProofToShop(job.id); showMessage(r.ok ? 'Added to your shop page' : 'Not added', r.ok ? `${r.value} photo${r.value === 1 ? '' : 's'} now show on your page with a “Sleek job” badge.` : r.error); }} />
+        ) : null}
         {party === 'artisan' && closed && job.status !== 'declined' && job.status !== 'cancelled' && !job.customerReviewId ? <Button variant="secondary" title="Rate this customer" icon="person-outline" onPress={() => router.push({ pathname: '/rate-customer/[id]', params: { id: job.id } })} /> : null}
         {job.status === 'disputed' || job.disputeId ? <Button variant="secondary" title="View dispute" icon="flag-outline" onPress={() => router.push({ pathname: '/dispute/[id]', params: { id: job.id } })} /> : null}
+        {party === 'customer' ? (job.fees ?? []).filter((f) => f.status === 'unpaid').map((f) => <Button key={f.id} title={`Pay ${FEE_LABEL[f.type].toLowerCase()} · ${naira(f.amount)}`} icon="shield-checkmark-outline" onPress={() => router.push({ pathname: '/fee/[id]', params: { id: job.id, feeId: f.id } })} />) : null}
+        {party === 'artisan' ? (job.fees ?? []).filter((f) => f.status === 'held' && f.type !== 'booking').map((f) => <Button key={f.id} title={f.type === 'inspection' ? 'Inspection done' : 'Consultation done'} icon="checkmark-done-outline" onPress={() => run(actions.markFeeDone(job.id, f.id))} />) : null}
         <Button variant="ghost" title="Open chat" icon="chatbubbles-outline" onPress={() => router.push({ pathname: '/chat/[id]', params: { id: job.id } })} />
+        <Button variant="ghost" title="Get help with this job" icon="help-buoy-outline" onPress={() => router.push({ pathname: '/support/new', params: { jobId: job.id, category: 'job' } })} />
         {party === 'customer' && closed ? <Button variant="ghost" title={`Book ${artisan.businessName ?? artisan.name.split(' ')[0]} again`} icon="repeat-outline" onPress={() => rebook(job)} /> : null}
       </View>
+
+      <PayPartsCard job={job} party={party} />
+      <WorkDaysCard job={job} party={party} />
+
+      {!['cancelled', 'declined'].includes(job.status) ? (
+        <ContactCard
+          unlocked={disclosed}
+          who={party === 'customer' ? (worker ? 'Your worker' : 'Your artisan') : 'Customer'}
+          name={party === 'customer' ? worker?.name ?? artisan.businessName ?? artisan.name : customer.name}
+          phone={party === 'customer' ? artisan.phone : customer.phone}
+        />
+      ) : null}
 
       {/* More time: artisan asks, customer decides */}
       {pendingExt ? (
@@ -127,11 +164,9 @@ export default function JobDetail() {
         showExt ? (
           <Card style={{ marginTop: space.md }}>
             <Txt v="bodyStrong">Ask the customer for more time</Txt>
-            <Row wrap gap={8} style={{ marginVertical: space.sm }}>
-              {EXTENSION_OPTIONS_MIN.map((m) => (
-                <Chip key={m} label={m < 60 ? `+${m} min` : `+${m / 60} hr`} selected={extMin === m} onPress={() => setExtMin(m)} />
-              ))}
-            </Row>
+            <View style={{ marginTop: space.sm }}>
+              <Select label="Extra time" options={EXTENSION_OPTIONS_MIN.map((m) => ({ value: String(m), label: m < 60 ? `+${m} min` : `+${m / 60} hr` }))} value={String(extMin)} onChange={(v) => setExtMin(Number(v))} />
+            </View>
             <Field placeholder="Why do you need more time?" value={extReason} onChangeText={setExtReason} />
             <Button
               title="Send request"
@@ -224,7 +259,8 @@ export default function JobDetail() {
           )}
           {worker ? <KeyValue k="Assigned worker" v={worker.name} /> : null}
           <KeyValue k="Price" v={job.pricePool.locked ? `${naira(job.pricePool.locked.amount)} (locked)` : 'Negotiating in chat'} />
-          <KeyValue k="Escrow" v={escrowLabel(job)} />
+          <KeyValue k="Sleek Protect Pay" v={escrowLabel(job)} />
+          {(job.fees ?? []).map((f) => <KeyValue key={f.id} k={FEE_LABEL[f.type]} v={`${naira(f.amount)} · ${f.status === 'negotiating' ? 'being agreed' : f.status === 'unpaid' ? 'not paid' : f.status === 'held' ? 'protected in Sleek Protect Pay' : f.status === 'released' ? 'paid to artisan' : 'refunded'}`} />)}
           <Divider />
           <Txt v="small" muted>
             Location
@@ -324,7 +360,7 @@ export default function JobDetail() {
           {showCancel ? (
             <Card>
               <Txt v="small" muted style={{ marginBottom: space.sm }}>
-                {quote.summary}
+                {cancelText}
               </Txt>
               <Field placeholder="Reason" value={reason} onChangeText={setReason} />
               {party === 'artisan' && job.status === 'requested' ? (
@@ -358,9 +394,9 @@ function escrowLabel(job: Job): string {
   const e = job.escrow;
   switch (e.state) {
     case 'none':
-      return 'Not funded';
+      return 'Not paid yet';
     case 'held':
-      return `${naira(e.amount)} held`;
+      return `${naira(e.amount)} protected`;
     case 'frozen':
       return `${naira(e.amount)} frozen (dispute)`;
     case 'released':

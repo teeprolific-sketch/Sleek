@@ -2,6 +2,7 @@ import { loadConfig, type Config } from './config';
 import type { Deps } from './context';
 import { Db } from './db';
 import { MockIdentity } from './providers/identity';
+import { GoogleMaps, StraightLineMaps } from './providers/maps';
 import { MockGateway, PaystackGateway } from './providers/payments';
 import { ConsoleSms } from './providers/sms';
 import { MockStorage } from './providers/storage';
@@ -21,6 +22,7 @@ export function createDeps(overrides: Partial<Config> = {}, extra: Partial<Deps>
     identity: new MockIdentity(),
     sms: new ConsoleSms(cfg.env === 'development'),
     storage: new MockStorage(cfg.publicBaseUrl),
+    maps: cfg.googleMapsKey ? new GoogleMaps(cfg.googleMapsKey) : new StraightLineMaps(),
     now: () => Date.now(),
     ...extra,
   };

@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
+import { Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
 import { JobCard } from '../components/domain';
 import { rebook } from '../components/jobParts';
-import { Button, Card, Chip, EmptyState, KeyValue, Row, Screen, Spacer } from '../components/ui';
+import { Button, Card, EmptyState, KeyValue, Row, Screen, Spacer } from '../components/ui';
 import { useT } from '../i18n';
 import { useStore } from '../store';
 import { space } from '../theme';
@@ -37,11 +37,7 @@ export default function History() {
 
   return (
     <Screen title="Job history">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {(['all', 'completed', 'cancelled', 'disputed'] as Filter[]).map((f) => (
-          <Chip key={f} label={`${f[0].toUpperCase()}${f.slice(1)} (${count(f)})`} selected={filter === f} onPress={() => setFilter(f)} />
-        ))}
-      </ScrollView>
+      <Select label="Show" options={(['all', 'completed', 'cancelled', 'disputed'] as Filter[]).map((f) => ({ value: f, label: `${f[0].toUpperCase()}${f.slice(1)} (${count(f)})` }))} value={filter} onChange={setFilter} />
       <Spacer />
       {closed.length ? (
         <Card tone="soft" style={{ marginBottom: space.md }}>

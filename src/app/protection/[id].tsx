@@ -11,7 +11,7 @@ import { radius, useTheme } from '../../theme';
 import { requestCapture } from '../../utils/captureBus';
 import { day, naira } from '../../utils/format';
 
-/** Sleek Protection: a limited guarantee claim within 7 days of approval. */
+/** Sleek Protection: a limited guarantee claim within 14 days of approval. */
 export default function ProtectionClaim() {
   const { c } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();

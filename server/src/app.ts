@@ -7,11 +7,14 @@ import type { Deps } from './context';
 import { ApiError, forbidden, unauthorized } from './errors';
 import { MockGateway } from './providers/payments';
 import * as admin from './services/admin';
+import * as big from './services/bigJobs';
 import * as agent from './services/agent';
 import * as artisans from './services/artisans';
+import * as guarantor from './services/guarantor';
 import * as feat from './services/features';
 import * as jobs from './services/jobs';
 import * as misc from './services/misc';
+import * as money from './services/money';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -22,6 +25,7 @@ declare module 'fastify' {
 const isoDate = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date');
 const windowSchema = z.object({ start: isoDate, end: isoDate });
 const id = z.string().min(3).max(80);
+const requestKind = z.enum(['repair', 'install', 'project', 'advice']);
 
 export function buildApp(deps: Deps): FastifyInstance {
   const app = Fastify({ logger: deps.cfg.env === 'development' ? { level: 'info' } : false, bodyLimit: 256 * 1024, trustProxy: true });
@@ -139,6 +143,11 @@ export function buildApp(deps: Deps): FastifyInstance {
     const b = P(z.object({ hours: z.object({ start: z.number(), end: z.number() }).nullable() }), req.body);
     return artisans.setWorkingHours(deps, sess(req), day, b.hours).then((a) => a.workingHours);
   });
+  const feeRule = z.object({ type: z.enum(['none', 'booking', 'inspection', 'consultancy']), amount: z.number().int().min(0), credit: z.boolean().optional() });
+  app.put('/v1/artisan/fees/:categoryId', A, async (req) => {
+    const b = P(z.object({ booking: z.number().int().min(0).default(0), inspection: z.number().int().min(0).optional(), consultancy: z.number().int().min(0).optional(), byKind: z.object({ repair: feeRule, install: feeRule, project: feeRule, advice: feeRule }).partial().optional() }), req.body);
+    return big.setFees(deps, sess(req), P(z.object({ categoryId: z.string().min(2).max(60) }), req.params).categoryId, b);
+  });
   app.patch('/v1/artisan/profile', A, async (req) => {
     const b = P(z.object({ bio: z.string().max(600).optional(), area: z.string().max(60).optional(), yearsExperience: z.number().int().min(0).max(70).optional(), businessName: z.string().max(80).optional(), startingPrices: z.record(z.number().int().min(0)).optional(), calendarMode: z.enum(['shared', 'individual']).optional() }), req.body);
     await artisans.updateProfile(deps, sess(req), b);
@@ -156,6 +165,21 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.post('/v1/verification/skills', A, async (req) => {
     const b = P(z.object({ categoryId: z.string(), mediaId: id, durationSec: z.number().int().min(1).max(600), workerId: id.optional() }), req.body);
     return artisans.submitSkillVideo(deps, sess(req), b);
+  });
+  // ---- guarantor (phase 1: SMS code, phase 2: live link) ---------------------------
+  const PRO = { preHandler: auth(['artisan']) }; // the API serves customers and artisans; sellers and riders use the same rules in the app
+  app.post('/v1/verification/guarantor', PRO, async (req) => guarantor.setGuarantor(deps, sess(req), P(z.object({ name: z.string().min(3).max(80), phone: z.string().min(10).max(16), relationship: z.string().min(3).max(80), occupation: z.string().min(3).max(80) }), req.body)));
+  app.post('/v1/verification/guarantor/confirm', PRO, async (req) => guarantor.confirmGuarantor(deps, sess(req), P(z.object({ code: z.string().min(4).max(8) }), req.body).code));
+  app.post('/v1/verification/guarantor/link', PRO, async (req) => guarantor.resendLink(deps, sess(req)));
+  // Public: the guarantor's own page (no Sleek account). The token is the credential and expires after 48 hours.
+  app.get('/v1/guarantor/:token', async (req) => guarantor.linkInfo(deps, P(z.object({ token: id }), req.params).token));
+  app.post('/v1/guarantor/:token/media', async (req) => {
+    const b = P(z.object({ purpose: z.enum(['guarantor_video', 'id_document']), contentType: z.string() }), req.body);
+    return guarantor.linkUpload(deps, P(z.object({ token: id }), req.params).token, b.purpose, b.contentType);
+  });
+  app.post('/v1/guarantor/:token', async (req) => {
+    const b = P(z.object({ statedName: z.string().min(3).max(80), statedOccupation: z.string().min(2).max(80), answer: z.string().min(2).max(300), videoMediaId: id, videoSec: z.number().int().min(1).max(600), idType: z.enum(['ng_nin', 'ng_passport', 'ng_drivers_licence', 'ng_voters_card', 'ng_residence_permit', 'gh_card', 'gh_passport', 'gh_drivers_licence', 'passport']), idNumber: z.string().min(5).max(24), idPhotoMediaId: id }), req.body);
+    return guarantor.submitLink(deps, P(z.object({ token: id }), req.params).token, b);
   });
   app.post('/v1/team/workers', A, async (req) => artisans.addWorker(deps, sess(req), P(z.object({ name: z.string() }), req.body).name));
   app.patch('/v1/team/workers/:id', A, async (req) => {
@@ -189,6 +213,10 @@ export function buildApp(deps: Deps): FastifyInstance {
   // ---- jobs -----------------------------------------------------------------------
   const U = { preHandler: auth() };
   app.get('/v1/jobs', U, async (req) => jobs.listJobs(deps, sess(req), P(z.object({ filter: z.enum(['completed', 'cancelled', 'disputed', 'active']).optional() }), req.query).filter));
+  app.post('/v1/jobs/:id/location', { preHandler: auth(['artisan']) }, async (req) =>
+    feat.shareLocation(deps, sess(req), params(req).id, P(z.object({ lat: z.number(), lng: z.number(), accuracyM: z.number().min(0).max(5000).optional(), heading: z.number().min(0).max(360).optional() }), req.body)),
+  );
+  app.get('/v1/jobs/:id/live', U, async (req) => feat.liveTrack(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/en-route', { preHandler: auth(['artisan']) }, async (req) => feat.markEnRoute(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/extensions', { preHandler: auth(['artisan']) }, async (req) => {
     const b = P(z.object({ extraMinutes: z.number().int(), reason: z.string().max(300) }), req.body);
@@ -231,7 +259,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   });
   app.get('/v1/me/referrals', U, async (req) => feat.listReferrals(deps, sess(req)));
   app.post('/v1/jobs', { preHandler: auth(['customer']) }, async (req, reply) => {
-    const b = P(z.object({ artisanId: id, categoryId: z.string(), title: z.string().max(80).default(''), description: z.string().min(10).max(1000), window: windowSchema, addressIndex: z.number().int().min(0).default(0), issueMediaIds: z.array(id).max(6).default([]), workerId: id.optional() }), req.body);
+    const b = P(z.object({ artisanId: id, categoryId: z.string(), title: z.string().max(80).default(''), description: z.string().min(10).max(1000), window: windowSchema, addressIndex: z.number().int().min(0).default(0), issueMediaIds: z.array(id).max(6).default([]), workerId: id.optional(), requestKind: requestKind.optional(), days: z.number().int().min(1).max(30).optional() }), req.body);
     reply.status(201);
     return jobs.createJob(deps, sess(req), b);
   });
@@ -249,7 +277,25 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.post('/v1/jobs/:id/price-offers/accept', U, async (req) => jobs.acceptPrice(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/price-offers/withdraw', U, async (req) => jobs.withdrawOffer(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/decline', { preHandler: auth(['artisan']) }, async (req) => jobs.declineJob(deps, sess(req), params(req).id, P(z.object({ reason: z.string().max(200).default('Not available') }), req.body ?? {}).reason));
-  app.post('/v1/jobs/:id/escrow', { preHandler: auth(['customer']) }, async (req) => jobs.initEscrowPayment(deps, sess(req), params(req).id));
+  app.post('/v1/jobs/:id/escrow', { preHandler: auth(['customer']) }, async (req) => jobs.initEscrowPayment(deps, sess(req), params(req).id, P(z.object({ parts: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1) }), req.body ?? {}).parts));
+  // Fees before work, jobs over several days, paying in parts.
+  app.post('/v1/jobs/:id/accept', { preHandler: auth(['artisan']) }, async (req) => big.acceptRequest(deps, sess(req), params(req).id).then((j) => jobs.jobView(j, sess(req))));
+  app.post('/v1/jobs/:id/fees/:feeId/pay', { preHandler: auth(['customer']) }, async (req) => {
+    const p = P(z.object({ id, feeId: id }), req.params);
+    return big.initFeePayment(deps, sess(req), p.id, p.feeId);
+  });
+  app.post('/v1/jobs/:id/fees/:feeId/done', { preHandler: auth(['artisan']) }, async (req) => {
+    const p = P(z.object({ id, feeId: id }), req.params);
+    return big.markFeeDone(deps, sess(req), p.id, p.feeId).then((j) => jobs.jobView(j, sess(req)));
+  });
+  app.put('/v1/jobs/:id/days', { preHandler: auth(['artisan']) }, async (req) => big.setJobDays(deps, sess(req), params(req).id, P(z.object({ days: z.number().int() }), req.body).days).then((j) => jobs.jobView(j, sess(req))));
+  app.post('/v1/jobs/:id/day-updates', { preHandler: auth(['artisan']) }, async (req, reply) => {
+    const b = P(z.object({ note: z.string().max(500), mediaId: id.optional() }), req.body);
+    reply.status(201);
+    return big.postDayUpdate(deps, sess(req), params(req).id, b.note, b.mediaId, (c, userId, ids) => jobs.claimProgressPhoto(deps, c, userId, ids));
+  });
+  app.post('/v1/jobs/:id/parts/ask', { preHandler: auth(['artisan']) }, async (req) => big.askNextPart(deps, sess(req), params(req).id, P(z.object({ note: z.string().max(300).optional() }), req.body ?? {}).note).then((j) => jobs.jobView(j, sess(req))));
+  app.post('/v1/jobs/:id/parts/pay', { preHandler: auth(['customer']) }, async (req) => big.initNextPart(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/assign', { preHandler: auth(['artisan']) }, async (req) => jobs.assignWorker(deps, sess(req), params(req).id, P(z.object({ workerId: id }), req.body).workerId));
   app.post('/v1/jobs/:id/start', { preHandler: auth(['artisan']) }, async (req) => jobs.startJob(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/proof', { preHandler: auth(['artisan']) }, async (req) => {
@@ -326,11 +372,28 @@ export function buildApp(deps: Deps): FastifyInstance {
   // ---- admin ----------------------------------------------------------------------------
   const ADM = { preHandler: auth(['admin']) };
   app.get('/v1/admin/metrics', ADM, async (req) => admin.metrics(deps, sess(req)));
+  app.get('/v1/admin/revenue', ADM, async (req) => {
+    const q = P(z.object({ from: z.string().datetime().optional(), to: z.string().datetime().optional() }), req.query);
+    return money.revenueReport(deps, sess(req), q.from, q.to);
+  });
+  app.post('/v1/admin/config/rate', ADM, async (req) => {
+    const b = P(z.object({ key: z.enum(['commission_bps', 'guarantee_reserve_bps']), bps: z.number().int().min(0).max(10_000), reason: z.string().min(3).max(500) }), req.body);
+    return money.setRate(deps, sess(req), b.key, b.bps, b.reason);
+  });
+  app.get('/v1/admin/flags', ADM, async (req) => money.listFlags(deps, sess(req)));
+  app.get('/v1/admin/config/big-jobs', ADM, async () => big.bigJobConfig(deps));
+  app.put('/v1/admin/config/big-jobs', ADM, async (req) => {
+    const naira = z.number().int().min(0);
+    const b = P(z.object({ feeCaps: z.object({ booking: naira, inspection: naira, consultancy: naira }).partial().optional(), reason: z.string().min(3).max(500) }), req.body);
+    return big.setBigJobConfig(deps, sess(req), b, b.reason);
+  });
   app.get('/v1/admin/verifications', ADM, async (req) => admin.verificationQueue(deps, sess(req)));
   app.post('/v1/admin/verifications/decision', ADM, async (req) => {
     const b = P(z.object({ artisanId: id, workerId: id.optional(), categoryId: z.string(), decision: z.enum(['approved', 'rejected', 'needs_more']), quality: z.number().min(1).max(5).optional(), note: z.string().max(500).default(''), certificateChecked: z.boolean().optional() }), req.body);
     return admin.reviewSkill(deps, sess(req), b);
   });
+  app.get('/v1/admin/guarantors', ADM, async (req) => guarantor.guarantorQueue(deps, sess(req)));
+  app.post('/v1/admin/guarantors/decision', ADM, async (req) => guarantor.reviewGuarantor(deps, sess(req), P(z.object({ userId: id, decision: z.enum(['verified', 'rejected']), note: z.string().max(500).default('') }), req.body)));
   app.get('/v1/admin/disputes', ADM, async (req) => admin.disputes(deps, sess(req)));
   app.get('/v1/admin/safety', ADM, async (req) => feat.listSafety(deps, sess(req)));
   app.post('/v1/admin/safety/:id', ADM, async (req) => {

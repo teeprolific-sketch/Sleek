@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { PAY_OPTIONS, Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Avatar, Banner, Button, Chip, Field, Row, Screen, Spacer, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Field, Screen, Spacer, Txt } from '../../components/ui';
 import { canTip, TIP_MAX, TIP_MIN, TIP_PRESETS } from '../../domain/tips';
 import type { PaymentMethod } from '../../services/payments';
 import { useJob, useStore } from '../../store';
@@ -46,21 +47,13 @@ export default function Tip() {
         <Banner tone="info" body={blocked} />
       ) : (
         <>
-          <Row wrap gap={8}>
-            {TIP_PRESETS.map((p) => (
-              <Chip key={p} label={naira(p)} selected={!custom && amount === p} onPress={() => { setAmount(p); setCustom(''); }} />
-            ))}
-          </Row>
+          <Select label="Tip amount" options={TIP_PRESETS.map((p) => ({ value: String(p), label: naira(p) }))} value={custom ? '' : String(amount)} placeholder="Choose an amount" onChange={(v) => { setAmount(Number(v)); setCustom(''); }} />
           <Spacer />
           <Field label="Or enter an amount" placeholder={`₦${TIP_MIN} – ₦${TIP_MAX.toLocaleString('en-NG')}`} keyboardType="number-pad" value={custom} onChangeText={setCustom} />
           <Txt v="small" style={{ fontWeight: '600', marginBottom: 6 }}>
             Pay with
           </Txt>
-          <Row wrap gap={8}>
-            <Chip label="Card" icon="card-outline" selected={method === 'card'} onPress={() => setMethod('card')} />
-            <Chip label="Transfer" icon="swap-horizontal-outline" selected={method === 'transfer'} onPress={() => setMethod('transfer')} />
-            <Chip label="USSD" icon="keypad-outline" selected={method === 'ussd'} onPress={() => setMethod('ussd')} />
-          </Row>
+          <Select options={PAY_OPTIONS} value={method} onChange={setMethod} />
         </>
       )}
     </Screen>

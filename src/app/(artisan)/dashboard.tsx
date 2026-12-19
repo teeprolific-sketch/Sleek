@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
-import { View } from 'react-native';
-import { AvailabilityPill, BadgeRow, JobCard, showMessage } from '../../components/domain';
-import { CoachTip } from '../../components/feedback';
-import { Banner, Card, EmptyState, Icon, IconButton, Row, Screen, Section, Stat, Toggle, Txt } from '../../components/ui';
+import { Pressable, View } from 'react-native';
+import { AvailabilityPill, BadgeRow, JobCard } from '../../components/domain';
+import { FadeIn, GradientCard, PressScale, TintIcon } from '../../components/kit';
+import type { TintName } from '../../theme';
+import { Banner, Card, EmptyState, Icon, IconButton, Row, Screen, Section, Stat, Txt } from '../../components/ui';
 import { availabilityNow } from '../../domain/availability';
 import { displayRating, identityVerified, trustScore } from '../../domain/trust';
 import { balanceOf, useMyArtisan, useStore, useUnreadCount } from '../../store';
-import { space, useTheme } from '../../theme';
+import { radius, space, useTheme } from '../../theme';
 import { naira } from '../../utils/format';
 
 export default function ArtisanDashboard() {
@@ -16,7 +17,6 @@ export default function ArtisanDashboard() {
   const jobs = useStore((s) => s.jobs);
   const customers = useStore((s) => s.customers);
   const ledger = useStore((s) => s.ledger);
-  const setOnline = useStore((s) => s.setOnline);
   const unread = useUnreadCount();
 
   const mine = useMemo(() => jobs.filter((j) => j.artisanId === me?.id), [jobs, me?.id]);
@@ -31,11 +31,12 @@ export default function ArtisanDashboard() {
   const verified = identityVerified(me.identity);
   const hasSkill = me.skills.some((s) => s.status === 'approved') || me.workers.some((w) => w.skills.some((s) => s.status === 'approved'));
   const name = (id: string) => customers.find((x) => x.id === id)?.name;
-
-  const toggle = (v: boolean) => {
-    const r = setOnline(v);
-    if (!r.ok) showMessage('Can’t go online yet', r.error);
-  };
+  const quick: { label: string; icon: string; tint: TintName; to: string }[] = [
+    { label: 'Live map', icon: 'map-outline', tint: 'sky', to: '/track/next' },
+    { label: 'Verify a skill', icon: 'ribbon-outline', tint: 'violet', to: '/verify' },
+    { label: 'Insights', icon: 'stats-chart-outline', tint: 'teal', to: '/insights' },
+    me.accountType !== 'individual' ? { label: 'Team', icon: 'people-outline', tint: 'gold', to: '/team' } : { label: 'Refer & earn', icon: 'gift-outline', tint: 'green', to: '/referrals' },
+  ];
 
   return (
     <Screen back={false}>
@@ -46,33 +47,67 @@ export default function ArtisanDashboard() {
             {me.businessName ?? me.name.split(' ')[0]}
           </Txt>
         </View>
+        <Pressable onPress={() => router.push('/trust-safety')} accessibilityRole="button" accessibilityLabel="How Sleek protects you" style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.tints.green.bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6, marginRight: space.sm }}>
+          <Icon name="shield-checkmark" size={13} color={c.tints.green.fg} />
+          <Txt v="tiny" color={c.tints.green.fg} style={{ fontWeight: '700' }}>
+            Protected
+          </Txt>
+        </Pressable>
         <IconButton icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push('/notifications')} />
       </Row>
 
-      <Card style={{ marginTop: space.lg }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Txt v="bodyStrong">{me.online ? 'You’re online' : 'You’re offline'}</Txt>
-            <Row gap={6}>
-              <AvailabilityPill state={state} />
-              <Txt v="small" muted>
-                {me.online ? 'Customers can find you' : 'Hidden from search'}
-              </Txt>
-            </Row>
-          </View>
-          <Toggle value={me.online} onChange={toggle} label="Online" />
-        </Row>
-      </Card>
+      <FadeIn>
+        <GradientCard style={{ marginTop: space.lg }} onPress={() => router.push('/earnings')}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Txt v="small" color="#C7DBF7">
+              Available to withdraw
+            </Txt>
+            <AvailabilityPill state={state} />
+          </Row>
+          <Txt v="display" color="#FFFFFF" style={{ marginTop: 4 }}>
+            {naira(balanceOf(ledger, me.id))}
+          </Txt>
+          <Row gap={6} style={{ marginTop: space.sm }}>
+            <Icon name="lock-closed" size={13} color="#BFE6FB" />
+            <Txt v="small" color="#DCEBFB">
+              {naira(inEscrow)} protected in Sleek Protect Pay
+            </Txt>
+          </Row>
+        </GradientCard>
+      </FadeIn>
+
+      {/* Sleek Services: always one tap away for every artisan, team and agency */}
+      <PressScale onPress={() => router.push('/services-shop')} label="Sleek Services" style={{ marginTop: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.tints.teal.bg, borderRadius: radius.lg, paddingHorizontal: space.md, paddingVertical: 10 }}>
+        <Icon name="storefront" size={18} color={c.tints.teal.fg} />
+        <Txt v="small" style={{ flex: 1 }} numberOfLines={1}>
+          <Txt v="small" color={c.tints.teal.fg} style={{ fontWeight: '700' }}>
+            Sleek Services
+          </Txt>
+          {'  '}Buy, sell or rent tools
+        </Txt>
+        <Icon name="chevron-forward" size={16} color={c.tints.teal.fg} />
+      </PressScale>
 
       {me.business && !me.business.completedOnboarding ? (
         <View style={{ marginTop: space.md }}>
           <Banner tone="primary" icon="business-outline" title={`Finish setting up your ${me.accountType}`} body="Business details, workers, payout account and calendar — about 5 minutes." action="Continue setup" onAction={() => router.push('/onboarding-business')} />
         </View>
       ) : null}
-      <CoachTip id="tip_artisan_flow" title="How you get paid on Sleek" body="Agree a price in chat → customer pays into escrow → tap “I’m on my way”, start, upload proof → you’re paid when they approve (or automatically if they don’t respond)." icon="wallet-outline" />
+
+      {/* Quick actions */}
+      <Row style={{ marginTop: space.lg, justifyContent: 'space-between' }}>
+        {quick.map((x) => (
+          <PressScale key={x.label} onPress={() => router.push(x.to as never)} label={x.label} style={{ alignItems: 'center', width: 76 }}>
+            <TintIcon name={x.icon} tint={x.tint} size={48} />
+            <Txt v="tiny" center style={{ marginTop: 6, fontWeight: '600' }} numberOfLines={1}>
+              {x.label}
+            </Txt>
+          </PressScale>
+        ))}
+      </Row>
       {!verified || !hasSkill ? (
         <View style={{ marginTop: space.md }}>
-          <Banner tone="warning" icon="finger-print-outline" title="Finish verification to get jobs" body={!verified ? 'Verify your NIN and face first. It takes about 3 minutes.' : 'Record a proof-of-work video for at least one skill.'} action="Continue verification" onAction={() => router.push('/verify')} />
+          <Banner tone="warning" icon="finger-print-outline" title="Finish verification to get jobs" body={!verified ? 'Verify your ID and face first. It takes about 3 minutes.' : 'Add proof-of-work photos for at least one skill.'} action="Continue verification" onAction={() => router.push('/verify')} />
         </View>
       ) : null}
 
@@ -80,10 +115,6 @@ export default function ArtisanDashboard() {
         <Stat label="On job" value={String(onJob.length)} icon="construct-outline" />
         <Stat label="Upcoming" value={String(upcoming.length)} icon="calendar-outline" />
         <Stat label="Requests" value={String(requests.length)} icon="mail-unread-outline" />
-      </Row>
-      <Row gap={space.sm} style={{ marginTop: space.sm }}>
-        <Stat label="Available to withdraw" value={naira(balanceOf(ledger, me.id))} icon="wallet-outline" />
-        <Stat label="Held in escrow" value={naira(inEscrow)} icon="lock-closed-outline" />
       </Row>
 
       {onJob.length ? (
@@ -105,7 +136,7 @@ export default function ArtisanDashboard() {
           upcoming.slice(0, 3).map((j) => <JobCard key={j.id} job={j} counterpartName={name(j.customerId)} />)
         ) : (
           <Card tone="soft">
-            <Txt muted>No funded bookings yet. Future bookings only block their own time — you stay available for other jobs until then.</Txt>
+            <Txt muted>No bookings yet.</Txt>
           </Card>
         )}
       </Section>
@@ -113,60 +144,27 @@ export default function ArtisanDashboard() {
         {requests.length ? (
           requests.slice(0, 3).map((j) => <JobCard key={j.id} job={j} counterpartName={name(j.customerId)} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: j.id } })} />)
         ) : (
-          <EmptyState icon="mail-unread-outline" title="No requests right now" body="Stay online, keep your schedule up to date and verify more skills to appear in more searches." />
+          <EmptyState icon="mail-unread-outline" title="No requests right now" body="Add work photos and verify more skills to show up in more searches." action="Improve my shop page" onAction={() => router.push('/shop-editor')} />
         )}
       </Section>
 
       <Section title="Your trust">
-        <Card>
+        <Card onPress={() => router.push('/insights')}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Txt v="bodyStrong">Trust score</Txt>
-            <Txt v="h2" color={c.primary}>
+            <View>
+              <Txt v="bodyStrong">Trust score</Txt>
+              <Txt v="small" muted style={{ marginTop: 2 }}>
+                ★ {displayRating(me).toFixed(1)} · {me.stats.completedJobs} paid jobs
+              </Txt>
+            </View>
+            <Txt v="h1" color={c.primary}>
               {trustScore(me, now)}
             </Txt>
           </Row>
-          <Txt v="small" muted style={{ marginVertical: 6 }}>
-            Rating {displayRating(me).toFixed(1)} · {me.stats.completedJobs} escrow jobs · {me.stats.ruleViolations} rule warnings
-          </Txt>
-          <BadgeRow artisan={me} />
-          <Row gap={6} style={{ marginTop: space.md }}>
-            <Icon name="trending-up-outline" size={16} color={c.success} />
-            <Txt v="small" muted style={{ flex: 1 }}>
-              Completed escrow jobs raise your ranking. Cancellations, lost disputes and sharing contacts lower it.
-            </Txt>
-          </Row>
+          <View style={{ marginTop: space.sm }}>
+            <BadgeRow artisan={me} />
+          </View>
         </Card>
-      </Section>
-
-      <Section title="Quick actions">
-        <Row gap={space.sm}>
-          <Card style={{ flex: 1 }} onPress={() => router.push('/verify')}>
-            <Icon name="ribbon-outline" color={c.primary} />
-            <Txt v="bodyStrong" style={{ marginTop: 6 }}>
-              Verify a skill
-            </Txt>
-          </Card>
-          <Card style={{ flex: 1 }} onPress={() => router.push('/insights')}>
-            <Icon name="stats-chart-outline" color={c.primary} />
-            <Txt v="bodyStrong" style={{ marginTop: 6 }}>
-              Insights
-            </Txt>
-          </Card>
-          <Card style={{ flex: 1 }} onPress={() => router.push('/shop')}>
-            <Icon name="cube-outline" color={c.primary} />
-            <Txt v="bodyStrong" style={{ marginTop: 6 }}>
-              Sleek Services
-            </Txt>
-          </Card>
-          {me.accountType !== 'individual' ? (
-            <Card style={{ flex: 1 }} onPress={() => router.push('/team')}>
-              <Icon name="people-outline" color={c.primary} />
-              <Txt v="bodyStrong" style={{ marginTop: 6 }}>
-                Manage team
-              </Txt>
-            </Card>
-          ) : null}
-        </Row>
       </Section>
     </Screen>
   );

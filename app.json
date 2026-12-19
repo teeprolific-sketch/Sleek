@@ -8,13 +8,15 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#FFFFFF",
-    "description": "Sleek by Me AI \u2014 verified artisans, escrow-protected payments.",
+    "description": "Sleek by Me AI — verified artisans, escrow-protected payments.",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "ai.me.sleek",
       "infoPlist": {
         "NSCameraUsageDescription": "Sleek uses the camera for identity liveness checks, skill videos and job photos. Photos are taken live and never picked from your gallery.",
-        "NSMicrophoneUsageDescription": "Sleek records audio with your skill verification video so reviewers can follow your work."
+        "NSMicrophoneUsageDescription": "Sleek uses the microphone when you talk to Go live, and for audio in verification videos.",
+        "NSSpeechRecognitionUsageDescription": "Sleek turns what you say in Go live into a job request so it can find you a verified pro.",
+        "NSLocationWhenInUseUsageDescription": "Sleek shows where you are on the live map, and shares a pro’s position with their customer only while they’re on the way to a paid job."
       }
     },
     "android": {
@@ -27,7 +29,9 @@
       },
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ],
       "blockedPermissions": [
         "android.permission.READ_CONTACTS",
@@ -72,7 +76,26 @@
           "microphonePermission": "Sleek records audio with your skill verification video.",
           "recordAudioAndroid": true
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Sleek shows where you are on the live map, and shares a pro’s position with their customer only while they’re on the way to a paid job.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isIosBackgroundLocationEnabled": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Sleek uses the microphone when you talk to Go live.",
+          "speechRecognitionPermission": "Sleek turns what you say in Go live into a job request.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      "react-native-maps"
     ],
     "experiments": {
       "typedRoutes": false

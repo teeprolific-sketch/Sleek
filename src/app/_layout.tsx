@@ -39,8 +39,8 @@ function Shell() {
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'slide_from_right' }}>
         <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+        <Stack.Screen name="capture-video" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
         <Stack.Screen name="verify/liveness" options={{ presentation: 'fullScreenModal' }} />
-        <Stack.Screen name="verify/skill" options={{ presentation: 'fullScreenModal' }} />
       </Stack>
       <DialogHost />
     </>

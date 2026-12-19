@@ -48,44 +48,85 @@ export interface Palette {
   logoMark: string;
   logoWord: string;
   star: string;
+  /** Colourful accents for service tiles, icons and chips (background + foreground). */
+  tints: Record<TintName, { bg: string; fg: string }>;
+  /** Brand gradient for hero cards and buttons (deep → sky). */
+  gradient: [string, string];
 }
 
-/** White — white with sky blue. The default theme. */
+export type TintName = 'sky' | 'deep' | 'gold' | 'coral' | 'violet' | 'teal' | 'green' | 'rose';
+const LIGHT_TINTS: Record<TintName, { bg: string; fg: string }> = {
+  sky: { bg: '#E3F4FD', fg: '#0284C7' },
+  deep: { bg: '#E3EBF8', fg: '#0B3D91' },
+  gold: { bg: '#FEF3D8', fg: '#B7791F' },
+  coral: { bg: '#FFE9E3', fg: '#E0532F' },
+  violet: { bg: '#EEEAFE', fg: '#6D4AE6' },
+  teal: { bg: '#DDF6F1', fg: '#0F9C8A' },
+  green: { bg: '#E3F6E8', fg: '#16A34A' },
+  rose: { bg: '#FDE8EF', fg: '#D23B6E' },
+};
+const DARK_TINTS: Record<TintName, { bg: string; fg: string }> = {
+  sky: { bg: '#0B2533', fg: '#7DD3FC' },
+  deep: { bg: '#101B33', fg: '#93B4F0' },
+  gold: { bg: '#2D2208', fg: '#FCD34D' },
+  coral: { bg: '#2E140E', fg: '#FDA48E' },
+  violet: { bg: '#1E1736', fg: '#C4B5FD' },
+  teal: { bg: '#0A2622', fg: '#5EEAD4' },
+  green: { bg: '#0E2A1B', fg: '#86EFAC' },
+  rose: { bg: '#2E1220', fg: '#F9A8C5' },
+};
+
+/**
+ * White (default): neutral greys carry the interface; the brand blues are kept for
+ * actions, links, selection, the active tab and the logo, so they stand out.
+ */
+const GREY = {
+  50: '#F4F7FB', // page background (cool, slightly blue)
+  100: '#EEF2F8', // soft fills: segments, soft cards, neutral pills
+  150: '#E6ECF4', // icon circles, secondary buttons
+  200: '#E1E7EF', // borders
+  400: '#9AA1AC',
+  500: '#6B7280', // muted text
+  700: '#374151',
+  900: '#111827', // main text
+};
 export const white: Palette = {
   name: 'white',
   scheme: 'light',
-  bg: '#FFFFFF',
-  surface: '#F5FAFE',
-  surfaceAlt: '#EEF7FD',
+  bg: GREY[50],
+  surface: '#FFFFFF',
+  surfaceAlt: GREY[100],
   card: '#FFFFFF',
-  border: '#DDEBF5',
-  text: '#102A43',
-  textMuted: '#5A7088',
+  border: GREY[200],
+  text: GREY[900],
+  textMuted: GREY[500],
   textInverse: '#FFFFFF',
   primary: brand.sky,
   primaryText: '#FFFFFF',
-  primarySoft: '#E0F2FE',
+  primarySoft: '#EAF6FD',
   primaryStrong: '#0369A1',
-  accent: brand.sky,
+  accent: brand.deep,
   success: '#15803D',
-  successSoft: '#DCFCE7',
+  successSoft: '#E7F7EC',
   warning: '#B45309',
-  warningSoft: '#FEF3C7',
+  warningSoft: '#FDF3E1',
   danger: '#B91C1C',
-  dangerSoft: '#FEE2E2',
-  info: '#0369A1',
-  infoSoft: '#E0F2FE',
-  neutralSoft: '#F1F6FA',
-  overlay: 'rgba(16,42,67,0.45)',
+  dangerSoft: '#FDECEC',
+  info: GREY[700],
+  infoSoft: GREY[100],
+  neutralSoft: GREY[150],
+  overlay: 'rgba(17,24,39,0.45)',
   tabBar: '#FFFFFF',
-  heroBg: brand.sky,
+  heroBg: brand.deep, // feature cards: deep brand blue (drawn as a deep → sky gradient)
   heroText: '#FFFFFF',
-  heroMuted: '#E0F2FE',
-  heroAccent: '#FFFFFF',
-  heroAccentText: '#0369A1',
+  heroMuted: '#C7DBF7',
+  heroAccent: brand.sky,
+  heroAccentText: '#FFFFFF',
   logoMark: brand.sky,
-  logoWord: brand.sky,
+  logoWord: brand.deep,
   star: '#F59E0B',
+  tints: LIGHT_TINTS,
+  gradient: [brand.deep, brand.sky],
 };
 
 /** Black — only black, white and a very light sky blue. */
@@ -125,17 +166,19 @@ export const black: Palette = {
   logoMark: LIGHT_SKY,
   logoWord: '#FFFFFF',
   star: LIGHT_SKY,
+  tints: DARK_TINTS,
+  gradient: ['#0B2A5E', '#0369A1'],
 };
 
-/** Blue — the Sleek brand look: sky blue actions, deep blue text on white. */
+/** Blue — the brand-forward look: deep blue text and hero cards on neutral grey. */
 export const blue: Palette = {
   name: 'blue',
   scheme: 'light',
-  bg: '#FFFFFF',
-  surface: '#F4F8FC',
-  surfaceAlt: '#EAF4FD',
+  bg: '#F7F8FA',
+  surface: '#FFFFFF',
+  surfaceAlt: '#F1F2F4',
   card: '#FFFFFF',
-  border: '#DCE6F0',
+  border: '#E2E4E8',
   text: '#0B3D91',
   textMuted: '#4A6285',
   textInverse: '#FFFFFF',
@@ -152,8 +195,8 @@ export const blue: Palette = {
   dangerSoft: '#FEE2E2',
   info: '#0369A1',
   infoSoft: '#E0F2FE',
-  neutralSoft: '#EEF2F6',
-  overlay: 'rgba(11,61,145,0.45)',
+  neutralSoft: '#EAECEF',
+  overlay: 'rgba(17,24,39,0.45)',
   tabBar: '#FFFFFF',
   heroBg: brand.deep,
   heroText: '#FFFFFF',
@@ -163,15 +206,18 @@ export const blue: Palette = {
   logoMark: brand.sky,
   logoWord: brand.deep,
   star: '#F59E0B',
+  tints: LIGHT_TINTS,
+  gradient: [brand.deep, brand.sky],
 };
 
 export const THEMES: Record<ThemeName, Palette> = { white, black, blue };
 export const DEFAULT_THEME: ThemeName = 'white';
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-export const radius = { sm: 8, md: 12, lg: 16, xl: 24, pill: 999 };
+export const radius = { sm: 8, md: 14, lg: 18, xl: 24, xxl: 28, pill: 999 };
 export const font = {
-  h1: { fontSize: 26, fontWeight: '800' as const, letterSpacing: -0.3 },
+  display: { fontSize: 30, fontWeight: '800' as const, letterSpacing: -0.8, lineHeight: 36 },
+  h1: { fontSize: 26, fontWeight: '800' as const, letterSpacing: -0.5 },
   h2: { fontSize: 20, fontWeight: '700' as const },
   h3: { fontSize: 17, fontWeight: '700' as const },
   body: { fontSize: 15, fontWeight: '400' as const, lineHeight: 21 },

@@ -56,7 +56,7 @@ export default function Favourites() {
                 <Button
                   small
                   style={{ marginTop: space.md }}
-                  title={state === 'offline' ? 'Offline — book for later' : `Book again · ${categoryName(cat)}`}
+                  title={state === 'offline' ? 'Not taking bookings' : `Book again · ${categoryName(cat)}`}
                   icon="repeat-outline"
                   variant={state === 'available' ? 'primary' : 'secondary'}
                   onPress={() => router.push({ pathname: '/book/[id]', params: { id: a.id, categoryId: cat, title: last?.title ?? '', description: last?.description ?? '', rebook: last ? '1' : '' } })}

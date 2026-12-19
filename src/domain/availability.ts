@@ -9,6 +9,8 @@ import type { Artisan, Job, TimeWindow, Worker } from './types';
  * - A future funded booking does NOT make the artisan unavailable today; it only
  *   blocks its own window.
  * - Team/Agency accounts are as available as their free, skill-verified workers.
+ * - A job over several days only blocks its working hours on each of those days,
+ *   so the artisan can take other jobs on the same day at times that don't clash.
  */
 
 export const BUFFER_MINUTES = 30; // travel/setup gap required between two jobs
@@ -18,6 +20,25 @@ const t = (iso: string) => new Date(iso).getTime();
 export function overlaps(a: TimeWindow, b: TimeWindow, bufferMinutes = BUFFER_MINUTES): boolean {
   const buf = bufferMinutes * 60_000;
   return t(a.start) < t(b.end) + buf && t(b.start) < t(a.end) + buf;
+}
+
+const DAY = 86_400_000;
+
+/** The hours a booking actually takes: one slot, or the same slot on each working day. */
+export function dailySlots(window: TimeWindow, days = 1): TimeWindow[] {
+  const n = Math.max(1, Math.floor(days));
+  if (n === 1) return [window];
+  const s = t(window.start);
+  const firstEnd = Math.max(t(window.end) - (n - 1) * DAY, s + 3_600_000);
+  return Array.from({ length: n }, (_, i) => ({ start: new Date(s + i * DAY).toISOString(), end: new Date(firstEnd + i * DAY).toISOString() }));
+}
+
+/** Do two bookings clash at any point (with the travel gap)? */
+export function bookingsClash(a: TimeWindow, aDays: number | undefined, b: TimeWindow, bDays: number | undefined, bufferMinutes = BUFFER_MINUTES): boolean {
+  if (!overlaps(a, b, bufferMinutes)) return false; // quick check on the full span
+  const as = dailySlots(a, aDays);
+  const bs = dailySlots(b, bDays);
+  return as.some((x) => bs.some((y) => overlaps(x, y, bufferMinutes)));
 }
 
 export function isValidWindow(w: TimeWindow, now: number): string | null {
@@ -45,13 +66,14 @@ export function blockingJobsFor(jobs: Job[], artisanId: string, workerId: string
   );
 }
 
-export function workerFreeFor(jobs: Job[], artisan: Artisan, workerId: string, window: TimeWindow): boolean {
-  return !blockingJobsFor(jobs, artisan.id, workerId).some((j) => overlaps(j.window, window));
+/** `days`: the booking being checked runs over that many working days (same hours each day). */
+export function workerFreeFor(jobs: Job[], artisan: Artisan, workerId: string, window: TimeWindow, days = 1): boolean {
+  return !blockingJobsFor(jobs, artisan.id, workerId).some((j) => bookingsClash(j.window, j.days, window, days));
 }
 
 /** Workers that are skill-approved and free for the window. */
-export function freeWorkersFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow): string[] {
-  return workerIdsOf(artisan).filter((wid) => workerSkillApproved(artisan, wid, categoryId) && workerFreeFor(jobs, artisan, wid, window));
+export function freeWorkersFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow, days = 1): string[] {
+  return workerIdsOf(artisan).filter((wid) => workerSkillApproved(artisan, wid, categoryId) && workerFreeFor(jobs, artisan, wid, window, days));
 }
 
 export function withinWorkingHours(artisan: Artisan, window: TimeWindow): boolean {
@@ -71,7 +93,7 @@ export type AvailabilityState = 'available' | 'on_job' | 'offline' | 'fully_book
 export const AVAILABILITY_LABEL: Record<AvailabilityState, string> = {
   available: 'Available',
   on_job: 'On Job',
-  offline: 'Offline',
+  offline: 'Unavailable',
   fully_booked: 'Fully Booked',
 };
 
@@ -97,16 +119,16 @@ export function availabilityNow(jobs: Job[], artisan: Artisan, now: number): Ava
 }
 
 /** Is the artisan bookable for this category and window right now? */
-export function bookableFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow): { ok: boolean; reason?: string; workers: string[] } {
+export function bookableFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow, days = 1): { ok: boolean; reason?: string; workers: string[] } {
   if (!artisan.online) return { ok: false, reason: 'This artisan is offline.', workers: [] };
   if (artisan.identity.faceMatch !== 'passed') return { ok: false, reason: 'Identity not verified.', workers: [] };
   if (!artisan.skills.some((s) => s.categoryId === categoryId && s.status === 'approved') &&
       !artisan.workers.some((w) => w.skills.some((s) => s.categoryId === categoryId && s.status === 'approved'))) {
     return { ok: false, reason: 'Not skill-verified for this service.', workers: [] };
   }
-  if (!withinWorkingHours(artisan, window)) return { ok: false, reason: 'Outside this artisan’s working hours.', workers: [] };
-  if (onTimeOff(artisan, window)) return { ok: false, reason: 'The artisan is on time off then.', workers: [] };
-  const workers = freeWorkersFor(jobs, artisan, categoryId, window);
+  if (!withinWorkingHours(artisan, dailySlots(window, days)[0])) return { ok: false, reason: 'Outside this artisan’s working hours.', workers: [] };
+  if (dailySlots(window, days).some((w) => onTimeOff(artisan, w))) return { ok: false, reason: 'The artisan is on time off then.', workers: [] };
+  const workers = freeWorkersFor(jobs, artisan, categoryId, window, days);
   if (workers.length === 0) return { ok: false, reason: 'Already booked for an overlapping time.', workers: [] };
   return { ok: true, workers };
 }

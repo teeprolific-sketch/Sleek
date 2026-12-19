@@ -1,9 +1,12 @@
 import { router } from 'expo-router';
+import { ShopAvatar, WorkStrip } from './shop';
+import { shopTheme } from '../data/shop';
 import React from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Alert, Platform, Pressable, View } from 'react-native';
 import { category, categoryName } from '../data/categories';
 import { AVAILABILITY_LABEL, type AvailabilityState } from '../domain/availability';
 import { STATUS_LABEL, STATUS_TONE } from '../domain/escrow';
+import { canTrack } from '../domain/tracking';
 import { badgesFor, displayRating, type Badge } from '../domain/trust';
 import type { Artisan, Job } from '../domain/types';
 import { useT, type TKey } from '../i18n';
@@ -12,7 +15,7 @@ import { space, useTheme } from '../theme';
 import { AutoReleaseCountdown, EscrowBadge } from './feedback';
 import { FavouriteButton } from './jobParts';
 import { naira, windowLabel } from '../utils/format';
-import { Avatar, Card, Icon, Pill, Row, Stars, Txt } from './ui';
+import { Card, Icon, Pill, Row, Stars, Txt } from './ui';
 
 /** Cross-platform alert/confirm (Alert is a no-op on web). */
 export function showMessage(title: string, message?: string) {
@@ -68,7 +71,7 @@ export function ArtisanCard({ artisan, categoryId, rank, freeWorkers, distanceKm
   return (
     <Card onPress={() => router.push({ pathname: '/artisan/[id]', params: { id: artisan.id, categoryId: categoryId ?? '' } })} style={{ marginBottom: space.md }}>
       <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} size={52} />
+        <ShopAvatar artisan={artisan} size={56} ring={false} />
         <View style={{ flex: 1, gap: 4 }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Txt v="h3" numberOfLines={1} style={{ flex: 1 }}>
@@ -106,6 +109,12 @@ export function ArtisanCard({ artisan, categoryId, rank, freeWorkers, distanceKm
           <View style={{ marginTop: 4 }}>
             <BadgeRow artisan={artisan} limit={3} only={categoryId} />
           </View>
+          {artisan.shop?.tagline ? (
+            <Txt v="small" color={shopTheme(artisan).to} numberOfLines={1} style={{ fontWeight: '600', marginTop: 2 }}>
+              {artisan.shop.tagline}
+            </Txt>
+          ) : null}
+          <WorkStrip artisan={artisan} size={52} />
         </View>
       </Row>
       {price ? (
@@ -154,6 +163,20 @@ export function JobCard({ job, artisan, counterpartName, onPress }: { job: Job; 
         <EscrowBadge job={job} compact />
         <AutoReleaseCountdown job={job} compact />
       </Row>
+      {canTrack(job) && job.status === 'funded' && job.enRouteAt ? (
+        <Pressable
+          onPress={() => router.push({ pathname: '/track/[id]', params: { id: job.id } })}
+          accessibilityRole="button"
+          accessibilityLabel="Track on the map"
+          style={{ marginTop: space.sm, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.tints.green.bg, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 }}
+        >
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' }} />
+          <Txt v="small" color={c.tints.green.fg} style={{ flex: 1, fontWeight: '700' }}>
+            On the way · track live
+          </Txt>
+          <Icon name="map" size={16} color={c.tints.green.fg} />
+        </Pressable>
+      ) : null}
       {job.origin === 'ugent' ? (
         <Row gap={4} style={{ marginTop: 6 }}>
           <Icon name="sparkles" size={12} color={c.primary} />

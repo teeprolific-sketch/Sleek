@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Platform, Pressable, Share, View } from 'react-native';
 import { showMessage } from '../components/domain';
 import { Banner, Button, Card, EmptyState, Icon, KeyValue, Pill, Row, Screen, Section, Stat, Steps, Txt } from '../components/ui';
-import { makeReferralCode, QUALIFY_AFTER_JOBS, REFERRAL_REWARD } from '../domain/referrals';
+import { makeReferralCode, QUALIFY_AFTER_JOBS, REFERRAL_REWARD, WELCOME_REWARD } from '../domain/referrals';
 import { useCurrentUser, useStore } from '../store';
 import { radius, space, useTheme } from '../theme';
 import { day, naira } from '../utils/format';
@@ -16,7 +16,7 @@ export default function Referrals() {
   const code = makeReferralCode(user.name, user.id);
   const earned = mine.filter((r) => r.status === 'qualified').reduce((s, r) => s + r.reward, 0);
   const pending = mine.filter((r) => r.status === 'pending').reduce((s, r) => s + r.reward, 0);
-  const message = `Join me on Sleek — verified artisans, and your money stays in escrow until the job is done. Use my code ${code} when you sign up: https://sleek.ng/r/${code}`;
+  const message = `Join me on Sleek — verified artisans, and your money stays in Sleek Protect Pay until the job is done. Use my code ${code} when you sign up: https://sleek.ng/r/${code}`;
 
   const share = async () => {
     try {
@@ -42,7 +42,10 @@ export default function Referrals() {
           Invite friends to Sleek
         </Txt>
         <Txt v="small" color={c.heroMuted}>
-          Earn {naira(REFERRAL_REWARD.customer)} for each customer and {naira(REFERRAL_REWARD.artisan)} for each artisan you bring{user.role === 'customer' ? ' (as Sleek credit)' : ' (added to your earnings)'}.
+          You both earn. You get {naira(REFERRAL_REWARD.customer)} for each customer and {naira(REFERRAL_REWARD.artisan)} for each artisan you bring{user.role === 'customer' ? ' (as Sleek credit)' : ' (added to your earnings)'}.
+        </Txt>
+        <Txt v="small" color={c.heroMuted} style={{ marginTop: 4 }}>
+          Your friend gets a welcome bonus too: {naira(WELCOME_REWARD.customer)} Sleek credit if they join as a customer, or {naira(WELCOME_REWARD.artisan)} added to their earnings as an artisan. Rewards unlock after their first paid job (customers) or third completed job (artisans).
         </Txt>
         <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={`Copy code ${code}`} style={{ marginTop: space.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: c.heroMuted, padding: space.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Txt v="h1" color={c.heroText} style={{ letterSpacing: 3 }}>
@@ -65,9 +68,9 @@ export default function Referrals() {
       ) : null}
 
       <Section title="How it works">
-        <Steps current={-1} steps={['Share your code', 'They sign up and enter it', `A customer completes ${QUALIFY_AFTER_JOBS.customer} escrow job, or an artisan completes ${QUALIFY_AFTER_JOBS.artisan}`, 'You both get rewarded']} />
+        <Steps current={-1} steps={['Share your code', 'They sign up and enter it', `A customer completes ${QUALIFY_AFTER_JOBS.customer} Sleek Protect Pay job, or an artisan completes ${QUALIFY_AFTER_JOBS.artisan}`, 'You both get rewarded']} />
         <Txt v="small" muted style={{ marginTop: space.sm }}>
-          Rewards only count for real, completed escrow jobs — so fake accounts never earn anything.
+          Rewards only count for real, completed Sleek Protect Pay jobs — so fake accounts never earn anything.
         </Txt>
       </Section>
 
@@ -84,7 +87,7 @@ export default function Referrals() {
                 </View>
                 <Pill label={r.status === 'qualified' ? `+${naira(r.reward)}` : 'Pending'} tone={r.status === 'qualified' ? 'success' : 'warning'} />
               </Row>
-              {r.status === 'pending' ? <KeyValue k="Needs" v={`${QUALIFY_AFTER_JOBS[r.refereeRole]} completed escrow job(s)`} /> : null}
+              {r.status === 'pending' ? <KeyValue k="Needs" v={`${QUALIFY_AFTER_JOBS[r.refereeRole]} completed Sleek Protect Pay job(s)`} /> : null}
             </Card>
           ))
         ) : (

@@ -19,6 +19,8 @@ import { protectionCover, protectionEligible, protectionWindow } from '../../../
 import { searchAvailable } from '../../../src/domain/ranking';
 import { isValidReferralCode, makeReferralCode, referralQualifies, REFERRAL_REWARD } from '../../../src/domain/referrals';
 import { canMarkEnRoute } from '../../../src/domain/timeline';
+import { areaPoint, distanceKm } from '../../../src/domain/geo';
+import { LIVE_STALE_MS, sharingActive, tripMinutes, validPosition, type LatLng } from '../../../src/domain/tracking';
 import { validateTip } from '../../../src/domain/tips';
 import { categoryName } from '../../../src/data/categories';
 import type { Artisan, BusinessDetails, Customer, CustomerReview, Job, LedgerEntry, MatchingPrefs, NotificationCategory, NotificationPrefs, PayoutSchedule, Review, SafetyAlert, SafetyAlertKind, TimeWindow } from '../../../src/domain/types';
@@ -29,6 +31,7 @@ import { newId } from '../ids';
 import { adminIds, audit, capacityJobs, getArtisan, getJob, getUser, listArtisans, notify, saveJob, saveUser, systemMessage } from '../repo';
 import { publicArtisan, requestPayout } from './artisans';
 import { issueRefund, jobView } from './jobs';
+import { recordLine } from './money';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
@@ -44,7 +47,7 @@ const tl = (deps: Deps, j: Job, label: string, by: Job['timeline'][number]['by']
 export async function markEnRoute(deps: Deps, s: Session, jobId: string) {
   return deps.db.tx(async (c) => {
     const job = await lockedJobFor(deps, c, s, jobId, 'artisan');
-    if (!canMarkEnRoute(job, deps.now())) throw ruleViolation('You can mark “on my way” from 3 hours before the job, once escrow is funded.', 'cannot_en_route');
+    if (!canMarkEnRoute(job, deps.now())) throw ruleViolation('You can mark “on my way” from 3 hours before the job, once Sleek Protect Pay is funded.', 'cannot_en_route');
     job.enRouteAt = iso(deps);
     tl(deps, job, 'Artisan is on the way', 'artisan');
     await saveJob(deps, job, c);
@@ -52,6 +55,49 @@ export async function markEnRoute(deps: Deps, s: Session, jobId: string) {
     await notify(deps, job.customerId, 'Your artisan is on the way', `For “${job.title}”.`, `/job/${jobId}`, c, 'job_progress');
     return jobView(job, s);
   });
+}
+
+// ---- live location (on the way to a paid job only) ------------------------------
+
+/** The pro's phone sends its position every few seconds while on the way. */
+export async function shareLocation(deps: Deps, s: Session, jobId: string, p: LatLng & { accuracyM?: number; heading?: number }) {
+  if (!validPosition(p)) throw badRequest('That location is outside Nigeria.');
+  return deps.db.tx(async (c) => {
+    const job = await lockedJobFor(deps, c, s, jobId, 'artisan');
+    if (!sharingActive(job)) throw ruleViolation('Location is shared only after “I’m on my way” and until you start the job.', 'not_sharing');
+    await deps.db.query(
+      `INSERT INTO job_live_location (job_id, lat, lng, accuracy_m, heading, recorded_at) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (job_id) DO UPDATE SET lat = EXCLUDED.lat, lng = EXCLUDED.lng, accuracy_m = EXCLUDED.accuracy_m, heading = EXCLUDED.heading, recorded_at = EXCLUDED.recorded_at`,
+      [jobId, p.lat, p.lng, p.accuracyM ?? null, p.heading ?? null, iso(deps)],
+      c,
+    );
+    return { ok: true };
+  });
+}
+
+async function readLive(deps: Deps, jobId: string) {
+  const r = await deps.db.one<{ lat: number; lng: number; heading: number | null; recorded_at: Date }>('SELECT lat, lng, heading, recorded_at FROM job_live_location WHERE job_id = $1', [jobId]);
+  if (!r) return null;
+  const at = new Date(r.recorded_at).getTime();
+  return { lat: r.lat, lng: r.lng, heading: r.heading, recordedAt: new Date(at).toISOString(), stale: deps.now() - at > LIVE_STALE_MS };
+}
+
+/** Both sides of a job see the pro's position and route while they're on the way. */
+export async function liveTrack(deps: Deps, s: Session, jobId: string) {
+  const job = await getJob(deps, jobId);
+  if (job.customerId !== s.userId && job.artisanId !== s.userId) throw forbidden('Not your job.');
+  if (!sharingActive(job)) return { sharing: false, live: null, route: null };
+  const artisan = await getArtisan(deps, job.artisanId);
+  const live = await readLive(deps, jobId);
+  const toPt = areaPoint(job.address.area, job.address.city);
+  const fromPt = live ? [live.lat, live.lng] : areaPoint(artisan.area, artisan.city);
+  if (!toPt || !fromPt) return { sharing: true, live, route: null };
+  const from = { lat: fromPt[0], lng: fromPt[1] };
+  const to = { lat: toPt[0], lng: toPt[1] };
+  const route = await deps.maps.route(from, to);
+  const km = route.meters != null ? route.meters / 1000 : distanceKm(fromPt as [number, number], toPt);
+  const etaMin = route.durationSec != null ? Math.max(1, Math.round(route.durationSec / 60)) : tripMinutes(km);
+  return { sharing: true, live, route: { points: route.points, provider: route.provider, km: Math.round(km * 10) / 10, etaMin } };
 }
 
 export async function requestExtension(deps: Deps, s: Session, jobId: string, extraMinutes: number, reason: string) {
@@ -114,6 +160,7 @@ export async function creditTip(deps: Deps, c: PoolClient, reference: string, jo
   tl(deps, job, `Customer added a ${naira(amount)} tip`, 'customer');
   await saveJob(deps, job, c);
   await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'tip', $4, $5)", [newId('led'), job.artisanId, jobId, amount, `Tip: ${job.title}`], c);
+  await recordLine(deps, c, { sourceType: 'job', sourceId: jobId, lineType: 'tip', grossNaira: amount, payeeId: job.artisanId }); // Sleek takes nothing from tips (D11)
   await notify(deps, job.artisanId, 'You received a tip 🎉', `${naira(amount)} tip for “${job.title}”. Tips are 100% yours.`, '/earnings', c, 'payments');
   return 'tip_credited';
 }
@@ -370,7 +417,7 @@ export async function submitProtectionClaim(deps: Deps, s: Session, jobId: strin
     const a = await getArtisan(deps, job.artisanId, c);
     if (!protectionEligible(job, a, category(job.categoryId), deps.now()).eligible) throw ruleViolation('This job is not covered by Sleek Protection.', 'not_protected');
     const w = protectionWindow(job);
-    if (!w.open || new Date(w.until!).getTime() < deps.now()) throw ruleViolation('The 7-day protection window for this job has closed.', 'protection_closed');
+    if (!w.open || new Date(w.until!).getTime() < deps.now()) throw ruleViolation('The 14-day protection window for this job has closed.', 'protection_closed');
     if (job.guaranteeClaimId) throw conflict('You already made a claim for this job.');
     const claim = { id: newId('gc'), jobId, customerId: s.userId, details: details.trim(), evidence: [], status: 'submitted', at: iso(deps) };
     await deps.db.query("INSERT INTO guarantee_claims (id, job_id, customer_id, status, data) VALUES ($1, $2, $3, 'submitted', $4)", [claim.id, jobId, s.userId, JSON.stringify(claim)], c);

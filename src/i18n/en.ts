@@ -33,8 +33,8 @@ export const en = {
   'home.popular': 'Popular services',
   'home.topAvailable': 'Top available in {city}',
   'home.rankedNote': 'Ranked by verification, completed jobs, ratings and reliability. Only artisans available right now are shown.',
-  'home.escrowTitle': 'Pay safely with escrow',
-  'home.escrowBody': 'Your money is held by Sleek and released only after you approve the work.',
+  'home.escrowTitle': 'Pay safely with Sleek Protect Pay',
+  'home.escrowBody': 'Your money is protected in Sleek Protect Pay and released only after you approve the work.',
   'home.howItWorks': 'How it works',
   'home.saved': 'Your saved artisans',
   'home.quick.favourites': 'Saved',
@@ -58,7 +58,7 @@ export const en = {
   'timeline.title': 'Job timeline',
   'timeline.requested': 'Requested',
   'timeline.price_agreed': 'Price agreed',
-  'timeline.booked': 'Booked · escrow funded',
+  'timeline.booked': 'Booked · paid into Sleek Protect Pay',
   'timeline.en_route': 'Artisan en route',
   'timeline.started': 'Work started',
   'timeline.proof': 'Proof submitted',
@@ -68,9 +68,9 @@ export const en = {
   'timeline.waiting': 'Waiting',
 
   // escrow
-  'escrow.protected': 'Escrow Protected',
-  'escrow.protectedHeld': 'Escrow Protected · {amount} held',
-  'escrow.notFunded': 'Not yet in escrow',
+  'escrow.protected': 'Sleek Protect Pay Protected',
+  'escrow.protectedHeld': 'Sleek Protect Pay Protected · {amount} protected',
+  'escrow.notFunded': 'Not yet in Sleek Protect Pay',
   'escrow.autoRelease': 'Auto-release in {time}',
   'escrow.autoReleaseSoon': 'Payment releases automatically in {time} unless you approve or dispute.',
 
@@ -83,7 +83,7 @@ export const en = {
 
   // disputes
   'dispute.centre': 'Dispute Centre',
-  'dispute.intro': 'Something not right? We’ll look at it fairly. Your money stays safely in escrow while Sleek reviews the chat, the agreed price and all photos.',
+  'dispute.intro': 'Something not right? We’ll look at it fairly. Your money stays safely in Sleek Protect Pay while Sleek reviews the chat, the agreed price and all photos.',
   'dispute.open': 'Open a dispute',
   'dispute.active': 'Active',
   'dispute.closed': 'Closed',

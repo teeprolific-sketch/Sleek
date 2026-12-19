@@ -1,24 +1,28 @@
 import { router } from 'expo-router';
+import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { Banner, Button, Card, Chip, Field, Icon, ListItem, Pill, Row, Screen, Section, Stat, Txt } from '../../components/ui';
+import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Stat, Txt } from '../../components/ui';
 import { COMMISSION_RATE, TRUSTED_COMMISSION_RATE } from '../../domain/escrow';
 import { describeSchedule } from '../../domain/payouts';
 import { isTrusted } from '../../domain/trust';
 import type { LedgerEntry } from '../../domain/types';
 import { balanceOf, useMyArtisan, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
-import { day, naira } from '../../utils/format';
+import { day, naira, time } from '../../utils/format';
 
 type Filter = 'all' | 'in' | 'out';
 const TYPE_LABEL: Record<LedgerEntry['type'], string> = {
   escrow_release: 'Job payment',
   tip: 'Tip',
+  sale: 'Sale',
   referral_bonus: 'Referral bonus',
   cancellation_fee: 'Late-cancellation fee',
   payout: 'Payout',
   payout_reversal: 'Payout returned',
+  fee_release: 'Fee (after commission)',
+  delivery_fee: 'Delivery fee (after commission)',
 };
 
 /** Earnings & payout dashboard. */
@@ -48,6 +52,11 @@ export default function Earnings() {
   const paidOut = payouts.filter((p) => p.status !== 'failed').reduce((s, p) => s + p.amount, 0);
   const trusted = isTrusted(me, Date.now());
   const rate = trusted ? TRUSTED_COMMISSION_RATE : COMMISSION_RATE;
+  const net = (gross: number) => Math.round(gross * (1 - rate));
+  const nextRelease = mine
+    .filter((j) => j.status === 'proof_submitted' && j.proof?.autoReleaseAt)
+    .sort((a, b) => a.proof!.autoReleaseAt.localeCompare(b.proof!.autoReleaseAt))[0];
+  const lastPayout = payouts[0];
   const shown = ledger.filter((l) => (filter === 'all' ? true : filter === 'in' ? l.amount > 0 : l.amount < 0));
 
   const withdraw = async () => {
@@ -73,8 +82,38 @@ export default function Earnings() {
         </Txt>
       </Card>
 
+      <Section title="How your money moves">
+        <Card style={{ gap: space.md }}>
+          {(
+            [
+              ['lock-closed-outline', 'In Sleek Protect Pay', naira(net(pending)), held.length ? `${held.length} job${held.length === 1 ? '' : 's'}. Released when the customer approves${nextRelease ? `, or automatically by ${day(nextRelease.proof!.autoReleaseAt)} ${time(nextRelease.proof!.autoReleaseAt)} for “${nextRelease.title}”` : ''}.` : 'Nothing in Sleek Protect Pay right now.', c.warning],
+              ['wallet-outline', 'Available to withdraw', naira(balance), 'Yours now. Withdraw any time, or let your payout schedule send it.', c.success],
+              ['arrow-down-circle-outline', 'Paid to your bank', naira(paidOut), lastPayout ? `Last payout ${naira(lastPayout.amount)} on ${day(lastPayout.requestedAt)}: ${lastPayout.status === 'paid' ? 'arrived' : lastPayout.status === 'failed' ? 'failed, the money is back in your balance' : 'on its way'}.` : 'Payouts usually arrive within minutes. Some banks take up to a few hours.', c.primary],
+            ] as const
+          ).map(([icon, title, value, note, color], i) => (
+            <Row key={title} gap={space.md} style={{ alignItems: 'flex-start' }}>
+              <View style={{ alignItems: 'center' }}>
+                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={icon} size={18} color={color} />
+                </View>
+                {i < 2 ? <View style={{ width: 2, height: 22, backgroundColor: c.border, marginTop: 4 }} /> : null}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Txt v="bodyStrong">{title}</Txt>
+                  <Txt v="bodyStrong">{value}</Txt>
+                </Row>
+                <Txt v="small" muted>
+                  {note}
+                </Txt>
+              </View>
+            </Row>
+          ))}
+        </Card>
+      </Section>
+
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
-        <Stat label="Pending in escrow" value={naira(pending)} icon="lock-closed-outline" />
+        <Stat label="Pending in Sleek Protect Pay (before 20%)" value={naira(pending)} icon="lock-closed-outline" />
         <Stat label="Total earned" value={naira(totalEarned)} icon="trending-up-outline" />
       </Row>
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
@@ -94,7 +133,7 @@ export default function Earnings() {
             <Txt v="bodyStrong">{naira(pending - awaitingApproval)}</Txt>
           </Row>
           <Txt v="small" muted style={{ marginTop: space.sm }}>
-            You receive {Math.round((1 - rate) * 100)}% of each job when it’s released (Sleek commission {Math.round(rate * 100)}%{trusted ? ' — Trusted rate' : '; drops to 8% when you become Trusted'}). Tips{referral ? ' and referral bonuses' : ''} are 100% yours.
+            You receive {Math.round((1 - rate) * 100)}% of each job when it’s released (Sleek commission {Math.round(rate * 100)}%). Tips{referral ? ' and referral bonuses' : ''} are 100% yours.
           </Txt>
         </Card>
       </Section>
@@ -112,11 +151,7 @@ export default function Earnings() {
       </Section>
 
       <Section title="Transactions">
-        <Row gap={8} style={{ marginBottom: space.sm }}>
-          <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
-          <Chip label="Money in" selected={filter === 'in'} onPress={() => setFilter('in')} />
-          <Chip label="Payouts" selected={filter === 'out'} onPress={() => setFilter('out')} />
-        </Row>
+        <Select label="Show" options={[{ value: 'all', label: 'All transactions' }, { value: 'in', label: 'Money in' }, { value: 'out', label: 'Payouts' }]} value={filter} onChange={(v) => setFilter(v as typeof filter)} />
         {shown.length ? (
           shown.map((l) => (
             <ListItem
@@ -134,7 +169,7 @@ export default function Earnings() {
             />
           ))
         ) : (
-          <Txt muted>Nothing here yet. Your first released escrow payment will show up here.</Txt>
+          <Txt muted>Nothing here yet. Your first payment released from Sleek Protect Pay will show up here.</Txt>
         )}
       </Section>
 

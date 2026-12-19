@@ -1,5 +1,11 @@
 import { emptyPool } from '../domain/pricePool';
+import { demoWorkPhoto } from './shop';
+import { windowForDays } from '../domain/longJob';
+import { splitParts } from '../domain/payPlan';
 import type {
+  Courier,
+  Rider,
+  Seller,
   Admin,
   Artisan,
   ArtisanAccountType,
@@ -113,6 +119,7 @@ function artisan(
   };
 }
 
+
 const worker = (id: string, name: string, skills: SkillVerification[], color: string): Worker => ({
   id,
   name,
@@ -156,7 +163,7 @@ export function seedArtisans(): Artisan[] {
     artisan('art_sola', 'Sola Akinwale', 'Magodo', 'Lagos', [skill('mechanic', 'approved', 4.1), skill('vulcanizer', 'approved', 4.0)], { mechanic: 12000, vulcanizer: 3000 }, stats(23, 4.2, { ruleViolations: 1, lastViolationAt: iso(Date.now() - 10 * DAY) }), { years: 3 }),
     artisan('art_ibrahim', 'Ibrahim Sani', 'Nassarawa', 'Kano', [skill('generator_tech', 'approved', 4.5), skill('welder', 'approved', 4.3)], { generator_tech: 8000, welder: 25000 }, stats(70, 4.6), { years: 9 }),
     artisan('art_yemi', 'Yemi Daniels', 'Lekki Phase 1', 'Lagos', [skill('dj', 'approved', 4.6), skill('mc', 'approved', 4.5), skill('sound_engineer', 'approved', 4.4)], { dj: 120000, mc: 100000, sound_engineer: 80000 }, stats(45, 4.7), { years: 7, hours: weekHours(10, 23, true) }),
-    artisan('art_offline', 'Peter Obi-Okon', 'Ikoyi', 'Lagos', [skill('painter', 'approved', 4.3)], { painter: 50000 }, stats(30, 4.3), { online: false }),
+    artisan('art_offline', 'Peter Obi-Okon', 'Ikoyi', 'Lagos', [skill('painter', 'approved', 4.3)], { painter: 50000 }, stats(30, 4.3)),
     artisan(DEMO_TEAM_ID, 'Funmi Alade', 'Ikeja', 'Lagos', [skill('cleaner', 'approved', 4.7), skill('deep_cleaning', 'approved', 4.6), skill('fumigation', 'approved', 4.4)], { cleaner: 18000, deep_cleaning: 60000, fumigation: 35000 }, stats(320, 4.8), {
       accountType: 'team',
       businessName: 'BrightClean Team',
@@ -182,6 +189,64 @@ export function seedArtisans(): Artisan[] {
         worker('wk_bp_5', 'Ebuka Mba', [skill('electrician')], '#1E40AF'),
       ],
     }),
+    artisan('art_swiftmove', 'Dayo Bankole', 'Ikeja', 'Lagos', [skill('movers', 'approved', 4.7), skill('handyman', 'approved', 4.5), skill('tv_mounting', 'approved', 4.6)], { movers: 85000, handyman: 10000, tv_mounting: 12000 }, stats(268, 4.8), {
+      accountType: 'team',
+      businessName: 'SwiftMove Crew',
+      bio: 'A verified crew of 5 with our own van. Packing, moving, and setting up your new place the same day.',
+      years: 7,
+      workers: [
+        worker('wk_sm_1', 'Dayo Bankole', [skill('movers'), skill('handyman')], '#B45309'),
+        worker('wk_sm_2', 'Uche Obi', [skill('movers')], '#0B3D91'),
+        worker('wk_sm_3', 'Sani Bala', [skill('movers'), skill('tv_mounting')], '#0EA5E9'),
+      ],
+    }),
+    artisan('art_glamsquad', 'Tolu Ajayi', 'Lekki Phase 1', 'Lagos', [skill('makeup', 'approved', 4.9), skill('gele', 'approved', 4.8), skill('hair_stylist', 'approved', 4.7), skill('nails', 'approved', 4.6)], { makeup: 35000, gele: 10000, hair_stylist: 20000, nails: 12000 }, stats(305, 4.9), {
+      accountType: 'team',
+      businessName: 'Glam Squad NG',
+      bio: 'Bridal and owambe glam: makeup, gele, hair and nails. We come to you, early-morning calls welcome.',
+      years: 5,
+      hours: weekHours(5, 21, true),
+      workers: [
+        worker('wk_gs_1', 'Tolu Ajayi', [skill('makeup')], '#D23B6E'),
+        worker('wk_gs_2', 'Ada Kalu', [skill('gele'), skill('hair_stylist')], '#6D4AE6'),
+        worker('wk_gs_3', 'Zainab Yusuf', [skill('nails')], '#0EA5E9'),
+      ],
+    }),
+    artisan('art_autofix', 'Ikenna Obi', 'Surulere', 'Lagos', [skill('mechanic', 'approved', 4.6), skill('auto_ac', 'approved', 4.5), skill('car_detailing', 'approved', 4.7), skill('auto_electrician', 'approved', 4.4)], { mechanic: 18000, auto_ac: 15000, car_detailing: 20000, auto_electrician: 18000 }, stats(190, 4.7), {
+      accountType: 'team',
+      businessName: 'AutoFix Mobile',
+      bio: 'Mobile car care team: servicing, AC, diagnostics and detailing at your home or office.',
+      years: 8,
+      workers: [
+        worker('wk_af_1', 'Ikenna Obi', [skill('mechanic')], '#0B3D91'),
+        worker('wk_af_2', 'Wale Ojo', [skill('auto_ac'), skill('auto_electrician')], '#0F766E'),
+        worker('wk_af_3', 'Emmanuel Udo', [skill('car_detailing')], '#0EA5E9'),
+      ],
+    }),
+    artisan('art_homecare', 'Bola Adewale', 'Ikeja GRA', 'Lagos', [skill('generator_tech', 'approved', 4.7), skill('electrician', 'approved', 4.6), skill('plumber', 'approved', 4.5), skill('ac_tech', 'approved', 4.6), skill('solar_installer', 'approved', 4.5), skill('deep_cleaning', 'approved', 4.6), skill('fumigation', 'approved', 4.5), skill('handyman', 'approved', 4.6)], { generator_tech: 12000, electrician: 14000, plumber: 12000, ac_tech: 16000, solar_installer: 90000, deep_cleaning: 65000, fumigation: 38000, handyman: 10000 }, stats(640, 4.8), {
+      accountType: 'agency',
+      businessName: 'HomeCare Pro',
+      bio: 'Home maintenance agency: generators, power, plumbing, AC and cleaning. One call, the right verified pro.',
+      years: 11,
+      workers: [
+        worker('wk_hc_1', 'Bola Adewale', [skill('generator_tech'), skill('electrician')], '#E0532F'),
+        worker('wk_hc_2', 'Garba Musa', [skill('ac_tech')], '#0EA5E9'),
+        worker('wk_hc_3', 'Nkechi Ani', [skill('deep_cleaning'), skill('fumigation')], '#0F9C8A'),
+        worker('wk_hc_4', 'Tayo Ade', [skill('plumber'), skill('handyman')], '#0B3D91'),
+      ],
+    }),
+    artisan('art_eventhub', 'Kemi Lawson', 'Victoria Island', 'Lagos', [skill('dj', 'approved', 4.7), skill('caterer', 'approved', 4.8), skill('decorator', 'approved', 4.7), skill('mc', 'approved', 4.6), skill('ushers', 'approved', 4.5)], { dj: 110000, caterer: 150000, decorator: 120000, mc: 90000, ushers: 40000 }, stats(220, 4.8), {
+      accountType: 'agency',
+      businessName: 'EventHub',
+      bio: 'Owambe to corporate: DJ, MC, catering, décor and ushers from one verified agency.',
+      years: 9,
+      hours: weekHours(8, 23, true),
+      workers: [
+        worker('wk_eh_1', 'Kemi Lawson', [skill('decorator')], '#D23B6E'),
+        worker('wk_eh_2', 'DJ Spinz', [skill('dj')], '#6D4AE6'),
+        worker('wk_eh_3', 'Mama Tee', [skill('caterer')], '#B7791F'),
+      ],
+    }),
   ];
 }
 
@@ -202,6 +267,33 @@ export function seedCustomers(): Customer[] {
         { label: 'Home', line1: '14 Alagomeji Street', area: 'Yaba', city: 'Lagos', state: 'Lagos', landmark: 'Opposite the pharmacy' },
         { label: 'Office', line1: '3 Herbert Macaulay Way', area: 'Yaba', city: 'Lagos', state: 'Lagos' },
       ],
+      email: 'amaka.johnson@example.com',
+      identity: { nin: 'passed', ninLast4: '4821', liveness: 'not_started', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 59 * DAY), ninHash: 'demo-amaka' },
+      authProvider: 'google',
+    },
+    {
+      id: 'cus_tobi',
+      role: 'customer',
+      name: 'Tobi Adeleke',
+      phone: '+2348000000301',
+      area: 'Surulere',
+      city: 'Lagos',
+      joinedAt: iso(Date.now() - 41 * DAY),
+      credit: 0,
+      addresses: [{ label: 'Home', line1: '22 Adeniran Ogunsanya Street', area: 'Surulere', city: 'Lagos', state: 'Lagos' }],
+      email: 'tobi.adeleke@example.com',
+      identity: { nin: 'passed', ninLast4: '7730', liveness: 'not_started', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 40 * DAY), ninHash: 'demo-tobi' },
+    },
+    {
+      id: 'cus_ngozi',
+      role: 'customer',
+      name: 'Ngozi Okeke',
+      phone: '+2348000000302',
+      area: 'Lekki',
+      city: 'Lagos',
+      joinedAt: iso(Date.now() - 18 * DAY),
+      credit: 0,
+      addresses: [{ label: 'Home', line1: '5 Admiralty Way', area: 'Lekki', city: 'Lagos', state: 'Lagos', landmark: 'Lekki Phase 1' }],
     },
   ];
 }
@@ -211,7 +303,7 @@ export const SEED_ADMIN: Admin = { id: DEMO_ADMIN_ID, role: 'admin', name: 'Slee
 const REVIEW_TEXT = [
   'Came on time and explained the problem clearly. Fixed it properly.',
   'Very neat work. I will book again.',
-  'Professional and polite. The escrow made me feel safe.',
+  'Professional and polite. Sleek Protect Pay made me feel safe.',
   'Good job, a little late but kept me informed in the chat.',
   'Excellent! Exactly what I asked for.',
   'Fair price and quality work.',
@@ -266,7 +358,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     origin: 'app',
   };
   const messages: ChatMessage[] = [
-    { id: 'msg_d1', jobId: ac.id, from: 'system', kind: 'system', text: 'Chat is protected by Sleek. Phone numbers, emails and off-app contact are blocked. Your address is shared only after you fund escrow.', at: iso(now - 4 * 3_600_000) },
+    { id: 'msg_d1', jobId: ac.id, from: 'system', kind: 'system', text: 'Chat is protected by Sleek. Phone numbers, emails and off-app contact are blocked. Your address is shared only after you pay into Sleek Protect Pay.', at: iso(now - 4 * 3_600_000) },
     { id: 'msg_d2', jobId: ac.id, from: 'customer', kind: 'text', text: 'Good afternoon. My bedroom AC is blowing warm air. Can you come on the date I picked?', at: iso(now - 4 * 3_600_000 + 60_000) },
     { id: 'msg_d3', jobId: ac.id, from: 'artisan', kind: 'text', text: 'Good afternoon ma. Yes I can. It is likely low gas or a dirty coil. I will service it and check the gas.', at: iso(now - 3_700_000) },
     { id: 'msg_d4', jobId: ac.id, from: 'artisan', kind: 'price', text: 'Proposed ₦18,000', at: iso(now - 3_600_000), offerId: 'off_demo_1' },
@@ -288,7 +380,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
       size: 'short',
       status: 'completed',
       pricePool: { offers: [{ id: `${id}_o`, by: 'artisan', amount, at: iso(st.getTime() - DAY), status: 'accepted' }], locked: { amount, lockedAt: iso(st.getTime() - DAY), offerId: `${id}_o` } },
-      escrow: { state: 'released', amount, fundedAt: iso(st.getTime() - DAY), paymentRef: `ESC_${id}`, releasedAt: iso(en.getTime() + 3_600_000), releasedToArtisan: Math.round(amount * 0.92), commission: Math.round(amount * 0.08), refundedToCustomer: 0, releaseReason: 'customer_approved' },
+      escrow: { state: 'released', amount, fundedAt: iso(st.getTime() - DAY), paymentRef: `ESC_${id}`, releasedAt: iso(en.getTime() + 3_600_000), releasedToArtisan: Math.round(amount * 0.8), commission: Math.round(amount * 0.2), refundedToCustomer: 0, releaseReason: 'customer_approved' },
       issuePhotos: [],
       createdAt: iso(st.getTime() - 2 * DAY),
       updatedAt: iso(en.getTime()),
@@ -296,7 +388,8 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
       origin: 'app',
       enRouteAt: iso(st.getTime() - 1_800_000),
       startedAt: iso(st.getTime()),
-      proof: { photos: [], note: 'Done and tested.', submittedAt: iso(en.getTime()), autoReleaseAt: iso(en.getTime() + DAY) },
+      // Demo proof photos (labelled samples) so artisans can try adding them to their shop page.
+      proof: { photos: [0, 1, 2].map((n) => ({ id: `${id}_ph${n}`, uri: demoWorkPhoto(categoryId, n, 'sky', title), purpose: 'proof_of_work' as const, capturedAt: iso(en.getTime()), loggedBy: artisanId, jobId: id })), note: 'Done and tested.', submittedAt: iso(en.getTime()), autoReleaseAt: iso(en.getTime() + DAY) },
       ...over,
     };
   };
@@ -314,7 +407,7 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     past('job_hist_wardrobe', 'art_kelechi', 'carpenter', 'Wardrobe door rehang', 55, 24000, {
       status: 'resolved',
       disputeId: 'dsp_hist_wardrobe',
-      escrow: { state: 'partially_refunded', amount: 24000, fundedAt: iso(now - 56 * DAY), releasedAt: iso(now - 52 * DAY), releasedToArtisan: 11040, commission: 960, refundedToCustomer: 12000, releaseReason: 'dispute_resolution' },
+      escrow: { state: 'partially_refunded', amount: 24000, fundedAt: iso(now - 56 * DAY), releasedAt: iso(now - 52 * DAY), releasedToArtisan: 9600, commission: 2400, refundedToCustomer: 12000, releaseReason: 'dispute_resolution' },
     }),
   ];
   const up = new Date(now + DAY);
@@ -328,8 +421,64 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
     startedAt: undefined,
     proof: undefined,
   };
-  messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Escrow funded: ₦25,000 is held safely by Sleek. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
-  return { jobs: [ac, upcoming, ...history], messages };
+  messages.push({ id: 'msg_up1', jobId: upcoming.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦25,000 is protected. The job address is now shared with the artisan.', at: iso(now - 3_600_000) });
+  messages.push({ id: 'msg_up2', jobId: upcoming.id, from: 'artisan', kind: 'materials', text: 'Materials needed (2)', at: iso(now - 3_000_000), materials: [{ name: 'Engine oil 5W-30 4 litres', qty: 1 }, { name: 'Oil filter Corolla', qty: 1 }] });
+  const soon = new Date(now + 40 * 60_000);
+  const enroute: Job = {
+    ...past('job_demo_enroute', 'art_musa', 'plumber', 'Bathroom tap and shower fix', 0, 14000, {}),
+    window: { start: soon.toISOString(), end: new Date(soon.getTime() + 2 * 3_600_000).toISOString() },
+    status: 'funded',
+    escrow: { state: 'held', amount: 14000, fundedAt: iso(now - 2 * 3_600_000), paymentRef: 'ESC_demo_enroute' },
+    enRouteAt: iso(now - 3 * 60_000),
+    startedAt: undefined,
+    proof: undefined,
+  };
+  messages.push({ id: 'msg_er1', jobId: enroute.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦14,000 is protected. The job address is now shared with the artisan.', at: iso(now - 2 * 3_600_000) });
+  messages.push({ id: 'msg_er2', jobId: enroute.id, from: 'system', kind: 'system', text: 'Musa is on the way. Open the live map to follow the trip.', at: iso(now - 3 * 60_000) });
+  // A big job over several days, paid in 3 parts (₦2,000,000 minus the ₦25,000 consultation that counts towards it).
+  const renoStart = new Date(now - 2 * DAY);
+  renoStart.setHours(8, 0, 0, 0);
+  const renoTotal = 2_000_000 - 25_000;
+  const [r1, r2, r3] = splitParts(renoTotal, 3);
+  const reno: Job = {
+    ...past('job_demo_reno', 'art_buildpro', 'painter', 'Full flat renovation', 0, 2_000_000, {}),
+    description: 'Three-bedroom flat: repaint every room, retile the kitchen and both bathrooms, new POP ceiling in the living room.',
+    requestKind: 'project',
+    days: 6,
+    workerId: 'wk_bp_1',
+    window: windowForDays({ start: renoStart.toISOString(), end: new Date(renoStart.getTime() + 9 * 3_600_000).toISOString() }, 6),
+    size: 'large',
+    status: 'in_progress',
+    escrow: { state: 'held', amount: r2, fundedAt: iso(now - DAY), paymentRef: 'ESC_reno_p2' },
+    enRouteAt: iso(renoStart.getTime() - 1_800_000),
+    startedAt: renoStart.toISOString(),
+    proof: undefined,
+    fees: [{ id: 'fee_reno', type: 'consultancy', amount: 25_000, status: 'released', pool: emptyPool(), upfront: true, credit: true, paidAt: iso(now - 6 * DAY), releasedAt: iso(now - 5 * DAY), toArtisan: 20_000, commission: 5_000 }],
+    payPlan: {
+      chosenAt: iso(now - 3 * DAY),
+      parts: [
+        { id: 'part_reno_1', n: 1, amount: r1, status: 'released', paidAt: iso(now - 3 * DAY), reference: 'ESC_reno_p1', askedAt: iso(now - DAY - 3_600_000), askNote: 'All rooms scraped and the first coat of paint is on.', releasedAt: iso(now - DAY), toArtisan: Math.round(r1 * 0.8), commission: Math.round(r1 * 0.2) },
+        { id: 'part_reno_2', n: 2, amount: r2, status: 'held', paidAt: iso(now - DAY), reference: 'ESC_reno_p2', askedAt: iso(now - 2 * 3_600_000), askNote: 'Kitchen and both bathrooms tiled. Living room POP ceiling is up.' },
+        { id: 'part_reno_3', n: 3, amount: r3, status: 'due' },
+      ],
+    },
+    dayUpdates: [
+      { id: 'day_reno_1', day: 1, at: iso(renoStart.getTime() + 8 * 3_600_000), note: 'Walls scraped and patched in all rooms. Floors covered.', photo: { id: 'ph_reno_1', uri: demoWorkPhoto('painter', 0, 'sky', 'Day 1'), purpose: 'proof_of_work', capturedAt: iso(renoStart.getTime() + 8 * 3_600_000), loggedBy: 'art_buildpro' } },
+      { id: 'day_reno_2', day: 2, at: iso(renoStart.getTime() + DAY + 8 * 3_600_000), note: 'First coat on. Kitchen tiles laid; bathrooms started.', photo: { id: 'ph_reno_2', uri: demoWorkPhoto('tiler', 1, 'sky', 'Day 2'), purpose: 'proof_of_work', capturedAt: iso(renoStart.getTime() + DAY + 8 * 3_600_000), loggedBy: 'art_buildpro' } },
+    ],
+    timeline: [
+      { at: iso(now - 7 * DAY), label: 'Request sent to BuildPro Services', by: 'customer' },
+      { at: iso(now - 6 * DAY), label: 'Consultation fee of ₦25,000 paid into Sleek Protect Pay', by: 'customer' },
+      { at: iso(now - 4 * DAY), label: 'Price locked at ₦2,000,000', by: 'customer' },
+      { at: iso(now - 3 * DAY), label: `Part 1 of 3 (₦${r1.toLocaleString('en-NG')}) paid into Sleek Protect Pay`, by: 'customer' },
+      { at: renoStart.toISOString(), label: 'Artisan started work', by: 'artisan' },
+      { at: iso(now - DAY), label: 'Stage 1 approved: part 1 released to the artisan', by: 'customer' },
+      { at: iso(now - 2 * 3_600_000), label: 'Stage 2 done. Artisan asked for part 3', by: 'artisan' },
+    ],
+  };
+  messages.push({ id: 'msg_reno1', jobId: reno.id, from: 'system', kind: 'system', text: 'This job takes 6 working days. You’ll get an update each day. The ₦25,000 consultation comes off the price.', at: iso(now - 4 * DAY) });
+  messages.push({ id: 'msg_reno2', jobId: reno.id, from: 'system', kind: 'system', text: 'Stage 2 of 3 is done. Check the work, then pay part 3 to keep going. Work pauses until it’s paid.', at: iso(now - 2 * 3_600_000) });
+  return { jobs: [reno, enroute, ac, upcoming, ...history], messages };
 }
 
 export function seedDisputes(): Dispute[] {
@@ -370,6 +519,9 @@ export const SERVICE_ITEMS: ServiceItem[] = [
   { id: 'p_pipe', kind: 'product', name: 'PVC Pipe & Fittings Kit', group: 'Materials', icon: 'water-outline', price: 14500, listPrice: 17000, unit: 'kit', description: '1/2" and 3/4" pipes, elbows, tees and tape.', vendor: 'PlumbMart', vendorArea: 'Surulere, Lagos', stock: 35, relatedCategoryIds: ['plumber'] },
   { id: 'p_cleaning_kit', kind: 'product', name: 'Pro Cleaning Kit', group: 'Supplies', icon: 'sparkles-outline', price: 12000, listPrice: 15000, unit: 'kit', description: 'Mop, microfibre cloths, disinfectant, degreaser and gloves.', vendor: 'CleanCo Supplies', vendorArea: 'Yaba, Lagos', stock: 80, relatedCategoryIds: ['cleaner', 'deep_cleaning'] },
   { id: 'p_toolbox', kind: 'product', name: '108-piece Mechanic Toolbox', group: 'Tools', icon: 'construct-outline', price: 42000, listPrice: 55000, unit: 'set', description: 'Sockets, spanners, ratchets and screwdrivers in a steel case.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 15, relatedCategoryIds: ['mechanic'] },
+  { id: 'p_engine_oil', kind: 'product', name: 'Engine Oil 5W-30 (4 litres)', group: 'Parts', icon: 'water-outline', price: 19500, listPrice: 22000, unit: 'can', description: 'Fully synthetic engine oil for petrol cars.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 40, relatedCategoryIds: ['mechanic'] },
+  { id: 'p_engine_oil_b', kind: 'product', name: 'Engine Oil 5W-30 (4 litres)', group: 'Parts', icon: 'water-outline', price: 17800, listPrice: 21000, unit: 'can', description: 'Fully synthetic engine oil, sealed can.', vendor: 'Alaba Tools Hub', vendorArea: 'Ojo, Lagos', stock: 25, relatedCategoryIds: ['mechanic'] },
+  { id: 'p_oil_filter', kind: 'product', name: 'Oil Filter (Toyota Corolla)', group: 'Parts', icon: 'funnel-outline', price: 3500, listPrice: 4200, unit: 'each', description: 'OEM-spec oil filter, 2009–2018 models.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 60, relatedCategoryIds: ['mechanic'] },
   { id: 'p_brake_pads', kind: 'product', name: 'Brake Pads (Toyota Corolla)', group: 'Parts', icon: 'car-outline', price: 16000, listPrice: 19500, unit: 'set', description: 'Front ceramic brake pads, 2009–2018 models.', vendor: 'Ladipo Spares', vendorArea: 'Mushin, Lagos', stock: 30, relatedCategoryIds: ['mechanic'] },
   { id: 'p_fabric', kind: 'product', name: 'Ankara Fabric (6 yards)', group: 'Materials', icon: 'shirt-outline', price: 9000, listPrice: 10500, unit: 'pack', description: 'Premium wax print. Many designs.', vendor: 'Balogun Market Partners', vendorArea: 'Lagos Island', stock: 100, relatedCategoryIds: ['tailor'] },
   { id: 'p_tiles', kind: 'product', name: 'Floor Tiles 60×60 (per m²)', group: 'Materials', icon: 'grid-outline', price: 7800, listPrice: 9000, unit: 'm²', description: 'Polished porcelain tiles.', vendor: 'TileWorld', vendorArea: 'Ajah, Lagos', stock: 500, relatedCategoryIds: ['tiler'] },
@@ -385,8 +537,114 @@ export const SERVICE_ITEMS: ServiceItem[] = [
   { id: 'r_speakers', kind: 'rental', name: 'PA Speakers & Mixer Set', group: 'Media', icon: 'musical-notes-outline', price: 50000, unit: 'day', deposit: 80000, description: '2 active speakers, 2 wireless mics, 8-channel mixer.', vendor: 'SoundBox', vendorArea: 'Lekki, Lagos', stock: 6, relatedCategoryIds: ['dj', 'sound_engineer', 'mc'] },
   { id: 'r_scaffold', kind: 'rental', name: 'Scaffolding Set', group: 'Construction', icon: 'construct-outline', price: 20000, unit: 'day', deposit: 60000, description: '6m scaffolding tower with safety rails.', vendor: 'BuildHire', vendorArea: 'Ikorodu, Lagos', stock: 7, relatedCategoryIds: ['painter', 'roofer', 'mason'] },
   { id: 'r_pressure', kind: 'rental', name: 'Pressure Washer', group: 'Construction', icon: 'water-outline', price: 12000, unit: 'day', deposit: 30000, description: 'Electric 2000W pressure washer.', vendor: 'BuildHire', vendorArea: 'Ikorodu, Lagos', stock: 9, relatedCategoryIds: ['cleaner', 'car_wash', 'deep_cleaning'] },
+  { id: 'r_wedding_car', kind: 'rental', name: 'Wedding Car (Mercedes E-Class) with Driver', group: 'Vehicles', icon: 'car-sport-outline', price: 85000, unit: 'day', deposit: 50000, description: 'Decorated on request. Driver and fuel within Lagos included.', vendor: 'Sleek Mobility', vendorArea: 'Lagos', stock: 3, relatedCategoryIds: ['wedding_planner', 'event_planner', 'chauffeur'] },
+  { id: 'r_pickup', kind: 'rental', name: 'Pickup Truck (self-drive)', group: 'Vehicles', icon: 'bus-outline', price: 45000, unit: 'day', deposit: 100000, description: 'Toyota Hilux. Valid driver’s licence needed at pickup.', vendor: 'Sleek Mobility', vendorArea: 'Lagos', stock: 2, relatedCategoryIds: ['movers', 'haulage'] },
+  { id: 'r_tables', kind: 'rental', name: 'Banquet Tables & Covers (×10)', group: 'Events', icon: 'grid-outline', price: 15000, unit: 'day', deposit: 20000, description: 'Round tables for 10 guests each, with white covers.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 12, relatedCategoryIds: ['event_planner', 'decorator', 'caterer'] },
+  { id: 'r_chafing', kind: 'rental', name: 'Chafing Dishes (×6)', group: 'Events', icon: 'restaurant-outline', price: 12000, unit: 'day', deposit: 15000, description: 'Stainless food warmers with fuel holders.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 8, relatedCategoryIds: ['caterer', 'party_jollof', 'small_chops'] },
+  { id: 'r_led', kind: 'rental', name: 'LED Screen 3×2m', group: 'Media', icon: 'tv-outline', price: 120000, unit: 'day', deposit: 150000, description: 'Outdoor-bright screen, set up and operated by a technician.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 2, relatedCategoryIds: ['event_planner', 'live_streaming', 'dj'] },
+  { id: 'r_projector', kind: 'rental', name: 'Projector + 100" Screen', group: 'Media', icon: 'easel-outline', price: 18000, unit: 'day', deposit: 40000, description: 'Full HD projector with HDMI cables and tripod screen.', vendor: 'LensHire Lagos', vendorArea: 'Ikeja, Lagos', stock: 4, relatedCategoryIds: ['photographer', 'videographer', 'event_planner'] },
+  { id: 'r_drone', kind: 'rental', name: 'DJI Drone with Pilot', group: 'Media', icon: 'airplane-outline', price: 70000, unit: 'day', deposit: 100000, description: 'Licensed pilot included. Not for restricted airspace.', vendor: 'LensHire Lagos', vendorArea: 'Ikeja, Lagos', stock: 2, relatedCategoryIds: ['drone', 'videographer', 'photographer'] },
+  { id: 'r_inverter', kind: 'rental', name: '5kVA Inverter + Batteries', group: 'Power', icon: 'battery-charging-outline', price: 25000, unit: 'day', deposit: 80000, description: 'Silent backup for events or a few days without light.', vendor: 'PowerHire NG', vendorArea: 'Ikeja, Lagos', stock: 5, relatedCategoryIds: ['solar_installer', 'event_planner'] },
+  { id: 'r_mixer', kind: 'rental', name: 'Concrete Mixer', group: 'Construction', icon: 'construct-outline', price: 15000, unit: 'day', deposit: 50000, description: 'Diesel half-bag mixer.', vendor: 'BuildHire', vendorArea: 'Ikorodu, Lagos', stock: 4, relatedCategoryIds: ['mason', 'building_contractor', 'concrete_casting'] },
+  { id: 'r_ladder', kind: 'rental', name: 'Extension Ladder (8m)', group: 'Construction', icon: 'trending-up-outline', price: 4000, unit: 'day', deposit: 15000, description: 'Aluminium, with non-slip feet.', vendor: 'BuildHire', vendorArea: 'Ikorodu, Lagos', stock: 10, relatedCategoryIds: ['painter', 'electrician', 'roofer', 'window_cleaning'] },
 ];
 
 export function serviceItem(id: string): ServiceItem | undefined {
   return SERVICE_ITEMS.find((x) => x.id === id);
+}
+
+// ---------------------------------------------------------------------------
+// Sleek Services sellers and riders
+// ---------------------------------------------------------------------------
+
+export const DEMO_SELLER_ID = 'sel_ladipo';
+
+const SELLER_OWNERS: Record<string, { name: string; phone: string; email: string }> = {
+  'Ladipo Spares': { name: 'Chidi Okafor', phone: '+2348000000004', email: 'chidi@ladipospares.ng' },
+  'Alaba Tools Hub': { name: 'Emeka Nwosu', phone: '+2348000000101', email: 'sales@alabatools.ng' },
+  'Coleman Direct': { name: 'Bisi Adeyemi', phone: '+2348000000102', email: 'bisi@colemandirect.ng' },
+  'Dulux Partner Store': { name: 'Kemi Lawal', phone: '+2348000000103', email: 'kemi@paintpartner.ng' },
+  PlumbMart: { name: 'Yusuf Bello', phone: '+2348000000104', email: 'yusuf@plumbmart.ng' },
+  'CleanCo Supplies': { name: 'Ngozi Eze', phone: '+2348000000105', email: 'ngozi@cleanco.ng' },
+  'Balogun Market Partners': { name: 'Funmi Ajayi', phone: '+2348000000106', email: 'funmi@balogunpartners.ng' },
+  TileWorld: { name: 'Segun Ojo', phone: '+2348000000107', email: 'segun@tileworld.ng' },
+  'CoolAir Parts': { name: 'Ibrahim Musa', phone: '+2348000000108', email: 'ibrahim@coolair.ng' },
+  'Sleek Mobility': { name: 'Tayo Bankole', phone: '+2348000000109', email: 'fleet@sleekmobility.ng' },
+  'PowerHire NG': { name: 'Dayo Coker', phone: '+2348000000110', email: 'dayo@powerhire.ng' },
+  'Owambe Rentals': { name: 'Bukola Oni', phone: '+2348000000111', email: 'bookings@owambe.ng' },
+  StageCraft: { name: 'Uche Obi', phone: '+2348000000112', email: 'uche@stagecraft.ng' },
+  'LensHire Lagos': { name: 'Ada Nnaji', phone: '+2348000000113', email: 'ada@lenshire.ng' },
+  SoundBox: { name: 'Tobi Ilesanmi', phone: '+2348000000114', email: 'tobi@soundbox.ng' },
+  BuildHire: { name: 'Gbenga Ayo', phone: '+2348000000115', email: 'gbenga@buildhire.ng' },
+};
+
+export const sellerIdFor = (vendor: string) => (vendor === 'Ladipo Spares' ? DEMO_SELLER_ID : `sel_${vendor.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`);
+
+export function seedSellers(): Seller[] {
+  const vendors = [...new Set(SERVICE_ITEMS.map((i) => i.vendor))];
+  return vendors.map((v, i) => {
+    const area = SERVICE_ITEMS.find((x) => x.vendor === v)!.vendorArea;
+    const o = SELLER_OWNERS[v] ?? { name: 'Sleek Seller', phone: `+234800000${String(200 + i).padStart(4, '0')}`, email: 'seller@example.ng' };
+    return {
+      id: sellerIdFor(v),
+      role: 'seller',
+      name: o.name,
+      businessName: v,
+      phone: o.phone,
+      email: o.email,
+      area: area.split(',')[0],
+      city: 'Lagos',
+      joinedAt: new Date(Date.now() - (60 + i * 9) * 86_400_000).toISOString(),
+      identity: { nin: 'passed', ninLast4: String(4100 + i * 7).slice(-4), liveness: 'passed', faceMatch: 'passed', faceMatchScore: 0.9 + (i % 5) / 100, verifiedAt: new Date(Date.now() - (58 + i * 9) * 86_400_000).toISOString(), postReview: 'confirmed' },
+      cacNumber: `RC ${1203400 + i * 311}`,
+      storeLive: true,
+      avatarColor: ['#0EA5E9', '#0284C7', '#0B3D91', '#0369A1'][i % 4],
+      payoutAccount: { bankName: ['GTBank', 'Access Bank', 'Zenith Bank', 'UBA'][i % 4], accountNumberLast4: String(3000 + i * 13).slice(-4), accountName: o.name, verified: true },
+      /** Demo data: each seller's own delivery fee. */
+      deliveryFee: [2500, 2000, 3000, 1500][i % 4],
+    } satisfies Seller;
+  });
+}
+
+export function seedProducts(): ServiceItem[] {
+  return SERVICE_ITEMS.map((i) => ({ ...i, sellerId: sellerIdFor(i.vendor), status: 'live' as const }));
+}
+
+export const DEMO_RIDER_ID = 'rd_musa';
+
+export const RIDERS: Rider[] = [
+  { id: 'rd_musa', name: 'Musa Abdullahi', phone: '+2348000000201', bike: 'Bajaj Boxer', plate: 'LSR 412 KJ', rating: 4.9 },
+  { id: 'rd_kunle', name: 'Kunle Adebayo', phone: '+2348000000202', bike: 'TVS HLX', plate: 'KJA 228 EP', rating: 4.8 },
+  { id: 'rd_ifeanyi', name: 'Ifeanyi Okoro', phone: '+2348000000203', bike: 'Honda Ace', plate: 'APP 905 XY', rating: 4.7 },
+];
+
+/** Delivery partner accounts behind the riders (already verified). */
+export function seedCouriers(): Courier[] {
+  const t = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const vehicles: Courier['vehicle'][] = [
+    { type: 'motorbike', plate: 'LSR 412 KJ', licence: 'LAG-DL-48213' },
+    { type: 'motorbike', plate: 'KJA 228 EP', licence: 'LAG-DL-55120' },
+    { type: 'van', plate: 'APP 905 XY', licence: 'LAG-DL-60984' },
+  ];
+  return RIDERS.map((r, i) => ({
+    id: r.id,
+    role: 'rider',
+    name: r.name,
+    phone: r.phone,
+    email: `${r.name.split(' ')[0].toLowerCase()}.rider@example.com`,
+    area: ['Yaba', 'Surulere', 'Ikeja'][i],
+    city: 'Lagos',
+    joinedAt: t(80 - i * 10),
+    identity: { nin: 'passed', ninLast4: String(5100 + i * 37).slice(-4), liveness: 'passed', faceMatch: 'passed', faceMatchScore: 0.93, verifiedAt: t(79 - i * 10), postReview: 'confirmed' },
+    guarantor: { name: 'Alhaji Sule Bello', phone: `+23481300000${i}0`, relationship: 'Former employer', occupation: 'Transport union chairman', status: 'confirmed', confirmedAt: t(78 - i * 10) },
+    vehicle: vehicles[i],
+    online: i !== 2,
+    activatedAt: t(78 - i * 10),
+    payoutAccount: { bankName: ['Opay', 'Moniepoint', 'GTBank'][i], accountNumberLast4: String(2200 + i * 41).slice(-4), accountName: r.name.toUpperCase(), verified: true },
+    avatarColor: ['#0284C7', '#0B3D91', '#0EA5E9'][i],
+    rating: r.rating,
+    deliveries: [412, 268, 133][i],
+    phoneVerified: true,
+    emailVerified: true,
+  }));
 }

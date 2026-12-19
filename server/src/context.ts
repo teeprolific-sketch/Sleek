@@ -1,6 +1,7 @@
 import type { Config } from './config';
 import type { Db } from './db';
 import type { IdentityProvider } from './providers/identity';
+import type { MapsProvider } from './providers/maps';
 import type { PaymentGateway } from './providers/payments';
 import type { SmsProvider } from './providers/sms';
 import type { StorageProvider } from './providers/storage';
@@ -13,5 +14,6 @@ export interface Deps {
   identity: IdentityProvider;
   sms: SmsProvider;
   storage: StorageProvider;
+  maps: MapsProvider;
   now: () => number;
 }

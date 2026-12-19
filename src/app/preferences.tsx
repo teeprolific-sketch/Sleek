@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
+import { Select } from '../components/Select';
 import React from 'react';
 import { View } from 'react-native';
-import { Banner, Button, Card, Chip, Row, Screen, Section, Segmented, Toggle, Txt } from '../components/ui';
+import { Banner, Button, Card, Row, Screen, Section, Toggle, Txt } from '../components/ui';
 import { activePreferenceCount, DEFAULT_PREFS } from '../domain/matching';
 import type { GenderPreference } from '../domain/types';
 import { useMyCustomer, useStore } from '../store';
@@ -26,34 +27,22 @@ export default function Preferences() {
     <Screen title="Matching preferences" footer={<Button title="Done" onPress={() => router.back()} />}>
       <Banner tone="primary" icon="options-outline" body={`${activePreferenceCount(p)} preference(s) on. They narrow your results — only available, verified artisans are ever shown.`} />
       <Section title="Artisan gender (where relevant)">
-        <Segmented<GenderPreference> value={p.genderPreference} onChange={(v) => set({ genderPreference: v })} options={[{ value: 'any', label: 'No preference' }, { value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]} />
+        <Select<GenderPreference> value={p.genderPreference} onChange={(v) => set({ genderPreference: v })} options={[{ value: 'any', label: 'No preference' }, { value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]} />
         <Txt v="small" muted style={{ marginTop: 6 }}>
           Only applied to personal and in-home services like hair, makeup, nannies, caregivers, cleaning, tailoring and fitness.
         </Txt>
       </Section>
       <Section title="Minimum rating">
-        <Row wrap gap={8}>
-          {RATINGS.map((r) => (
-            <Chip key={r} label={r ? `${r}★ & up` : 'Any'} selected={p.minRating === r} onPress={() => set({ minRating: r })} />
-          ))}
-        </Row>
+        <Select options={RATINGS.map((r) => ({ value: String(r), label: r ? `${r}★ & up` : 'Any rating' }))} value={String(p.minRating)} onChange={(v) => set({ minRating: Number(v) })} />
       </Section>
       <Section title="Distance from you">
-        <Row wrap gap={8}>
-          {DISTANCES.map((d) => (
-            <Chip key={String(d)} label={d ? `Within ${d} km` : 'Any distance'} selected={p.maxDistanceKm === d} onPress={() => set({ maxDistanceKm: d })} />
-          ))}
-        </Row>
+        <Select options={DISTANCES.map((d) => ({ value: String(d), label: d ? `Within ${d} km` : 'Any distance' }))} value={String(p.maxDistanceKm)} onChange={(v) => set({ maxDistanceKm: v === 'null' ? null : Number(v) })} />
         <Txt v="small" muted style={{ marginTop: 6 }}>
           Measured between areas (e.g. Yaba → Surulere). Exact locations are never shared.
         </Txt>
       </Section>
       <Section title="Price range (starting price)">
-        <Row wrap gap={8}>
-          {PRICES.map((x) => (
-            <Chip key={x.label} label={x.label} selected={p.priceMin === x.min && p.priceMax === x.max} onPress={() => set({ priceMin: x.min, priceMax: x.max })} />
-          ))}
-        </Row>
+        <Select options={PRICES.map((x) => ({ value: x.label, label: x.label }))} value={PRICES.find((x) => p.priceMin === x.min && p.priceMax === x.max)?.label ?? ''} onChange={(v) => { const x = PRICES.find((y) => y.label === v)!; set({ priceMin: x.min, priceMax: x.max }); }} />
       </Section>
       <Section title="More">
         <Card>
@@ -61,7 +50,7 @@ export default function Preferences() {
             <View style={{ flex: 1 }}>
               <Txt v="bodyStrong">Trusted artisans only</Txt>
               <Txt v="small" muted>
-                10+ escrow jobs, 4.5★+, no recent rule breaks
+                10+ Sleek Protect Pay jobs, 4.5★+, no recent rule breaks
               </Txt>
             </View>
             <Toggle label="Trusted only" value={p.trustedOnly} onChange={(v) => set({ trustedOnly: v })} />

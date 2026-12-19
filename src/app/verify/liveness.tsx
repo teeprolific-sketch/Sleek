@@ -5,21 +5,25 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { showMessage } from '../../components/domain';
 import { Button, Icon, Row, Txt } from '../../components/ui';
-import { pickChallenges } from '../../domain/verification';
+import { pickChallenges, pickQuestions } from '../../domain/verification';
 import { useStore } from '../../store';
 import { brand, space } from '../../theme';
 import { DEMO_CAPTURE } from '../../utils/demo';
 
 /**
- * Active liveness: random challenge sequence each attempt, frames captured per
- * challenge with the front camera, then server-side liveness + face match
- * against the NIN record photo.
+ * Live face check, then live random questions: a random sequence of movements,
+ * then two random questions answered out loud on camera. Frames are captured at
+ * each step with the front camera, then server-side liveness + face match
+ * against the ID record photo. No recordings can pass, and no bots.
  */
 export default function Liveness() {
   const { workerId } = useLocalSearchParams<{ workerId?: string }>();
   const [perm, requestPerm] = useCameraPermissions();
   const completeLiveness = useStore((s) => s.completeLiveness);
-  const challenges = useMemo(() => pickChallenges(Date.now() % 9973), []);
+  const challenges = useMemo(() => {
+    const seed = Date.now() % 9973;
+    return [...pickChallenges(seed).map((x) => ({ ...x, kind: 'move' as const })), ...pickQuestions(seed).map((x) => ({ ...x, kind: 'question' as const }))];
+  }, []);
   const cam = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [index, setIndex] = useState(-1);
@@ -62,12 +66,12 @@ export default function Liveness() {
       <Row style={{ padding: space.lg, justifyContent: 'space-between' }}>
         <Icon name="close" color="#fff" size={26} style={{ opacity: 0.9 }} />
         <Txt v="bodyStrong" color="#fff">
-          Face liveness check
+          {current?.kind === 'question' ? 'Live question' : 'Live face check'}
         </Txt>
         <Txt color="#9DB0CC">{index >= 0 ? `${index + 1}/${challenges.length}` : ''}</Txt>
       </Row>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: 260, height: 340, borderRadius: 170, overflow: 'hidden', borderWidth: 4, borderColor: current ? brand.sky : '#334155', backgroundColor: '#0B1526' }}>
+        <View style={{ width: 260, height: 340, borderRadius: 170, overflow: 'hidden', borderWidth: 4, borderColor: current?.kind === 'question' ? '#FBBF24' : current ? brand.sky : '#334155', backgroundColor: '#0B1526' }}>
           {camAvailable ? (
             <CameraView ref={cam} style={{ flex: 1 }} facing="front" mode="picture" onCameraReady={() => setReady(true)} />
           ) : (
@@ -81,7 +85,7 @@ export default function Liveness() {
             {busy ? 'Checking…' : current ? current.prompt : 'Position your face in the oval'}
           </Txt>
           <Txt color="#9DB0CC" center style={{ marginTop: 6 }}>
-            {current ? 'Do the movement, then tap “Done”.' : 'Good light, no cap or glasses. The movements are random every time so recordings can’t be used.'}
+            {current ? (current.kind === 'question' ? 'Answer out loud, looking at the camera, then tap “Done”.' : 'Do the movement, then tap “Done”.') : 'A few random movements, then two quick questions you answer out loud. Good light, no cap or glasses.'}
           </Txt>
         </View>
       </View>

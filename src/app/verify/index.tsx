@@ -1,4 +1,3 @@
-import { MARKET_CHECK_CITIES, marketCheckLabel } from '../../domain/marketCheck';
 import { router, useLocalSearchParams } from 'expo-router';
 import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
@@ -160,11 +159,6 @@ export default function VerifyHub() {
             Every worker on your {me.accountType} must pass the same identity and skill checks before they can be assigned jobs.
           </Txt>
           <Button variant="ghost" title="Manage workers" icon="people-outline" onPress={() => router.push('/team')} />
-        </Section>
-      ) : null}
-      {!worker && MARKET_CHECK_CITIES.includes(me.city) ? (
-        <Section title="Extra: in-person check (optional)">
-          <ListItem icon="storefront-outline" title={me.marketCheck?.status === 'passed' ? 'Market Verified' : 'Get Market Verified'} subtitle={me.marketCheck ? marketCheckLabel(me.marketCheck) : 'A Sleek agent visits your shop · 30 min'} onPress={() => router.push('/verify/market')} />
         </Section>
       ) : null}
       <View style={{ marginTop: space.xl }}>

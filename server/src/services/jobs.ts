@@ -95,7 +95,7 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
     const badDays = validDays(days);
     if (badDays) throw badRequest(badDays);
     const window = windowForDays(input.window, days);
-    const check = bookableFor(jobs, artisan, input.categoryId, window);
+    const check = bookableFor(jobs, artisan, input.categoryId, window, days);
     if (!check.ok) throw ruleViolation(check.reason!, 'not_bookable');
     if (new Date(input.window.start).getTime() < deps.now()) throw badRequest('Pick a time in the future.');
     const issuePhotos = await claimMedia(deps, c, s.userId, input.issueMediaIds, ['issue_photo']);
@@ -254,7 +254,7 @@ export async function declineJob(deps: Deps, s: Session, jobId: string, reason: 
   const out = await withJob(deps, jobId, async (job, c) => {
     if (partyOf(job, s) !== 'artisan') throw forbidden('Only the artisan can decline.');
     if (job.status !== 'requested' && job.status !== 'price_agreed') throw ruleViolation('This job can no longer be declined. Use cancel instead.');
-    refunds = Big.heldFeeRefunds(job, 'Artisan declined', new Date(deps.now()).toISOString());
+    refunds = await Big.closeFeesInTx(deps, c, job, 'Artisan declined', 'artisan');
     job.status = 'declined';
     addTimeline(deps, job, `Artisan declined: ${reason}`, 'artisan');
     await saveJob(deps, job, c);
@@ -279,7 +279,7 @@ export async function initEscrowPayment(deps: Deps, s: Session, jobId: string, p
   // A fee that counts towards the job comes off; big jobs can be paid in 2 or 3 parts (Sleek's limits).
   const total = amountToFund(job);
   if (total <= 0) throw ruleViolation('There’s nothing left to pay for this job.', 'nothing_to_pay');
-  if (!planOptions(total, (await Big.bigJobConfig(deps)).partPay).includes(parts)) throw ruleViolation(`Paying in ${parts} parts isn’t available for this amount.`, 'parts_not_available');
+  if (!planOptions(job).includes(parts)) throw ruleViolation('Paying in parts is for jobs that take more than a day.', 'parts_not_available');
   const plan = parts > 1 ? makePlan(total, parts as 2 | 3, () => newId('part'), iso(deps)) : undefined;
   const amount = plan ? plan.parts[0].amount : total;
   const reference = newId('esc');
@@ -298,11 +298,11 @@ export async function initEscrowPayment(deps: Deps, s: Session, jobId: string, p
 function pickWorker(artisan: Artisan, capacity: Job[], job: Job): string | null {
   const others = capacity.filter((j) => j.id !== job.id);
   if (artisan.accountType !== 'individual' && artisan.workers.length) {
-    const free = freeWorkersFor(others, artisan, job.categoryId, job.window);
+    const free = freeWorkersFor(others, artisan, job.categoryId, job.window, job.days);
     if (job.workerId && free.includes(job.workerId)) return job.workerId;
     return free[0] ?? null;
   }
-  return workerFreeFor(others, artisan, artisan.id, job.window) ? artisan.id : null;
+  return workerFreeFor(others, artisan, artisan.id, job.window, job.days) ? artisan.id : null;
 }
 
 type SideEffect = () => Promise<void>;
@@ -404,7 +404,7 @@ export async function assignWorker(deps: Deps, s: Session, jobId: string, worker
     const job = await getJob(deps, jobId, c, true);
     if (!workerSkillApproved(artisan, workerId, job.categoryId)) throw ruleViolation('This worker is not verified for this skill.');
     const others = (await capacityJobs(deps, [artisan.id], c)).filter((j) => j.id !== jobId);
-    if (!workerFreeFor(others, artisan, workerId, job.window)) throw ruleViolation('This worker already has a job at an overlapping time.');
+    if (!workerFreeFor(others, artisan, workerId, job.window, job.days)) throw ruleViolation('This worker already has a job at an overlapping time.');
     const w = artisan.workers.find((x) => x.id === workerId);
     job.workerId = workerId;
     addTimeline(deps, job, `Assigned to ${w?.name ?? 'worker'}`, 'artisan');
@@ -548,7 +548,7 @@ export async function cancelJob(deps: Deps, s: Session, jobId: string, reason: s
     }
     const q = party === 'admin' ? { trustPenalty: false } : Esc.quoteCancellation(job, party, deps.now());
     const chargeRef = job.escrow.paymentRef;
-    const feeRefunds = Big.heldFeeRefunds(job, `Cancelled by ${party}`, new Date(deps.now()).toISOString());
+    const feeRefunds = await Big.closeFeesInTx(deps, c, job, `Cancelled by ${party}`, party === 'customer' ? 'customer' : 'artisan');
     for (const r of feeRefunds) effects.push(() => issueRefund(deps, r.chargeRef, r.amount, r.targetId, r.reason));
     job.escrow = applied.escrow;
     job.cancellation = applied.record;

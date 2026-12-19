@@ -250,9 +250,10 @@ describe('400 trades and fees', () => {
     expect(chatOpen({ status: 'requested', fees: [{ ...b, status: 'held' }], acceptedAt: 'x' })).toBe(true);
     expect(chatOpen({ status: 'requested', fees: [], acceptedAt: 'x' })).toBe(true);
   });
-  it('releases the booking fee when the artisan engages, inspection fees only when done', () => {
+  it('keeps the booking fee protected until the price is agreed, inspection fees until done', () => {
     const held = { ...newBookingFee(2000, 'f1')!, status: 'held' as const };
-    expect(feeReleasable(held, 'engaged')).toBe(true);
+    expect(feeReleasable(held, 'engaged')).toBe(false);
+    expect(feeReleasable(held, 'price_agreed')).toBe(true);
     const insp = { ...held, type: 'inspection' as const };
     expect(feeReleasable(insp, 'engaged')).toBe(false);
     expect(feeReleasable(insp, 'done')).toBe(true);

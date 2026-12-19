@@ -1,6 +1,6 @@
 import { seedCustomers, seedJobs } from '../../data/seed';
 import { canSubmitProof } from '../escrow';
-import { detectKind, feeReleasable, newUpfrontFee, ruleError, upfrontRule } from '../fees';
+import { detectKind, feeCancelNote, feeOnClose, feeReleasable, newUpfrontFee, requestExpired, ruleError, upfrontRule } from '../fees';
 import { canPostUpdate, dayOf, firstDay, missedUpdates, validDays, windowForDays } from '../longJob';
 import { amountToFund, canAskNextPart, canPayNextPart, creditFor, heldPart, makePlan, nextDuePart, planOptions, splitParts } from '../payPlan';
 import { emptyPool } from '../pricePool';
@@ -43,6 +43,31 @@ describe('Fees before work, set by the artisan per kind of request', () => {
     expect(feeReleasable(f, 'done')).toBe(true);
   });
 
+  it('fee refunds: all back if the artisan doesn’t reply or declines, half back if the customer cancels', () => {
+    const f = { ...newUpfrontFee({ type: 'booking', amount: 3001 }, 'f1')!, status: 'held' as const };
+    expect(feeOnClose(f, 'no_reply')).toEqual({ refund: 3001, kept: 0 });
+    expect(feeOnClose(f, 'artisan')).toEqual({ refund: 3001, kept: 0 });
+    const half = feeOnClose(f, 'customer');
+    expect(half.refund + half.kept).toBe(3001);
+    expect(Math.abs(half.refund - half.kept)).toBeLessThanOrEqual(1);
+    expect(feeOnClose({ ...f, status: 'released' }, 'customer')).toEqual({ refund: 0, kept: 0 });
+    const note = feeCancelNote({ fees: [f] }, 'Tunde')!;
+    expect(note).toMatch(/comes back to you/);
+    expect(note).toMatch(/Tunde/);
+    expect(note).not.toMatch(/commission|20%/);
+  });
+
+  it('6 hours with no reply after paying closes the request; a reply stops the clock', () => {
+    const paidAt = new Date(0).toISOString();
+    const f = { ...newUpfrontFee({ type: 'booking', amount: 2000 }, 'f1')!, status: 'held' as const, paidAt };
+    const j = { status: 'requested', createdAt: paidAt, acceptedAt: paidAt, fees: [f] } as never;
+    expect(requestExpired(j, 5 * 3_600_000)).toBeNull();
+    expect(requestExpired(j, 6 * 3_600_000 + 1)).toBe('no_reply');
+    const replied = { status: 'requested', createdAt: paidAt, acceptedAt: paidAt, fees: [{ ...f, engagedAt: paidAt }] } as never;
+    expect(requestExpired(replied, 7 * 3_600_000)).toBeNull();
+    expect(requestExpired(replied, 7 * 86_400_000 + 1)).toBe('stale');
+  });
+
   it('a fee that counts towards the job comes off what the customer pays', () => {
     const fee: JobFee = { id: 'f', type: 'inspection', amount: 5000, status: 'released', pool: emptyPool(), upfront: true, credit: true };
     const job = { fees: [fee], pricePool: { offers: [], locked: { amount: 50_000, lockedAt: 'x', offerId: 'o' } } };
@@ -53,11 +78,11 @@ describe('Fees before work, set by the artisan per kind of request', () => {
 });
 
 describe('Pay in parts (big jobs)', () => {
-  it('offers 2 and 3 parts above Sleek’s limits', () => {
-    expect(planOptions(100_000)).toEqual([1]);
-    expect(planOptions(200_000)).toEqual([1, 2]);
-    expect(planOptions(2_000_000)).toEqual([1, 2, 3]);
-    expect(planOptions(200_000, { twoFrom: 300_000, threeFrom: 600_000 })).toEqual([1]);
+  it('offers 2 or 3 parts only on jobs over more than a day, whatever the amount', () => {
+    expect(planOptions({})).toEqual([1]);
+    expect(planOptions({ days: 1 })).toEqual([1]);
+    expect(planOptions({ days: 2 })).toEqual([1, 2, 3]);
+    expect(planOptions({ days: 6 })).toEqual([1, 2, 3]);
   });
 
   it('splits to the naira with nothing lost', () => {
@@ -118,5 +143,24 @@ describe('Long jobs (several days)', () => {
     expect(canPostUpdate(job, day3).ok).toBe(true);
     expect(canPostUpdate(job, start.getTime() + 3_600_000).ok).toBe(false);
     expect(missedUpdates(job, day3)).toEqual([2]);
+  });
+});
+
+describe('Same-day jobs around a multi-day booking', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { bookingsClash, dailySlots } = require('../availability');
+  const at = (d: number, h: number) => new Date(2027, 0, 4 + d, h).toISOString();
+  const long = { start: at(0, 9), end: at(2, 13) }; // 3 days, 9am–1pm each day
+  it('blocks only the working hours on each day', () => {
+    expect(dailySlots(long, 3)).toHaveLength(3);
+    expect(dailySlots(long, 3)[1]).toEqual({ start: at(1, 9), end: at(1, 13) });
+  });
+  it('lets the artisan take an afternoon job on day 2, but not one inside the hours', () => {
+    expect(bookingsClash(long, 3, { start: at(1, 15), end: at(1, 17) }, 1)).toBe(false);
+    expect(bookingsClash(long, 3, { start: at(1, 12), end: at(1, 14) }, 1)).toBe(true);
+    expect(bookingsClash(long, 3, { start: at(1, 13), end: at(1, 15) }, 1)).toBe(true); // 30-minute travel gap
+  });
+  it('two short jobs on the same day are fine when they don’t clash', () => {
+    expect(bookingsClash({ start: at(0, 9), end: at(0, 11) }, 1, { start: at(0, 12), end: at(0, 14) }, 1)).toBe(false);
   });
 });

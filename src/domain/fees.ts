@@ -6,10 +6,14 @@ import type { Artisan, FeeRule, FeeType, Job, JobFee, RequestKind, TradeFees } f
 /**
  * Fees on a job. Sleek never sets a fixed fee: every amount is the artisan's.
  *
- * - Booking fee: optional, set by the artisan per trade. If they set one, the
- *   customer pays it after the artisan accepts the request and before the chat
- *   opens. It is the artisan's once they engage (it is not refunded just because
- *   no inspection was needed).
+ * - Booking fee: the usual fee before work, set by the artisan per kind of request.
+ *   The customer pays it after the artisan accepts and before the chat opens. It
+ *   stays protected until the price is agreed:
+ *     · the artisan, team or agency doesn't reply within 6 hours → full refund;
+ *     · the artisan declines or cancels → full refund;
+ *     · the customer no longer needs the job → half back, half to the artisan
+ *       for the time they set aside (the customer is told why).
+ *   The same rules apply to an inspection or consultation fee paid before work.
  * - Inspection / consultancy fee: requested by the artisan inside the chat when
  *   the problem needs it (Sleek AI suggests when). Agreed in the price pool like
  *   the job price, then paid into Sleek Protect Pay and released when the
@@ -23,14 +27,18 @@ import type { Artisan, FeeRule, FeeType, Job, JobFee, RequestKind, TradeFees } f
 
 export const FEE_LABEL: Record<FeeType, string> = { booking: 'Booking fee', consultancy: 'Consultation fee', inspection: 'Inspection fee' };
 export const FEE_HELP: Record<FeeType, string> = {
-  booking: 'Paid before the chat opens. It secures the artisan’s time.',
+  booking: 'Paid before the chat opens. It holds the artisan’s time for you.',
   consultancy: 'For advice, design or planning before the work is priced.',
   inspection: 'For the artisan to come and see the problem before quoting.',
 };
 /** A request the artisan never accepts closes after this long. */
 export const ACCEPT_HOURS = 24;
-/** A paid booking fee is refunded if the artisan never replies after accepting. */
-export const ENGAGE_HOURS = 24;
+/** A paid fee is refunded in full if the artisan doesn't reply within this many hours. */
+export const ENGAGE_HOURS = 6;
+/** A request with a paid fee but no agreed price closes after this many days (as if the customer walked away). */
+export const STALE_DAYS = 7;
+/** Share of a protected fee returned when the customer no longer needs the job. */
+export const CUSTOMER_CANCEL_REFUND = 0.5;
 
 /** The artisan's fees for a trade. Unset means no booking fee; inspection/consultancy amounts are only prefills. */
 export function tradeFees(artisan: Pick<Artisan, 'fees'>, categoryId: string): TradeFees {
@@ -135,21 +143,45 @@ export function suggestFee(categoryId: string, description: string, tradeFeeType
 }
 
 /**
- * Booking fee: released when the artisan engages (first reply after payment).
+ * Booking fee: released once the price is agreed (the job is going ahead).
  * Inspection / consultation: when marked done; an upfront one also once the price is agreed (it must have happened).
+ * A reply from the artisan only stops the 6-hour refund clock.
  */
 export function feeReleasable(fee: JobFee, event: 'engaged' | 'done' | 'price_agreed'): boolean {
   if (fee.status !== 'held') return false;
-  if (fee.type === 'booking') return event === 'engaged' || event === 'price_agreed';
+  if (fee.type === 'booking') return event === 'price_agreed';
   return event === 'done' || (!!fee.upfront && event === 'price_agreed');
 }
 
-/** Requests never accepted, or paid booking fees never followed by a reply. */
-export function requestExpired(job: Job, now: number): 'not_accepted' | 'no_reply' | null {
+/** Who ends a job before work decides what happens to a protected fee. */
+export type FeeCloseBy = 'customer' | 'artisan' | 'no_reply' | 'stale';
+
+/** Split a protected fee when the job closes before work (naira). */
+export function feeOnClose(fee: Pick<JobFee, 'amount' | 'status'>, by: FeeCloseBy): { refund: number; kept: number } {
+  if (fee.status !== 'held') return { refund: 0, kept: 0 };
+  if (by === 'customer' || by === 'stale') {
+    const refund = Math.round(fee.amount * CUSTOMER_CANCEL_REFUND);
+    return { refund, kept: fee.amount - refund };
+  }
+  return { refund: fee.amount, kept: 0 };
+}
+
+/** What the customer is told before cancelling with a protected fee (null when nothing is protected). */
+export function feeCancelNote(job: Pick<Job, 'fees'>, artisanFirstName: string): string | null {
+  const f = job.fees?.find((x) => x.status === 'held');
+  if (!f) return null;
+  const { refund, kept } = feeOnClose(f, 'customer');
+  const n = (v: number) => `₦${v.toLocaleString('en-NG')}`;
+  return `${n(refund)} of your ${FEE_LABEL[f.type].toLowerCase()} comes back to you. ${n(kept)} goes to ${artisanFirstName}: they set this time aside for you and turned other work away.`;
+}
+
+/** Requests never accepted, fees paid but never followed by a reply, or left with no agreed price. */
+export function requestExpired(job: Job, now: number): 'not_accepted' | 'no_reply' | 'stale' | null {
   if (job.status !== 'requested') return null;
   if (!job.acceptedAt) return now - new Date(job.createdAt).getTime() > ACCEPT_HOURS * 3_600_000 ? 'not_accepted' : null;
   const b = bookingFeeOf(job);
-  // Only a booking fee: it is released the moment the artisan replies. An upfront inspection can be booked days ahead.
-  if (b?.type === 'booking' && b.status === 'held' && b.paidAt && now - new Date(b.paidAt).getTime() > ENGAGE_HOURS * 3_600_000) return 'no_reply';
+  if (!b || b.status !== 'held' || !b.paidAt) return null;
+  if (!b.engagedAt && now - new Date(b.paidAt).getTime() > ENGAGE_HOURS * 3_600_000) return 'no_reply';
+  if (b.engagedAt && now - new Date(b.paidAt).getTime() > STALE_DAYS * 86_400_000) return 'stale';
   return null;
 }

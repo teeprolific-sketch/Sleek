@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { expireUnansweredFees } from '../src/services/bigJobs';
 import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
 
 const DAY = 86_400_000;
@@ -57,8 +58,8 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal((await h.call('GET', '/v1/admin/config/big-jobs', tunde)).status, 403);
     const cur = await h.call('GET', '/v1/admin/config/big-jobs', admin);
     assert.equal(cur.body.feeCaps.inspection, 50_000);
-    assert.equal(cur.body.partPay.threeFrom, 500_000);
-    assert.equal((await h.call('PUT', '/v1/admin/config/big-jobs', admin, { partPay: { twoFrom: 600_000, threeFrom: 100_000 }, reason: 'test' })).status, 400, '3 parts must start at or above 2 parts');
+    assert.equal(cur.body.partPay, undefined, 'Sleek sets no amounts for paying in parts');
+    assert.equal((await h.call('PUT', '/v1/admin/config/big-jobs', admin, { feeCaps: { inspection: 100 }, reason: 'test' })).status, 400, 'limits of at least ₦500');
     const up = await h.call('PUT', '/v1/admin/config/big-jobs', admin, { feeCaps: { inspection: 40_000 }, reason: 'Keep inspections affordable' });
     assert.equal(up.status, 200, JSON.stringify(up.body));
     assert.equal(up.body.feeCaps.inspection, 40_000);
@@ -86,18 +87,37 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal(h.gw.refunds.at(-1)!.amount, 2_000);
   });
 
-  it('a booking fee becomes the artisan’s once they reply in the chat', async () => {
+  it('a reply keeps the fee protected; if the customer then cancels, half comes back', async () => {
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install a reverse camera on my car.', window: weekdayAt(h.clock.t, 15, 3), requestKind: 'install' });
     const fee = j.body.fees.find((f: any) => f.upfront);
     await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
     await webhook(h, (await h.call('POST', `/v1/jobs/${j.body.id}/fees/${fee.id}/pay`, cust)).body.reference);
     assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/messages`, tunde, { text: 'Yes, I can do Thursday.' })).status, 201);
-    const after = await h.call('GET', `/v1/jobs/${j.body.id}`, tunde);
-    const f = after.body.fees.find((x: any) => x.id === fee.id);
-    assert.equal(f.status, 'released');
-    assert.equal(f.toArtisan + f.commission, 2_000);
+    const f1 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
+    assert.equal(f1.status, 'held');
+    assert.ok(f1.engagedAt, 'the 6-hour clock stops');
+    const refundsBefore = h.gw.refunds.length;
+    assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/cancel`, cust, { reason: 'Found my old camera' })).status, 200);
+    assert.equal(h.gw.refunds.length, refundsBefore + 1);
+    assert.equal(h.gw.refunds.at(-1)!.amount, 1_000, 'half back');
+    const f2 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
+    assert.equal(f2.keptByArtisan, 1_000);
+    assert.equal(f2.toArtisan + f2.commission, 1_000);
     const led = await h.deps.db.query<{ type: string }>("SELECT type FROM ledger WHERE job_id = $1 AND type = 'fee_release'", [j.body.id]);
     assert.equal(led.length, 1);
+  });
+
+  it('no reply within 6 hours of paying: the request closes and the fee comes back in full', async () => {
+    const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install new headlights on my car.', window: weekdayAt(h.clock.t, 12, 4), requestKind: 'install' });
+    const fee = j.body.fees.find((f: any) => f.upfront);
+    await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
+    await webhook(h, (await h.call('POST', `/v1/jobs/${j.body.id}/fees/${fee.id}/pay`, cust)).body.reference);
+    assert.deepEqual((await expireUnansweredFees(h.deps)).ids, [], 'not yet');
+    h.clock.t += 6 * 3_600_000 + 60_000;
+    const r = await expireUnansweredFees(h.deps);
+    assert.deepEqual(r.ids, [j.body.id]);
+    assert.equal(r.refunds[0].amount, 2_000);
+    h.clock.t -= 6 * 3_600_000 + 60_000;
   });
 
   it('a big job over several days, inspection credited, paid in 3 parts stage by stage', async () => {
@@ -191,14 +211,14 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.ok(!/Sleek holds/i.test(text));
   });
 
-  it('parts are offered only from Sleek’s thresholds up', async () => {
+  it('a one-day job is paid in full, whatever the price', async () => {
     const window = weekdayAt(h.clock.t, 11, 2);
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Diagnose a strange noise from the engine bay.', window, requestKind: 'advice' });
     assert.equal(j.status, 201, JSON.stringify(j.body));
     assert.equal((j.body.fees ?? []).filter((f: any) => f.upfront).length, 0, '“advice” has no fee');
-    await agree(h, j.body.id, cust, tunde, 100_000);
+    await agree(h, j.body.id, cust, tunde, 3_000_000);
     const two = await h.call('POST', `/v1/jobs/${j.body.id}/escrow`, cust, { parts: 2 });
-    assert.equal(two.status, 422, 'below the ₦150,000 two-part threshold');
+    assert.equal(two.status, 422, 'parts are for jobs over more than a day');
     assert.equal((await fund(h, j.body.id, cust)).webhook.body.outcome, 'funded');
   });
 });

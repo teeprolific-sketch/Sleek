@@ -90,19 +90,6 @@ export const OPS: Record<string, OpDef> = {
       );
     },
   },
-  'market.decide': {
-    perm: 'verify.decide',
-    run: (a) => {
-      if (!a.passed && (!a.reason || a.reason.trim().length < 5)) return { ok: false, error: 'Give a reason. The artisan is told it.' };
-      return (
-        res(S().recordMarketCheck(a.artisanId, !!a.passed, a.reason, a.by)) ?? {
-          ok: true,
-          summary: `In-person check ${a.passed ? 'passed' : 'not passed'}: ${nameOf(a.artisanId)}`,
-          target: a.artisanId,
-        }
-      );
-    },
-  },
   'guarantor.review': {
     perm: 'verify.decide',
     run: (a) => {

@@ -1,4 +1,4 @@
-import { overlaps } from './availability';
+import { bookingsClash } from './availability';
 import type { ExtensionRequest, Job } from './types';
 
 /** Artisan asks for more time; the customer approves. Extensions must not collide with the worker's next job. */
@@ -30,7 +30,7 @@ export function extensionClashes(job: Job, extraMinutes: number, otherJobs: Job[
   const w = extendedWindow(job, extraMinutes);
   const worker = job.workerId ?? job.artisanId;
   return otherJobs.some(
-    (o) => o.id !== job.id && o.artisanId === job.artisanId && (o.workerId ?? o.artisanId) === worker && ['funded', 'in_progress', 'proof_submitted'].includes(o.status) && overlaps(o.window, w),
+    (o) => o.id !== job.id && o.artisanId === job.artisanId && (o.workerId ?? o.artisanId) === worker && ['funded', 'in_progress', 'proof_submitted'].includes(o.status) && bookingsClash(o.window, o.days, w, job.days),
   );
 }
 

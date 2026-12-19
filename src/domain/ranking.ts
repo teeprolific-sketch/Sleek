@@ -1,4 +1,3 @@
-import { MARKET_RANK_BOOST } from './marketCheck';
 import { readyForWork } from './activation';
 import { availabilityNow, bookableFor } from './availability';
 import { approvedSkills, bayesianRating, identityVerified, recentViolation } from './trust';
@@ -41,7 +40,6 @@ export function rankScore(a: Artisan, categoryId: string | undefined, now: numbe
   if (a.identity.faceMatchScore) verification += Math.min(4, (a.identity.faceMatchScore - 0.8) * 20);
   if (skill?.status === 'approved' || teamSkill) verification += 10;
   verification += Math.min(4, approvedSkills(a.skills).length);
-  if (a.marketCheck?.status === 'passed') verification += MARKET_RANK_BOOST;
 
   const experience = Math.min(20, Math.log2(1 + s.completedJobs) * 3);
   const rating = s.ratingCount ? (bayesianRating(s.ratingSum, s.ratingCount) / 5) * 25 : 10;

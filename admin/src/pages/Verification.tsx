@@ -97,8 +97,7 @@ const dueLabel = (submittedAt: string) => {
  */
 export function Verification() {
   const s = useStore();
-  const [tab, setTab] = React.useState<'review' | 'market' | 'pending' | 'revoked' | 'confirmed'>('review');
-  const [failCheck, setFailCheck] = React.useState<string | null>(null);
+  const [tab, setTab] = React.useState<'review' | 'pending' | 'revoked' | 'confirmed'>('review');
   const [revoke, setRevoke] = React.useState<AuditItem | null>(null);
   const [open, setOpenItem] = React.useState<ReviewItem | null>(null);
   const [watched, setWatched] = React.useState<Record<string, boolean>>({});
@@ -120,7 +119,6 @@ export function Verification() {
     }
   }
   queue.sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
-  const marketChecks = s.artisans.filter((a) => a.marketCheck?.status === 'booked').sort((a, b) => a.marketCheck!.slot.localeCompare(b.marketCheck!.slot));
   const overdue = queue.filter((q) => reviewHoursLeft(q.submittedAt) <= 0).length;
 
   // ---- audit (after automatic identity checks) ----
@@ -164,7 +162,6 @@ export function Verification() {
             onChange={setTab}
             options={[
               { value: 'review', label: `Review before work (${queue.length}${overdue ? `, ${overdue} overdue` : ''})` },
-              { value: 'market', label: `In-person checks (${marketChecks.length})` },
               { value: 'pending', label: `Identity audit (${count('pending')})` },
               { value: 'revoked', label: `Revoked (${count('revoked')})` },
               { value: 'confirmed', label: `Confirmed (${count('confirmed')})` },
@@ -218,52 +215,6 @@ export function Verification() {
               </tbody>
             </table>
             {!queue.length ? <Empty>Nothing waiting. New proof-of-work photos and guarantor live checks show up here.</Empty> : null}
-          </div>
-        ) : tab === 'market' ? (
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Artisan</th>
-                  <th>Where</th>
-                  <th>Booked for</th>
-                  <th style={{ textAlign: 'right' }}>Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {marketChecks.map((a) => {
-                  const p = a.marketCheck!.place;
-                  return (
-                    <tr key={a.id}>
-                      <td>
-                        <div className="cellname">{a.name}</div>
-                        <div className="tiny muted">
-                          {a.businessName ?? a.accountType} · {a.skills.filter((k) => k.status === 'approved').map((k) => category(k.categoryId).name).join(', ')}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="small">{p?.name ?? 'Their workshop'}</div>
-                        <div className="tiny muted">{p?.area}</div>
-                      </td>
-                      <td className="small muted">{when(a.marketCheck!.slot)}</td>
-                      <td style={{ textAlign: 'right' }}>
-                        <Gate perm="verify.decide">
-                          <div className="row" style={{ justifyContent: 'flex-end' }}>
-                            <Btn sm kind="good" onClick={() => done(runOp('market.decide', { artisanId: a.id, passed: true }), 'Market Verified badge added')}>
-                              Passed
-                            </Btn>
-                            <Btn sm kind="danger" onClick={() => setFailCheck(a.id)}>
-                              Not passed
-                            </Btn>
-                          </div>
-                        </Gate>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!marketChecks.length ? <Empty>No in-person checks booked. Lagos artisans book a 30-minute check at a Sleek hub; the agent records the result here.</Empty> : null}
           </div>
         ) : (
           <div className="tablewrap">
@@ -402,21 +353,6 @@ export function Verification() {
               setReject(null);
               setOpen(null);
             }
-            return r;
-          }}
-        />
-      ) : null}
-
-      {failCheck ? (
-        <ReasonModal
-          title="Check not passed?"
-          body="The artisan is told this reason and can book again in 30 days."
-          confirm="Record result"
-          danger
-          onCancel={() => setFailCheck(null)}
-          onConfirm={(reason) => {
-            const r = done(runOp('market.decide', { artisanId: failCheck, passed: false, reason }), 'Result recorded');
-            if (r.ok) setFailCheck(null);
             return r;
           }}
         />

@@ -24,7 +24,6 @@ export default function EscrowPayment() {
   const artisan = useStore((s) => s.artisans.find((a) => a.id === job?.artisanId));
   const fundEscrow = useStore((s) => s.fundEscrow);
   const payNextPart = useStore((s) => s.payNextPart);
-  const partCfg = useStore((s) => s.platformConfig?.partPay);
   const [parts, setParts] = useState<PartCount>(1);
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [loading, setLoading] = useState(false);
@@ -35,7 +34,7 @@ export default function EscrowPayment() {
   const credit = creditFor(job);
   const creditFee = (job.fees ?? []).find((f) => f.credit && (f.status === 'held' || f.status === 'released'));
   const total = amountToFund(job);
-  const options = planOptions(total, partCfg);
+  const options = planOptions(job);
   const nextMode = next === '1' && canPayNextPart(job);
   const due = nextDuePart(job);
   const split = splitParts(total, parts);

@@ -119,19 +119,6 @@ function artisan(
   };
 }
 
-/** Demo: Lagos pros who passed the in-person check (an agent visited their shop or workshop). */
-const MARKET_PASSED: Record<string, { name: string; area: string }> = {
-  art_autofix: { name: 'Workshop 7, Ladipo Auto Market', area: 'Mushin' },
-  art_homecare: { name: 'Homecare office, Allen Avenue', area: 'Ikeja' },
-  art_chioma: { name: 'Salon, Tejuosho Market', area: 'Yaba' },
-  art_kelechi: { name: 'Workshop, Herbert Macaulay Way', area: 'Yaba' },
-  art_musa: { name: 'Plumbing store, Ojuelegba Road', area: 'Surulere' },
-};
-export function withMarketChecks(list: Artisan[]): Artisan[] {
-  const tomorrow = new Date(Date.now() + DAY);
-  tomorrow.setHours(11, 0, 0, 0);
-  return list.map((a) => (a.id === 'art_femi' ? { ...a, marketCheck: { place: { name: 'Shop 22, Computer Village', area: 'Ikeja' }, slot: tomorrow.toISOString(), status: 'booked' as const, bookedAt: iso(Date.now() - DAY) } } : MARKET_PASSED[a.id] ? { ...a, marketCheck: { place: MARKET_PASSED[a.id], slot: iso(Date.now() - 40 * DAY), status: 'passed' as const, bookedAt: iso(Date.now() - 45 * DAY), checkedAt: iso(Date.now() - 40 * DAY), checkedBy: 'Sleek agent' } } : a));
-}
 
 const worker = (id: string, name: string, skills: SkillVerification[], color: string): Worker => ({
   id,

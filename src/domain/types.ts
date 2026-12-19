@@ -62,6 +62,11 @@ export interface JobFee {
   upfront?: boolean;
   /** Taken off the job price if the customer goes ahead. */
   credit?: boolean;
+  /** First reply from the artisan after the fee was paid (stops the 6-hour refund clock). */
+  engagedAt?: ISODate;
+  /** Customer cancelled while the fee was protected: half back to them, half kept by the artisan. */
+  keptByArtisan?: number;
+  refundedAmount?: number;
 }
 
 export type AuthProvider = 'phone' | 'google' | 'apple' | 'email';
@@ -386,8 +391,6 @@ export interface Artisan {
   fees?: Record<ID, TradeFees>;
   authProvider?: AuthProvider;
   guarantor?: Guarantor;
-  /** In-person "Market Verified" check at a Sleek hub (Lagos first). Optional. */
-  marketCheck?: MarketCheck;
   /** Set when every onboarding check has passed; the dashboard opens only then. */
   activatedAt?: ISODate;
   consents?: PolicyConsent[];
@@ -592,8 +595,6 @@ export interface PlatformConfig {
   tradeFeeTypes?: Record<ID, FeeType>;
   /** Most an artisan can charge before work, per fee type (naira). */
   feeCaps?: Partial<Record<FeeType, number>>;
-  /** Smallest amount that can be paid in 2 or 3 parts (naira). */
-  partPay?: { twoFrom: number; threeFrom: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -1058,16 +1059,3 @@ export interface LedgerEntry {
   note: string;
 }
 
-/** An in-person check at a Sleek hub inside a market (see domain/marketCheck). */
-export interface MarketCheck {
-  /** The artisan's own shop, stall or workshop, where the agent visits. */
-  place: { name: string; area: string };
-  /** Booked session start. */
-  slot: ISODate;
-  status: 'booked' | 'passed' | 'failed' | 'missed';
-  bookedAt: ISODate;
-  checkedAt?: ISODate;
-  /** Sleek agent who ran the check. */
-  checkedBy?: string;
-  note?: string;
-}

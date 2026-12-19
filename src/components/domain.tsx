@@ -46,7 +46,6 @@ export function AvailabilityPill({ state }: { state: AvailabilityState }) {
 
 const BADGE_ICON: Record<Badge['kind'], string> = {
   identity: 'finger-print-outline',
-  market: 'storefront',
   skill: 'ribbon-outline',
   trusted: 'shield-checkmark',
   team: 'people-outline',
@@ -59,7 +58,7 @@ export function BadgeRow({ artisan, limit, only }: { artisan: Artisan; limit?: n
   return (
     <Row wrap gap={6}>
       {shown.map((b) => (
-        <Pill key={b.label} label={b.label} icon={BADGE_ICON[b.kind]} tone={b.kind === 'trusted' || b.kind === 'market' ? 'success' : b.kind === 'identity' ? 'primary' : 'info'} />
+        <Pill key={b.label} label={b.label} icon={BADGE_ICON[b.kind]} tone={b.kind === 'trusted' ? 'success' : b.kind === 'identity' ? 'primary' : 'info'} />
       ))}
     </Row>
   );

@@ -5,7 +5,7 @@ import type { Artisan, IdentityVerification, SkillVerification } from './types';
  * artisan cancellations and chat rule violations pull it down.
  */
 
-export type BadgeKind = 'identity' | 'market' | 'skill' | 'trusted' | 'team' | 'agency';
+export type BadgeKind = 'identity' | 'skill' | 'trusted' | 'team' | 'agency';
 
 export interface Badge {
   kind: BadgeKind;
@@ -41,7 +41,6 @@ export function trustScore(a: Artisan, now: number): number {
   const s = a.stats;
   let score = 0;
   if (identityVerified(a.identity)) score += 30;
-  if (a.marketCheck?.status === 'passed') score += 5;
   score += Math.min(15, approvedSkills(a.skills).length * 5);
   score += Math.min(25, Math.log2(1 + s.completedJobs) * 4);
   if (s.ratingCount) score += (bayesianRating(s.ratingSum, s.ratingCount) / 5) * 20;
@@ -71,7 +70,6 @@ export function isTrusted(a: Artisan, now: number): boolean {
 export function badgesFor(a: Artisan, now: number, categoryName: (id: string) => string): Badge[] {
   const out: Badge[] = [];
   if (identityVerified(a.identity)) out.push({ kind: 'identity', label: 'Identity Verified' });
-  if (a.marketCheck?.status === 'passed') out.push({ kind: 'market', label: 'Market Verified' });
   for (const s of approvedSkills(a.skills)) out.push({ kind: 'skill', label: `${categoryName(s.categoryId)} Verified`, categoryId: s.categoryId });
   if (isTrusted(a, now)) out.push({ kind: 'trusted', label: 'Trusted' });
   if (a.accountType === 'team') out.push({ kind: 'team', label: `Team · ${a.workers.filter((w) => w.active).length} workers` });

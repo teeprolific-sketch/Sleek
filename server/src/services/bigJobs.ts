@@ -9,10 +9,10 @@ import type { PoolClient } from 'pg';
 import { category } from '../../../src/data/categories';
 import { freeWorkersFor, workerFreeFor } from '../../../src/domain/availability';
 import * as Esc from '../../../src/domain/escrow';
-import { bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, FEE_LABEL, FEE_LINE, feeReleasable, requestExpired, ruleError } from '../../../src/domain/fees';
+import { bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, ENGAGE_HOURS, FEE_LABEL, FEE_LINE, type FeeCloseBy, feeOnClose, feeReleasable, requestExpired, ruleError, STALE_DAYS } from '../../../src/domain/fees';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../../../src/domain/longJob';
 import { moderateMessage } from '../../../src/domain/moderation';
-import { canAskNextPart, canPayNextPart, DEFAULT_PART_PAY, heldPart, nextDuePart } from '../../../src/domain/payPlan';
+import { canAskNextPart, canPayNextPart, heldPart, nextDuePart } from '../../../src/domain/payPlan';
 import { isTrusted } from '../../../src/domain/trust';
 import type { Artisan, CapturedMedia, DayUpdate, FeeRule, FeeType, Job, JobFee, PlatformConfig, RequestKind, TradeFees } from '../../../src/domain/types';
 import type { Session } from '../auth';
@@ -41,23 +41,21 @@ function partyOf(job: Job, s: Session): 'customer' | 'artisan' {
 // ---------------------------------------------------------------------------
 export interface BigJobConfig {
   feeCaps: Record<FeeType, number>;
-  partPay: NonNullable<PlatformConfig['partPay']>;
 }
 
 export async function bigJobConfig(deps: Deps, c?: PoolClient): Promise<BigJobConfig> {
-  const rows = await deps.db.query<{ key: string; value: unknown }>("SELECT key, value FROM config_settings WHERE key IN ('fee_caps', 'part_pay')", [], c);
+  const rows = await deps.db.query<{ key: string; value: unknown }>("SELECT key, value FROM config_settings WHERE key = 'fee_caps'", [], c);
   const v = (k: string) => rows.find((r) => r.key === k)?.value as Record<string, number> | undefined;
-  return { feeCaps: { ...DEFAULT_FEE_CAPS, ...v('fee_caps') }, partPay: { ...DEFAULT_PART_PAY, ...v('part_pay') } as BigJobConfig['partPay'] };
+  return { feeCaps: { ...DEFAULT_FEE_CAPS, ...v('fee_caps') } };
 }
 
-export async function setBigJobConfig(deps: Deps, s: Session, patch: { feeCaps?: Partial<Record<FeeType, number>>; partPay?: { twoFrom: number; threeFrom: number } }, reason: string) {
+export async function setBigJobConfig(deps: Deps, s: Session, patch: { feeCaps?: Partial<Record<FeeType, number>> }, reason: string) {
   if (s.role !== 'admin') throw forbidden();
   if (!reason.trim()) throw badRequest('Give a reason for the change.');
   if (patch.feeCaps && Object.values(patch.feeCaps).some((n) => !(Number.isSafeInteger(n) && n! >= 500))) throw badRequest('Each fee limit must be at least ₦500.');
-  if (patch.partPay && !(patch.partPay.twoFrom >= 10_000 && patch.partPay.threeFrom >= patch.partPay.twoFrom)) throw badRequest('Paying in 3 parts must start at or above paying in 2 parts (and at least ₦10,000).');
   return deps.db.tx(async (c) => {
     const cur = await bigJobConfig(deps, c);
-    const next = { fee_caps: patch.feeCaps ? { ...cur.feeCaps, ...patch.feeCaps } : undefined, part_pay: patch.partPay };
+    const next = { fee_caps: patch.feeCaps ? { ...cur.feeCaps, ...patch.feeCaps } : undefined };
     for (const [key, value] of Object.entries(next)) {
       if (!value) continue;
       const [row] = await deps.db.query<{ version: number }>(
@@ -172,10 +170,12 @@ export async function releaseFeeInTx(deps: Deps, c: PoolClient, job: Job, feeId:
   await notify(deps, job.artisanId, `${FEE_LABEL[f.type]} released`, `${naira(toArtisan)} for “${job.title}” is in your earnings.`, '/earnings', c);
 }
 
-/** The artisan replied in the chat: a paid booking fee becomes theirs. */
+/** The artisan's first reply after the fee was paid stops the 6-hour refund clock (the fee stays protected). */
 export async function engagedInTx(deps: Deps, c: PoolClient, job: Job) {
   const b = bookingFeeOf(job);
-  if (b && feeReleasable(b, 'engaged')) await releaseFeeInTx(deps, c, job, b.id, 'artisan replied');
+  if (!b || b.status !== 'held' || b.engagedAt) return;
+  job.fees = job.fees!.map((x) => (x.id === b.id ? { ...x, engagedAt: iso(deps) } : x));
+  await saveJob(deps, job, c);
 }
 
 /** Price agreed: a paid booking fee or upfront inspection / consultation has done its job. */
@@ -198,14 +198,38 @@ export async function markFeeDone(deps: Deps, s: Session, jobId: string, feeId: 
   });
 }
 
-/** A job closes before work: refund every fee still held (released fees are the artisan's). */
-export function heldFeeRefunds(job: Job, why: string, at: string): Refund[] {
-  const out = (job.fees ?? []).filter((f) => f.status === 'held' && f.reference).map((f) => ({ chargeRef: f.reference!, amount: f.amount, targetId: job.id, reason: why }));
-  job.fees = (job.fees ?? []).map((f) => (f.status === 'held' ? { ...f, status: 'refunded' as const, refundedAt: at } : f)).filter((f) => f.status !== 'unpaid' && f.status !== 'negotiating');
+/**
+ * A job closes before work with fees still protected (released fees are the artisan's).
+ * Artisan declines, cancels or never replies: all back. Customer no longer needs it: half back, half to the artisan.
+ * Mutates the job (caller saves) and returns the refunds to run after the transaction.
+ */
+export async function closeFeesInTx(deps: Deps, c: PoolClient, job: Job, why: string, by: FeeCloseBy): Promise<Refund[]> {
+  const out: Refund[] = [];
+  const at = iso(deps);
+  const fees: JobFee[] = [];
+  for (const f of job.fees ?? []) {
+    if (f.status === 'unpaid' || f.status === 'negotiating') continue;
+    if (f.status !== 'held') {
+      fees.push(f);
+      continue;
+    }
+    const { refund, kept } = feeOnClose(f, by);
+    if (refund > 0 && f.reference) out.push({ chargeRef: f.reference, amount: refund, targetId: job.id, reason: why });
+    let money: Partial<JobFee> = {};
+    if (kept > 0) {
+      const split = await recordLine(deps, c, { sourceType: 'job', sourceId: `${job.id}:${f.id}:kept`, lineType: FEE_LINE[f.type], grossNaira: kept, payeeId: job.artisanId });
+      const toArtisan = split ? split.artisanShare / 100 : kept;
+      money = { keptByArtisan: kept, toArtisan, commission: split ? split.sleekCommission / 100 : 0 };
+      await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'fee_release', $4, $5) ON CONFLICT DO NOTHING", [newId('led'), job.artisanId, job.id, toArtisan, `Half of the ${FEE_LABEL[f.type].toLowerCase()} (customer cancelled): ${job.title}`], c);
+      await notify(deps, job.artisanId, `Half of your ${FEE_LABEL[f.type].toLowerCase()} is yours`, `The customer cancelled “${job.title}”. ${naira(toArtisan)} is in your earnings for the time you set aside.`, '/earnings', c);
+    }
+    fees.push({ ...f, status: 'refunded', refundedAt: at, refundedAmount: refund, ...money });
+  }
+  job.fees = fees;
   return out;
 }
 
-/** Scheduler: a paid booking fee with no reply from the artisan in 24 hours is refunded and the request closes. */
+/** Scheduler: a paid fee with no reply in 6 hours (all back) or no price agreed in 7 days (half back) closes the request. */
 export async function expireUnansweredFees(deps: Deps): Promise<{ ids: string[]; refunds: Refund[] }> {
   const rows = await deps.db.query<{ id: string }>("SELECT id FROM jobs WHERE status = 'requested' AND data ? 'fees'");
   const ids: string[] = [];
@@ -213,13 +237,14 @@ export async function expireUnansweredFees(deps: Deps): Promise<{ ids: string[];
   for (const { id } of rows) {
     await deps.db.tx(async (c) => {
       const job = await getJob(deps, id, c, true);
-      if (requestExpired(job, deps.now()) !== 'no_reply') return;
-      refunds.push(...heldFeeRefunds(job, 'No reply within 24 hours', iso(deps)));
+      const why = requestExpired(job, deps.now());
+      if (why !== 'no_reply' && why !== 'stale') return;
+      refunds.push(...(await closeFeesInTx(deps, c, job, why === 'no_reply' ? `No reply within ${ENGAGE_HOURS} hours` : `No price agreed within ${STALE_DAYS} days`, why)));
       job.status = 'cancelled';
-      addTimeline(deps, job, 'Closed: the artisan didn’t reply within 24 hours', 'system');
+      addTimeline(deps, job, why === 'no_reply' ? `Closed: the artisan didn’t reply within ${ENGAGE_HOURS} hours` : `Closed: no price agreed within ${STALE_DAYS} days`, 'system');
       await saveJob(deps, job, c);
-      await systemMessage(deps, id, 'The artisan didn’t reply within 24 hours. Your fee is being refunded in full.', c);
-      await notify(deps, job.customerId, 'Fee refunded', `No reply on “${job.title}”, so your fee is on its way back. Try another pro.`, `/job/${id}`, c);
+      await systemMessage(deps, id, why === 'no_reply' ? `The artisan didn’t reply within ${ENGAGE_HOURS} hours. Your fee is being refunded in full.` : `No price was agreed within ${STALE_DAYS} days, so the request has closed. Half of your fee comes back; half goes to the artisan for the time they set aside.`, c);
+      await notify(deps, job.customerId, 'Request closed', why === 'no_reply' ? `No reply on “${job.title}”, so your fee is on its way back in full. Try another pro.` : `“${job.title}” closed with no price agreed. Half of your fee is on its way back.`, `/job/${id}`, c);
       ids.push(id);
     });
   }
@@ -240,7 +265,7 @@ export async function setJobDays(deps: Deps, s: Session, jobId: string, days: nu
     if (job.status !== 'requested' && job.status !== 'price_agreed') throw ruleViolation('Set the days before the customer pays.', 'too_late');
     const win = windowForDays(firstDay(job.window, jobDays(job)), days);
     const others = (await capacityJobs(deps, [artisan.id], c)).filter((j) => j.id !== jobId);
-    const free = artisan.accountType !== 'individual' && artisan.workers.length ? freeWorkersFor(others, artisan, job.categoryId, win).length > 0 : workerFreeFor(others, artisan, artisan.id, win);
+    const free = artisan.accountType !== 'individual' && artisan.workers.length ? freeWorkersFor(others, artisan, job.categoryId, win, days).length > 0 : workerFreeFor(others, artisan, artisan.id, win, days);
     if (!free) throw ruleViolation(`You have another booking within those ${days} days. Move the start or take fewer days.`, 'not_bookable');
     job.days = days > 1 ? days : undefined;
     job.window = win;

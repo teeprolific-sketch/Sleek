@@ -384,7 +384,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.get('/v1/admin/config/big-jobs', ADM, async () => big.bigJobConfig(deps));
   app.put('/v1/admin/config/big-jobs', ADM, async (req) => {
     const naira = z.number().int().min(0);
-    const b = P(z.object({ feeCaps: z.object({ booking: naira, inspection: naira, consultancy: naira }).partial().optional(), partPay: z.object({ twoFrom: naira, threeFrom: naira }).optional(), reason: z.string().min(3).max(500) }), req.body);
+    const b = P(z.object({ feeCaps: z.object({ booking: naira, inspection: naira, consultancy: naira }).partial().optional(), reason: z.string().min(3).max(500) }), req.body);
     return big.setBigJobConfig(deps, sess(req), b, b.reason);
   });
   app.get('/v1/admin/verifications', ADM, async (req) => admin.verificationQueue(deps, sess(req)));

@@ -15,7 +15,7 @@ import { canStart, canSubmitProof, isLocationDisclosed, quoteCancellation } from
 import { amountToFund } from '../../domain/payPlan';
 import { PayPartsCard, WorkDaysCard } from '../../components/bigJobs';
 import { ContactCard } from '../../components/ContactCard';
-import { FEE_LABEL } from '../../domain/fees';
+import { FEE_LABEL, feeCancelNote } from '../../domain/fees';
 import { canRequestExtension, EXTENSION_OPTIONS_MIN, pendingExtension } from '../../domain/extensions';
 import { PROTECTION_DAYS, protectionCover, protectionEligible, protectionWindow } from '../../domain/protection';
 import { canMarkEnRoute } from '../../domain/timeline';
@@ -47,7 +47,7 @@ export default function JobDetail() {
   const [extReason, setExtReason] = useState('');
   const [showExt, setShowExt] = useState(false);
 
-  const freeWorkers = useMemo(() => (job && artisan ? freeWorkersFor(jobs.filter((j) => j.id !== job.id), artisan, job.categoryId, job.window) : []), [jobs, job, artisan]);
+  const freeWorkers = useMemo(() => (job && artisan ? freeWorkersFor(jobs.filter((j) => j.id !== job.id), artisan, job.categoryId, job.window, job.days) : []), [jobs, job, artisan]);
 
   if (!job || !artisan || !customer) return <Screen title="Job">{<Txt>Not found.</Txt>}</Screen>;
   const party: 'customer' | 'artisan' = session.userId === job.customerId ? 'customer' : 'artisan';
@@ -66,9 +66,13 @@ export default function JobDetail() {
   const run = (r: { ok: boolean; error?: string }) => {
     if (!r.ok) showMessage('Not possible', r.error);
   };
+  const artisanFirst = artisan.businessName ?? artisan.name.split(' ')[0];
+  const feeNote = party === 'customer' ? feeCancelNote(job, artisanFirst) : (job.fees ?? []).some((f) => f.status === 'held') ? 'The customer gets the fee back in full.' : null;
+  // Before payment for the work, the only money involved is the fee.
+  const cancelText = feeNote ? (job.escrow.state === 'none' ? feeNote : `${quote.summary} ${feeNote}`) : quote.summary;
   const doCancel = () => {
     if (reason.trim().length < 4) return showMessage('Add a reason', 'Tell the other side briefly why you are cancelling.');
-    confirmAction('Cancel this job?', quote.summary, 'Cancel job', () => {
+    confirmAction('Cancel this job?', cancelText, 'Cancel job', () => {
       run(actions.cancelJob(job.id, reason.trim()));
       setShowCancel(false);
     }, true);
@@ -356,7 +360,7 @@ export default function JobDetail() {
           {showCancel ? (
             <Card>
               <Txt v="small" muted style={{ marginBottom: space.sm }}>
-                {quote.summary}
+                {cancelText}
               </Txt>
               <Field placeholder="Reason" value={reason} onChangeText={setReason} />
               {party === 'artisan' && job.status === 'requested' ? (

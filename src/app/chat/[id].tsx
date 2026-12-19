@@ -14,7 +14,8 @@ import { matchedTotal, matchMaterials } from '../../domain/materialsMatch';
 import { moderateMessage } from '../../domain/moderation';
 import { canAccept, latestPending, validateAmount } from '../../domain/pricePool';
 import { PriceGuide } from '../../components/PriceGuide';
-import { bookingFeeOf, chatOpen, FEE_HELP, FEE_LABEL, kindLabel, tradeFees } from '../../domain/fees';
+import { PriceCheckCard, PriceCheckPopup } from '../../components/PriceCheck';
+import { ACCEPT_HOURS, bookingFeeOf, chatOpen, FEE_HELP, FEE_LABEL, kindLabel, tradeFees } from '../../domain/fees';
 import { latestPending as latestFeeOffer, canAccept as canAcceptFee } from '../../domain/pricePool';
 import { VoiceChip } from '../../components/VoiceNote';
 import type { JobFee } from '../../domain/types';
@@ -134,6 +135,7 @@ export default function Chat() {
       <RequestGate job={job} party={party} other={other} />
       {chatOpen(job) ? <FeesBar job={job} party={party} /> : null}
       {chatOpen(job) ? <PricePoolPanel job={job} party={party} /> : null}
+      <PriceCheckPopup job={job} party={party} other={other} />
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={8}>
         <FlatList
@@ -142,7 +144,7 @@ export default function Chat() {
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: space.md, gap: space.sm }}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
-          renderItem={({ item }) => <Bubble m={item} mine={item.from === party} job={job} queuedLabel={(item as { queued?: boolean }).queued ? t('chat.queued') : undefined} />}
+          renderItem={({ item }) => <Bubble m={item} mine={item.from === party} party={party} job={job} queuedLabel={(item as { queued?: boolean }).queued ? t('chat.queued') : undefined} />}
           initialNumToRender={20}
           windowSize={7}
         />
@@ -216,8 +218,9 @@ export default function Chat() {
   );
 }
 
-function Bubble({ m, mine, job, queuedLabel }: { m: ChatMessage; mine: boolean; job: Job; queuedLabel?: string }) {
+function Bubble({ m, mine, party, job, queuedLabel }: { m: ChatMessage; mine: boolean; party: 'customer' | 'artisan'; job: Job; queuedLabel?: string }) {
   const { c } = useTheme();
+  if (m.kind === 'price_check' && m.priceCheck) return <PriceCheckCard m={m} party={party} />;
   if (m.kind === 'system') {
     return (
       <View style={{ alignSelf: 'center', maxWidth: '92%', backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space.sm, flexDirection: 'row', gap: 6 }}>
@@ -312,8 +315,9 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
     setError(null);
     setAmount('');
   };
+  const over = useStore((s) => (party === 'customer' && pending ? s.messages.find((m) => m.jobId === job.id && m.kind === 'price_check' && m.priceCheck && pending.amount >= m.priceCheck.amount * 0.9 && pending.amount > m.priceCheck.high * 1.1)?.priceCheck : undefined));
   const accept = () =>
-    confirmAction('Lock this price?', `${naira(pending!.amount)} will be permanently locked for this job. ${party === 'customer' ? 'You’ll then pay it into Sleek Protect Pay.' : 'The customer will then pay it into Sleek Protect Pay.'}`, 'Accept & lock', () => {
+    confirmAction(over ? 'Above the usual price' : 'Lock this price?', `${over ? `Most people pay ${naira(over.low)} – ${naira(over.high)} for this. ` : ''}${naira(pending!.amount)} will be permanently locked for this job. ${party === 'customer' ? 'You’ll then pay it into Sleek Protect Pay.' : 'The customer will then pay it into Sleek Protect Pay.'}`, 'Accept & lock', () => {
       const r = acceptPrice(job.id);
       if (!r.ok) showMessage('Could not accept', r.error);
     });
@@ -434,7 +438,7 @@ function RequestGate({ job, party, other }: { job: Job; party: 'customer' | 'art
             </Txt>
           </Row>
           <Txt v="small" muted>
-            {b ? `Once they accept, you pay their ${naira(b.amount)} ${bl} and the chat opens.` : 'Once they accept, the chat opens. Nothing to pay first.'} Requests not accepted within 24 hours close automatically.
+            {b ? `Once they accept, you pay their ${naira(b.amount)} ${bl} and the chat opens.` : 'Once they accept, the chat opens. Nothing to pay first.'} Requests not accepted within {ACCEPT_HOURS} hours close automatically.
           </Txt>
         </View>
       );

@@ -8,7 +8,7 @@ import { naira } from '../utils/format';
 import { Icon, Row, Txt } from './ui';
 
 /** "Typical price for Plumber in Yaba, Lagos: ₦15,000 – ₦30,000 (most around ₦20,000)". */
-export function PriceGuide({ categoryId, city, area, offer, compact }: { categoryId: string; city: string; area?: string; offer?: number; compact?: boolean }) {
+export function PriceGuide({ categoryId, city, area, offer, compact, plain, from }: { categoryId: string; city: string; area?: string; offer?: number; compact?: boolean; plain?: boolean; from?: { name: string; amount?: number } }) {
   const { c } = useTheme();
   const artisans = useStore((s) => s.artisans);
   const jobs = useStore((s) => s.jobs);
@@ -20,6 +20,32 @@ export function PriceGuide({ categoryId, city, area, offer, compact }: { categor
       <Txt v="tiny" muted>
         Typical in {r.scope === 'rough' ? city : r.place}: {naira(r.low)} – {naira(r.high)}
       </Txt>
+    );
+  }
+  if (plain) {
+    return (
+      <View style={{ backgroundColor: c.card, borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: c.border }}>
+        <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>
+            <Txt v="tiny" muted style={{ fontWeight: '700', letterSpacing: 0.6 }}>
+              USUAL PRICE{r.scope === 'rough' ? '' : ` · ${r.place.toUpperCase()}`}
+            </Txt>
+            <Txt v="h2" style={{ marginTop: 2 }}>
+              {naira(r.low)} – {naira(r.high)}
+            </Txt>
+            <Txt v="small" muted>
+              {cat.name}
+              {from?.amount ? ` · ${from.name} from ${naira(from.amount)}` : ''}
+            </Txt>
+          </View>
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.successSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="shield-checkmark" size={18} color={c.success} />
+          </View>
+        </Row>
+        <Txt v="tiny" muted style={{ marginTop: 8 }}>
+          {r.scope === 'rough' ? 'A rough guide for now. ' : ''}If a price goes well above this, Sleek tells you.
+        </Txt>
+      </View>
     );
   }
   // Position of the typical price (and the offer) on the bar.

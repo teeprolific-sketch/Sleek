@@ -9,10 +9,12 @@ import type { Artisan, FeeRule, FeeType, Job, JobFee, RequestKind, TradeFees } f
  * - Booking fee: the usual fee before work, set by the artisan per kind of request.
  *   The customer pays it after the artisan accepts and before the chat opens. It
  *   stays protected until the price is agreed:
- *     · the artisan, team or agency doesn't reply within 6 hours → full refund;
+ *     · the artisan, team or agency doesn't reply within 3 hours → full refund;
  *     · the artisan declines or cancels → full refund;
- *     · the customer no longer needs the job → half back, half to the artisan
- *       for the time they set aside (the customer is told why).
+ *     · the customer changes their mind within 3 hours of paying → full refund
+ *       (even if the artisan already replied);
+ *     · after that, the customer no longer needs the job → half back, half to
+ *       the artisan for the time they set aside (the customer is told why).
  *   The same rules apply to an inspection or consultation fee paid before work.
  * - Inspection / consultancy fee: requested by the artisan inside the chat when
  *   the problem needs it (Sleek AI suggests when). Agreed in the price pool like
@@ -32,9 +34,11 @@ export const FEE_HELP: Record<FeeType, string> = {
   inspection: 'For the artisan to come and see the problem before quoting.',
 };
 /** A request the artisan never accepts closes after this long. */
-export const ACCEPT_HOURS = 24;
+export const ACCEPT_HOURS = 3;
 /** A paid fee is refunded in full if the artisan doesn't reply within this many hours. */
-export const ENGAGE_HOURS = 6;
+export const ENGAGE_HOURS = 3;
+/** The customer can change their mind for a full refund within this many hours of paying a fee. */
+export const FREE_CANCEL_HOURS = 3;
 /** A request with a paid fee but no agreed price closes after this many days (as if the customer walked away). */
 export const STALE_DAYS = 7;
 /** Share of a protected fee returned when the customer no longer needs the job. */
@@ -145,7 +149,7 @@ export function suggestFee(categoryId: string, description: string, tradeFeeType
 /**
  * Booking fee: released once the price is agreed (the job is going ahead).
  * Inspection / consultation: when marked done; an upfront one also once the price is agreed (it must have happened).
- * A reply from the artisan only stops the 6-hour refund clock.
+ * A reply from the artisan only stops the 3-hour refund clock.
  */
 export function feeReleasable(fee: JobFee, event: 'engaged' | 'done' | 'price_agreed'): boolean {
   if (fee.status !== 'held') return false;
@@ -156,9 +160,23 @@ export function feeReleasable(fee: JobFee, event: 'engaged' | 'done' | 'price_ag
 /** Who ends a job before work decides what happens to a protected fee. */
 export type FeeCloseBy = 'customer' | 'artisan' | 'no_reply' | 'stale';
 
+/** Is the customer still inside the free change-of-mind window for this fee? */
+export function inFreeCancel(fee: Pick<JobFee, 'paidAt'>, now: number): boolean {
+  return !!fee.paidAt && now - new Date(fee.paidAt).getTime() <= FREE_CANCEL_HOURS * 3_600_000;
+}
+
+/** Hours and minutes left in the free change-of-mind window ("2h 15m"), or null once it's over. */
+export function freeCancelLeft(fee: Pick<JobFee, 'paidAt'>, now: number): string | null {
+  if (!inFreeCancel(fee, now)) return null;
+  const mins = Math.max(1, Math.ceil((new Date(fee.paidAt!).getTime() + FREE_CANCEL_HOURS * 3_600_000 - now) / 60_000));
+  const h = Math.floor(mins / 60);
+  return h ? `${h}h ${mins % 60}m` : `${mins}m`;
+}
+
 /** Split a protected fee when the job closes before work (naira). */
-export function feeOnClose(fee: Pick<JobFee, 'amount' | 'status'>, by: FeeCloseBy): { refund: number; kept: number } {
+export function feeOnClose(fee: Pick<JobFee, 'amount' | 'status' | 'paidAt'>, by: FeeCloseBy, now: number = Date.now()): { refund: number; kept: number } {
   if (fee.status !== 'held') return { refund: 0, kept: 0 };
+  if (by === 'customer' && inFreeCancel(fee, now)) return { refund: fee.amount, kept: 0 };
   if (by === 'customer' || by === 'stale') {
     const refund = Math.round(fee.amount * CUSTOMER_CANCEL_REFUND);
     return { refund, kept: fee.amount - refund };
@@ -167,11 +185,12 @@ export function feeOnClose(fee: Pick<JobFee, 'amount' | 'status'>, by: FeeCloseB
 }
 
 /** What the customer is told before cancelling with a protected fee (null when nothing is protected). */
-export function feeCancelNote(job: Pick<Job, 'fees'>, artisanFirstName: string): string | null {
+export function feeCancelNote(job: Pick<Job, 'fees'>, artisanFirstName: string, now: number = Date.now()): string | null {
   const f = job.fees?.find((x) => x.status === 'held');
   if (!f) return null;
-  const { refund, kept } = feeOnClose(f, 'customer');
+  const { refund, kept } = feeOnClose(f, 'customer', now);
   const n = (v: number) => `₦${v.toLocaleString('en-NG')}`;
+  if (!kept) return `You’re within ${FREE_CANCEL_HOURS} hours of paying, so all ${n(refund)} of your ${FEE_LABEL[f.type].toLowerCase()} comes back to you.`;
   return `${n(refund)} of your ${FEE_LABEL[f.type].toLowerCase()} comes back to you. ${n(kept)} goes to ${artisanFirstName}: they set this time aside for you and turned other work away.`;
 }
 

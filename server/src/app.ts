@@ -259,7 +259,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   });
   app.get('/v1/me/referrals', U, async (req) => feat.listReferrals(deps, sess(req)));
   app.post('/v1/jobs', { preHandler: auth(['customer']) }, async (req, reply) => {
-    const b = P(z.object({ artisanId: id, categoryId: z.string(), title: z.string().max(80).default(''), description: z.string().min(10).max(1000), window: windowSchema, addressIndex: z.number().int().min(0).default(0), issueMediaIds: z.array(id).max(6).default([]), workerId: id.optional(), requestKind: requestKind.optional(), days: z.number().int().min(1).max(30).optional() }), req.body);
+    const b = P(z.object({ artisanId: id, categoryId: z.string(), title: z.string().max(80).default(''), description: z.string().min(10).max(1000), window: windowSchema, addressIndex: z.number().int().min(0).default(0), issueMediaIds: z.array(id).max(6).default([]), workerId: id.optional(), requestKind: requestKind.optional(), days: z.number().int().min(1).max(365).optional() }), req.body);
     reply.status(201);
     return jobs.createJob(deps, sess(req), b);
   });

@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { Avatar, Banner, Button, Card, Icon, KeyValue, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
-import { bookingFeeOf, ENGAGE_HOURS, FEE_HELP, FEE_LABEL } from '../../domain/fees';
+import { bookingFeeOf, ENGAGE_HOURS, FEE_HELP, FEE_LABEL, FREE_CANCEL_HOURS } from '../../domain/fees';
 import type { PaymentMethod } from '../../services/payments';
 import { useJob, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -57,7 +57,8 @@ export default function PayFee() {
           {fee.upfront || fee.type === 'booking' ? (
             <>
               <KeyValue k={`No reply in ${ENGAGE_HOURS} hours`} v="All back to you" />
-              <KeyValue k="If you no longer need it" v="Half back to you" />
+              <KeyValue k={`Cancel within ${FREE_CANCEL_HOURS} hours`} v="All back to you" />
+              <KeyValue k="Cancel after that" v="Half back to you" />
             </>
           ) : null}
         </View>

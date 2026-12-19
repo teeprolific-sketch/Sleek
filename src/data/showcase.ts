@@ -19,7 +19,7 @@ export const POPULAR_SERVICES: ServiceTile[] = [
   { categoryId: 'cleaner', title: 'House cleaning', photo: 'svc.cleaning', icon: 'sparkles-outline', tint: 'teal' },
   { categoryId: 'tailor', title: 'Tailor', photo: 'svc.tailor', icon: 'cut-outline', tint: 'violet' },
   { categoryId: 'plumber', title: 'Plumber', photo: 'svc.plumber', icon: 'water-outline', tint: 'sky' },
-  { categoryId: 'ac_tech', title: 'AC service', photo: 'svc.ac', icon: 'snow-outline', tint: 'teal' },
+  { categoryId: 'ac_tech', title: 'AC service', photo: 'cat.ac_tech', icon: 'snow-outline', tint: 'teal' },
   { categoryId: 'hair_stylist', title: 'Hair stylist', photo: 'svc.hair', icon: 'color-wand-outline', tint: 'rose' },
   { categoryId: 'painter', title: 'Painter', photo: 'svc.painter', icon: 'color-palette-outline', tint: 'green' },
   { categoryId: 'makeup', title: 'Makeup artist', photo: 'svc.makeup', icon: 'brush-outline', tint: 'rose' },

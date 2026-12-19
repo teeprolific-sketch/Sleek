@@ -1,27 +1,38 @@
 /**
- * Jobs that run over several days (2–3 days, a week or more). The artisan
+ * Jobs that run over several days (2–3 days, weeks, months, up to a year). The artisan
  * confirms how many working days before the customer pays; the days are blocked
  * on their calendar, and they post a short update (note and photo) each day so
  * the customer can follow progress without being on site.
  */
 import type { Job, TimeWindow } from './types';
 
-export const MAX_DAYS = 30;
+/** Longest single job: a year of working days. */
+export const MAX_DAYS = 365;
 const DAY = 86_400_000;
 
 export const DURATION_CHOICES = [
   { days: 1, label: 'Same day' },
   { days: 3, label: '2–3 days' },
   { days: 7, label: 'About a week' },
-  { days: 14, label: 'Longer' },
+  { days: 21, label: '2–4 weeks' },
+  { days: 60, label: '1–3 months' },
+  { days: 180, label: 'Longer' },
 ] as const;
 
 export const jobDays = (job: Pick<Job, 'days'>) => Math.max(1, job.days ?? 1);
+/** "45 days · about 6 weeks" style help for long durations. */
+export function daysLabel(days: number): string {
+  const d = `${days} ${days === 1 ? 'day' : 'days'}`;
+  if (days >= 60) return `${d} · about ${Math.round(days / 30)} months`;
+  if (days >= 14) return `${d} · about ${Math.round(days / 7)} weeks`;
+  return d;
+}
+
 export const isLongJob = (job: Pick<Job, 'days'>) => jobDays(job) > 1;
 
 export function validDays(days: number): string | null {
   if (!Number.isInteger(days) || days < 1) return 'Choose at least 1 day.';
-  if (days > MAX_DAYS) return `Up to ${MAX_DAYS} days. Split longer work into more than one job.`;
+  if (days > MAX_DAYS) return 'Up to a year (365 days). Split longer work into more than one job.';
   return null;
 }
 

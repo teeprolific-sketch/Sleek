@@ -17,7 +17,7 @@ export async function sweep(deps: Deps) {
       const released = await runAutoRelease(deps);
       const expired = await expireUnpaid(deps);
       await expireRequests(deps);
-      // A paid booking fee with no reply from the artisan in 24 hours is refunded.
+      // A paid booking fee with no reply from the artisan in 3 hours is refunded.
       const unanswered = await expireUnansweredFees(deps);
       for (const r of unanswered.refunds) await issueRefund(deps, r.chargeRef, r.amount, r.targetId, r.reason);
       const suspended = await autoSuspendRepeatOffenders(deps);

@@ -5,6 +5,7 @@ import { AvailabilityPill, BadgeRow } from '../../components/domain';
 import { FavouriteButton } from '../../components/jobParts';
 import { ShopAvatar, ShopCover, WorkSlideshow, WorkViewer } from '../../components/shop';
 import { shopTheme } from '../../data/shop';
+import { TradeThumb } from '../../components/kit';
 import { PriceGuide } from '../../components/PriceGuide';
 import { areaDistanceKm } from '../../domain/geo';
 import { Avatar, Banner, Button, Card, Divider, Icon, KeyValue, Pill, Row, Screen, Section, Stars, Stat, Txt } from '../../components/ui';
@@ -141,7 +142,7 @@ export default function ArtisanProfile() {
           <Card key={cid} style={{ marginBottom: space.sm }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Row gap={space.md} style={{ flex: 1 }}>
-                <Icon name={category(cid).icon} color={c.primary} />
+                <TradeThumb categoryId={cid} size={44} radius={10} />
                 <View style={{ flex: 1 }}>
                   <Txt v="bodyStrong">{category(cid).name}</Txt>
                   <Txt v="small" muted>

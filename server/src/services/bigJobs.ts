@@ -213,7 +213,7 @@ export async function closeFeesInTx(deps: Deps, c: PoolClient, job: Job, why: st
       fees.push(f);
       continue;
     }
-    const { refund, kept } = feeOnClose(f, by);
+    const { refund, kept } = feeOnClose(f, by, deps.now());
     if (refund > 0 && f.reference) out.push({ chargeRef: f.reference, amount: refund, targetId: job.id, reason: why });
     let money: Partial<JobFee> = {};
     if (kept > 0) {
@@ -229,7 +229,7 @@ export async function closeFeesInTx(deps: Deps, c: PoolClient, job: Job, why: st
   return out;
 }
 
-/** Scheduler: a paid fee with no reply in 6 hours (all back) or no price agreed in 7 days (half back) closes the request. */
+/** Scheduler: a paid fee with no reply in 3 hours (all back) or no price agreed in 7 days (half back) closes the request. */
 export async function expireUnansweredFees(deps: Deps): Promise<{ ids: string[]; refunds: Refund[] }> {
   const rows = await deps.db.query<{ id: string }>("SELECT id FROM jobs WHERE status = 'requested' AND data ? 'fees'");
   const ids: string[] = [];

@@ -38,7 +38,14 @@ export function bookingsClash(a: TimeWindow, aDays: number | undefined, b: TimeW
   if (!overlaps(a, b, bufferMinutes)) return false; // quick check on the full span
   const as = dailySlots(a, aDays);
   const bs = dailySlots(b, bDays);
-  return as.some((x) => bs.some((y) => overlaps(x, y, bufferMinutes)));
+  // Daily slots repeat at the same time each day, so only the slots of `b` within a day of a slot of `a` can clash.
+  const b0 = t(bs[0].start);
+  return as.some((x) => {
+    const from = Math.floor((t(x.start) - b0) / DAY) - 1;
+    const to = Math.floor((t(x.end) - b0) / DAY) + 1;
+    for (let k = Math.max(0, from); k <= Math.min(bs.length - 1, to); k++) if (overlaps(x, bs[k], bufferMinutes)) return true;
+    return false;
+  });
 }
 
 export function isValidWindow(w: TimeWindow, now: number): string | null {

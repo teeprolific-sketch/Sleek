@@ -34,6 +34,7 @@ import { validateCustomerReview } from '../domain/customerRating';
 import { extensionClashes, pendingExtension, validateExtension } from '../domain/extensions';
 import { DEFAULT_PREFS } from '../domain/matching';
 import { categoryFromLink, DEFAULT_NOTIFICATION_PREFS, shouldPush } from '../domain/notifications';
+import { amountsIn, priceCheck, priceRange } from '../domain/priceGuide';
 import { autoPayoutDue, DEFAULT_SCHEDULE } from '../domain/payouts';
 import { protectionCover, protectionEligible, protectionWindow } from '../domain/protection';
 import { makeReferralCode, referralQualifies, REFERRAL_REWARD, WELCOME_REWARD } from '../domain/referrals';
@@ -109,7 +110,7 @@ import type {
   PolicyConsent,
 } from '../domain/types';
 import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/activation';
-import { bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE_LABEL, FEE_LINE, type FeeCloseBy, feeOnClose, feeReleasable, feeSplit, ENGAGE_HOURS, newUpfrontFee, requestExpired, STALE_DAYS, ruleError, suggestFee, upfrontRule, validateFeeAmount } from '../domain/fees';
+import { ACCEPT_HOURS, bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE_LABEL, FEE_LINE, type FeeCloseBy, feeOnClose, feeReleasable, feeSplit, ENGAGE_HOURS, newUpfrontFee, requestExpired, STALE_DAYS, ruleError, suggestFee, upfrontRule, validateFeeAmount } from '../domain/fees';
 import { amountToFund, canAskNextPart, canPayNextPart, heldPart, makePlan, nextDuePart, type PartCount, planOptions } from '../domain/payPlan';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../domain/longJob';
 import { liveView, sharingActive, validPosition } from '../domain/tracking';
@@ -673,6 +674,22 @@ export const useStore = create<State>()(
       const timeline = (j: Job, label: string, by: Job['timeline'][number]['by']) => [...j.timeline, { at: nowIso(), label, by }];
       const sys = (jobId: ID, text: string, extra: Partial<ChatMessage> = {}) =>
         set((s) => ({ messages: [...s.messages, { id: uid('msg'), jobId, from: 'system', kind: 'system', text, at: nowIso(), ...extra }] }));
+      /**
+       * Sleek price check: when the artisan asks for well above the usual price (in an offer or in a
+       * message), the customer is shown the usual range so they can counter. Once per amount per job.
+       */
+      const checkPrice = (j: Job, amount: number) => {
+        const cu = get().customers.find((x) => x.id === j.customerId);
+        if (!cu || j.status !== 'requested') return;
+        const cat = category(j.categoryId);
+        const pc = priceCheck(priceRange(get().artisans, get().jobs, cat, { city: cu.city, area: cu.area }), amount);
+        if (!pc || get().messages.some((m) => m.jobId === j.id && m.kind === 'price_check' && m.priceCheck?.amount === amount)) return;
+        sys(j.id, `Sleek price check: ${naira(amount)} is above the usual ${naira(pc.low)} – ${naira(pc.high)} for ${cat.name} in ${pc.place}.`, {
+          kind: 'price_check',
+          priceCheck: { amount, low: pc.low, high: pc.high, place: pc.place, trade: cat.name, overPct: pc.overPct },
+        });
+        notify(j.customerId, 'Sleek price check', `${naira(amount)} is above the usual ${naira(pc.low)} – ${naira(pc.high)} for ${cat.name}. You don’t have to accept: you can counter.`, `/chat/${j.id}`, 'job_progress');
+      };
       const notify = (userId: ID, title: string, body: string, link?: string, category?: NotificationCategory) =>
         set((s) => {
           const cat = category ?? categoryFromLink(link, title);
@@ -827,7 +844,8 @@ export const useStore = create<State>()(
       };
       /**
        * A job closes before work with a fee still protected. The artisan declining or not replying: all of it back.
-       * The customer no longer needing the job: half back, half to the artisan for the time they set aside.
+       * The customer changing their mind within 3 hours of paying: all of it back. After that: half back, half
+       * to the artisan for the time they set aside.
        */
       const refundFee = (jobId: ID, feeId: ID, why: string, by: FeeCloseBy) => {
         const j = job(jobId);
@@ -1345,6 +1363,10 @@ export const useStore = create<State>()(
           set((s) => ({ messages: [...s.messages, { id: uid('msg'), jobId, from: party, kind: 'text', text: text.trim(), at: nowIso() }] }));
           if (party === 'artisan') engaged(jobId, 'artisan replied in chat');
           messageNotice(j, party, text.trim());
+          if (party === 'artisan') {
+            const asked = Math.max(0, ...amountsIn(text));
+            if (asked) checkPrice(j, asked);
+          }
           return res;
         },
 
@@ -1367,7 +1389,10 @@ export const useStore = create<State>()(
             patchJob(jobId, () => ({ pricePool: pool }));
             set((s) => ({ messages: [...s.messages, { id: uid('msg'), jobId, from: party, kind: 'price', text: `${counter ? 'Counter-offer' : 'Proposed'} ${naira(amount)}`, at: nowIso(), offerId }] }));
             notify(party === 'customer' ? j.artisanId : j.customerId, counter ? 'Counter-offer received' : 'New price offer', `${naira(amount)} for “${j.title}”.`, `/chat/${jobId}`);
-            if (party === 'artisan') engaged(jobId, 'artisan sent a price');
+            if (party === 'artisan') {
+              engaged(jobId, 'artisan sent a price');
+              checkPrice(j, amount);
+            }
             return ok(undefined);
           } catch (e) {
             return fail((e as Error).message);
@@ -1676,9 +1701,9 @@ export const useStore = create<State>()(
             {
               const why = requestExpired(j, now);
               if (why) {
-                const text = why === 'not_accepted' ? 'the artisan didn’t accept in 24 hours' : why === 'no_reply' ? `the artisan didn’t reply within ${ENGAGE_HOURS} hours` : `no price agreed within ${STALE_DAYS} days`;
+                const text = why === 'not_accepted' ? `the artisan didn’t accept in ${ACCEPT_HOURS} hours` : why === 'no_reply' ? `the artisan didn’t reply within ${ENGAGE_HOURS} hours` : `no price agreed within ${STALE_DAYS} days`;
                 settleFeesOnClose(j.id, text, why === 'stale' ? 'stale' : 'no_reply');
-                patchJob(j.id, (x) => ({ status: 'cancelled', timeline: timeline(x, why === 'not_accepted' ? 'Request expired: not accepted in 24 hours' : why === 'no_reply' ? `Closed: the artisan didn’t reply within ${ENGAGE_HOURS} hours` : `Closed: no price agreed within ${STALE_DAYS} days`, 'system') }));
+                patchJob(j.id, (x) => ({ status: 'cancelled', timeline: timeline(x, why === 'not_accepted' ? `Request expired: not accepted in ${ACCEPT_HOURS} hours` : why === 'no_reply' ? `Closed: the artisan didn’t reply within ${ENGAGE_HOURS} hours` : `Closed: no price agreed within ${STALE_DAYS} days`, 'system') }));
                 if (why === 'no_reply') sys(j.id, `The artisan didn’t reply within ${ENGAGE_HOURS} hours, so your fee is being refunded in full.`);
                 notify(j.customerId, 'Request closed', why === 'stale' ? `No price was agreed for “${j.title}” in ${STALE_DAYS} days, so the request has closed.` : `“${j.title}” wasn’t picked up in time. Try another artisan, or let Sleek find someone.`, '/match', 'job_progress');
               }

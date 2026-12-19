@@ -889,7 +889,7 @@ export interface CancellationRecord {
 // Chat
 // ---------------------------------------------------------------------------
 
-export type MessageKind = 'text' | 'system' | 'price' | 'media' | 'fee' | 'materials' | 'voice';
+export type MessageKind = 'text' | 'system' | 'price' | 'media' | 'fee' | 'materials' | 'voice' | 'price_check';
 
 export interface ChatMessage {
   id: ID;
@@ -904,6 +904,8 @@ export interface ChatMessage {
   feeId?: ID;
   materials?: MaterialLine[];
   voice?: { durationSec: number; transcript?: string };
+  /** For 'price_check' messages: Sleek's usual-price warning when an offer is well above the range. */
+  priceCheck?: { amount: number; low: number; high: number; place: string; trade: string; overPct: number };
 }
 
 export type ViolationType = 'phone_number' | 'email' | 'off_app' | 'link' | 'off_app_payment';

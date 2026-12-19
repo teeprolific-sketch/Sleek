@@ -1,4 +1,5 @@
 import type { TintName } from '../theme';
+import { TRADE_PHOTO_IDS } from './tradePhotos';
 
 /**
  * Photos used across the app: services, packages, onboarding and the demo
@@ -52,6 +53,8 @@ const IDS: Record<string, string> = {
   'pro.art_autofix': 'photo-1619642751034-765dfdf7c58e',
   'pro.art_homecare': 'photo-1621905251189-08b45d6a269e',
   'pro.art_eventhub': 'photo-1530103862676-de8c9debad1d',
+  // One for every trade: 'cat.<category id>'
+  ...Object.fromEntries(Object.entries(TRADE_PHOTO_IDS).map(([cat, id]) => [`cat.${cat}`, `photo-${id}`])),
 };
 
 /** A build can ship the photos inline (the offline web demo sets window.__SLEEK_PHOTOS before the app loads). */
@@ -67,9 +70,15 @@ export const PHOTOS: Record<string, string | undefined> = Object.fromEntries(Obj
 /** Every distinct photo id (for bundling them into a build). */
 export const PHOTO_IDS = [...new Set(Object.values(IDS))];
 
-export function photoUrl(key?: string): string | undefined {
-  return key ? PHOTOS[key] : undefined;
+/** URL for a photo key; pass a width for smaller copies (thumbnails). */
+export function photoUrl(key?: string, w?: number): string | undefined {
+  if (!key) return undefined;
+  if (w && IDS[key]) return photoUrlFor(IDS[key], w);
+  return PHOTOS[key];
 }
+
+/** The photo key for a trade (every trade has one). */
+export const tradePhotoKey = (categoryId: string): string | undefined => (IDS[`cat.${categoryId}`] ? `cat.${categoryId}` : undefined);
 
 /** Tint used for the fallback gradient and icon colour of each photo key. */
 export type PhotoTint = TintName;

@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { View } from 'react-native';
-import { Field, Icon, ListItem, Pill, Screen, Section } from '../components/ui';
+import { Pressable, View } from 'react-native';
+import { TradeThumb } from '../components/kit';
+import { Field, Icon, Pill, Screen, Section, Txt } from '../components/ui';
 import { CATEGORIES, CATEGORY_GROUPS } from '../data/categories';
-import { useTheme } from '../theme';
+import { space, useTheme } from '../theme';
 
 export default function Categories() {
   const { c } = useTheme();
@@ -19,14 +20,24 @@ export default function Categories() {
           <Section key={g} title={g} style={{ marginTop: 8 }}>
             <View>
               {items.map((cat) => (
-                <ListItem
+                <Pressable
                   key={cat.id}
-                  icon={cat.icon}
-                  title={cat.name}
-                  subtitle={cat.multiJobFriendly ? 'Quick jobs · same-day slots' : undefined}
-                  right={cat.risk === 'high' ? <Pill label="Extra checks" tone="warning" /> : <Icon name="chevron-forward" size={18} color={c.textMuted} />}
+                  accessibilityRole="button"
+                  accessibilityLabel={cat.name}
                   onPress={() => router.push({ pathname: '/search', params: { categoryId: cat.id } })}
-                />
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.border, opacity: pressed ? 0.7 : 1 })}
+                >
+                  <TradeThumb categoryId={cat.id} size={52} />
+                  <View style={{ flex: 1 }}>
+                    <Txt v="bodyStrong">{cat.name}</Txt>
+                    {cat.multiJobFriendly ? (
+                      <Txt v="small" muted>
+                        Quick jobs · same-day slots
+                      </Txt>
+                    ) : null}
+                  </View>
+                  {cat.risk === 'high' ? <Pill label="Extra checks" tone="warning" /> : <Icon name="chevron-forward" size={18} color={c.textMuted} />}
+                </Pressable>
               ))}
             </View>
           </Section>

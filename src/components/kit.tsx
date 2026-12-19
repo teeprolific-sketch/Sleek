@@ -7,7 +7,8 @@ import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { photoUrl } from '../data/photos';
+import { category } from '../data/categories';
+import { photoUrl, tradePhotoKey } from '../data/photos';
 import { radius, space, useTheme, type TintName } from '../theme';
 import { Icon, Row, Txt } from './ui';
 
@@ -95,9 +96,9 @@ export function Pulse({ children, style }: { children?: React.ReactNode; style?:
 }
 
 /** A photo by key from data/photos, falling back to a tinted brand gradient with an icon. */
-export function Photo({ k, icon, tint = 'sky', style, iconSize = 34 }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number }) {
+export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number }) {
   const { c } = useTheme();
-  const uri = photoUrl(k);
+  const uri = photoUrl(k, w);
   const [failed, setFailed] = useState(false);
   const t = c.tints[tint];
   return (
@@ -116,6 +117,11 @@ export function Photo({ k, icon, tint = 'sky', style, iconSize = 34 }: { k?: str
       )}
     </View>
   );
+}
+
+/** A small square photo of a trade (every trade has one), e.g. a DJ at the decks for DJ. */
+export function TradeThumb({ categoryId, size = 48, radius: r = 12 }: { categoryId: string; size?: number; radius?: number }) {
+  return <Photo k={tradePhotoKey(categoryId)} icon={category(categoryId).icon} tint="sky" iconSize={size * 0.42} w={Math.max(120, size * 3)} style={{ width: size, height: size, borderRadius: r }} />;
 }
 
 /** Hex colour at an opacity, as '#RRGGBBAA'. */

@@ -87,7 +87,23 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal(h.gw.refunds.at(-1)!.amount, 2_000);
   });
 
-  it('a reply keeps the fee protected; if the customer then cancels, half comes back', async () => {
+  it('the customer changes their mind within 3 hours of paying: all of the fee comes back, even after a reply', async () => {
+    const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install a dashcam in my car.', window: weekdayAt(h.clock.t, 11, 3), requestKind: 'install' });
+    const fee = j.body.fees.find((f: any) => f.upfront);
+    await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
+    await webhook(h, (await h.call('POST', `/v1/jobs/${j.body.id}/fees/${fee.id}/pay`, cust)).body.reference);
+    assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/messages`, tunde, { text: 'Yes, I can come.' })).status, 201);
+    h.clock.t += 2 * 3_600_000;
+    const refundsBefore = h.gw.refunds.length;
+    assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/cancel`, cust, { reason: 'My brother fixed it' })).status, 200);
+    h.clock.t -= 2 * 3_600_000;
+    assert.equal(h.gw.refunds.length, refundsBefore + 1);
+    assert.equal(h.gw.refunds.at(-1)!.amount, 2_000, 'full refund');
+    const f2 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
+    assert.equal(f2.keptByArtisan, undefined);
+  });
+
+  it('a reply keeps the fee protected; if the customer cancels after 3 hours, half comes back', async () => {
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install a reverse camera on my car.', window: weekdayAt(h.clock.t, 15, 3), requestKind: 'install' });
     const fee = j.body.fees.find((f: any) => f.upfront);
     await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
@@ -95,9 +111,11 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/messages`, tunde, { text: 'Yes, I can do Thursday.' })).status, 201);
     const f1 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
     assert.equal(f1.status, 'held');
-    assert.ok(f1.engagedAt, 'the 6-hour clock stops');
+    assert.ok(f1.engagedAt, 'the 3-hour clock stops');
+    h.clock.t += 3 * 3_600_000 + 60_000;
     const refundsBefore = h.gw.refunds.length;
     assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/cancel`, cust, { reason: 'Found my old camera' })).status, 200);
+    h.clock.t -= 3 * 3_600_000 + 60_000;
     assert.equal(h.gw.refunds.length, refundsBefore + 1);
     assert.equal(h.gw.refunds.at(-1)!.amount, 1_000, 'half back');
     const f2 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
@@ -107,17 +125,17 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal(led.length, 1);
   });
 
-  it('no reply within 6 hours of paying: the request closes and the fee comes back in full', async () => {
+  it('no reply within 3 hours of paying: the request closes and the fee comes back in full', async () => {
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install new headlights on my car.', window: weekdayAt(h.clock.t, 12, 4), requestKind: 'install' });
     const fee = j.body.fees.find((f: any) => f.upfront);
     await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
     await webhook(h, (await h.call('POST', `/v1/jobs/${j.body.id}/fees/${fee.id}/pay`, cust)).body.reference);
     assert.deepEqual((await expireUnansweredFees(h.deps)).ids, [], 'not yet');
-    h.clock.t += 6 * 3_600_000 + 60_000;
+    h.clock.t += 3 * 3_600_000 + 60_000;
     const r = await expireUnansweredFees(h.deps);
     assert.deepEqual(r.ids, [j.body.id]);
     assert.equal(r.refunds[0].amount, 2_000);
-    h.clock.t -= 6 * 3_600_000 + 60_000;
+    h.clock.t -= 3 * 3_600_000 + 60_000;
   });
 
   it('a big job over several days, inspection credited, paid in 3 parts stage by stage', async () => {
@@ -132,7 +150,7 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
 
     await h.call('POST', `/v1/jobs/${jobId}/accept`, tunde);
     await webhook(h, (await h.call('POST', `/v1/jobs/${jobId}/fees/${fee.id}/pay`, cust)).body.reference);
-    assert.equal((await h.call('PUT', `/v1/jobs/${jobId}/days`, tunde, { days: 31 })).status, 400);
+    assert.equal((await h.call('PUT', `/v1/jobs/${jobId}/days`, tunde, { days: 366 })).status, 400);
     assert.equal((await h.call('PUT', `/v1/jobs/${jobId}/days`, cust, { days: 4 })).status, 403);
     const four = await h.call('PUT', `/v1/jobs/${jobId}/days`, tunde, { days: 4 });
     assert.equal(four.status, 200, JSON.stringify(four.body));

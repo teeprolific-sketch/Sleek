@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { canPostUpdate, dayOf, isLongJob, jobDays, MAX_DAYS, missedUpdates } from '../domain/longJob';
+import { canPostUpdate, dayOf, daysLabel, isLongJob, jobDays, MAX_DAYS, missedUpdates } from '../domain/longJob';
 import { canAskNextPart, canPayNextPart, heldPart, nextDuePart, paidSoFar, partLabel, planTotal } from '../domain/payPlan';
 import type { CapturedMedia, Job } from '../domain/types';
 import { useStore } from '../store';
@@ -10,7 +10,7 @@ import { requestCapture } from '../utils/captureBus';
 import { day, naira } from '../utils/format';
 import { showMessage } from './domain';
 import { TintIcon } from './kit';
-import { Button, Card, Field, Icon, Row, Txt } from './ui';
+import { Button, Card, Chip, Field, Icon, Row, Txt } from './ui';
 
 /**
  * Jobs that run over several days: the artisan confirms the working days before
@@ -63,6 +63,20 @@ export function WorkDaysCard({ job, party }: { job: Job; party: 'customer' | 'ar
             {draftDays} {draftDays === 1 ? 'day' : 'days'}
           </Txt>
           <StepBtn icon="add" label="More days" disabled={draftDays >= MAX_DAYS} onPress={() => setDraftDays((d) => Math.min(MAX_DAYS, d + 1))} />
+        </Row>
+        {draftDays >= 14 ? (
+          <Txt v="small" muted style={{ textAlign: 'center', marginTop: 4 }}>
+            {daysLabel(draftDays).split(' · ')[1]}
+          </Txt>
+        ) : null}
+        <Row wrap gap={6} style={{ marginTop: space.sm, justifyContent: 'center' }}>
+          {[
+            { label: '−1 week', d: -7 },
+            { label: '+1 week', d: 7 },
+            { label: '+1 month', d: 30 },
+          ].map((x) => (
+            <Chip key={x.label} label={x.label} onPress={() => setDraftDays((d) => Math.max(1, Math.min(MAX_DAYS, d + x.d)))} />
+          ))}
         </Row>
         {changed ? (
           <Button

@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { WhyRule } from '../../components/WhyRule';
 import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
+import { PhotoTile } from '../../components/kit';
+import { tradePhotoKey } from '../../data/photos';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
@@ -97,6 +99,7 @@ export default function Book() {
         </View>
       }
     >
+      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle="Verified on Sleek · protected by Sleek Protect Pay" height={120} style={{ marginBottom: space.lg }} />
       <Row gap={space.md} style={{ alignItems: 'center' }}>
         <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} />
         <View style={{ flex: 1 }}>
@@ -107,6 +110,11 @@ export default function Book() {
         </View>
         <Icon name="shield-checkmark" color={c.success} />
       </Row>
+      {me ? (
+        <View style={{ marginTop: space.lg }}>
+          <PriceGuide plain categoryId={categoryId} city={me.city} area={me.area} from={{ name: artisan.businessName ?? artisan.name.split(' ')[0], amount: artisan.startingPrices[categoryId] }} />
+        </View>
+      ) : null}
 
       <Txt v="h2" style={{ marginTop: space.xl }}>
         What do you need?
@@ -187,11 +195,6 @@ export default function Book() {
         <Txt v="small" color={c.danger} style={{ marginTop: space.md }}>
           {error}
         </Txt>
-      ) : null}
-      {me ? (
-        <View style={{ marginTop: space.lg }}>
-          <PriceGuide categoryId={categoryId} city={me.city} area={me.area} />
-        </View>
       ) : null}
       {isMinor(me) ? (
         <View style={{ marginTop: space.lg }}>

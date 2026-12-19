@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { PriceGuide } from '../components/PriceGuide';
 import { CITY_OPTIONS, Select, TRADE_LIST, type SelectOption } from '../components/Select';
 import React, { useMemo, useState } from 'react';
+import { PhotoTile } from '../components/kit';
+import { tradePhotoKey } from '../data/photos';
 import { ScrollView, View } from 'react-native';
 import { ArtisanCard } from '../components/domain';
 import { CoachTip } from '../components/feedback';
@@ -131,6 +133,9 @@ export default function Search() {
       </Row>
       <CoachTip id="tip_search" title="Tip: set your preferences once" body="Tap the sliders icon to set distance, minimum rating, price range and more. We’ll remember them for every search." icon="options-outline" />
       <Spacer h={space.sm} />
+      {effectiveCat ? (
+        <PhotoTile k={tradePhotoKey(effectiveCat)} icon={category(effectiveCat).icon} title={category(effectiveCat).name} subtitle={`${results.length} verified ${results.length === 1 ? 'pro' : 'pros'} ready`} height={116} style={{ marginBottom: space.md }} />
+      ) : null}
       {effectiveCat && category(effectiveCat).risk === 'high' ? (
         <View style={{ marginBottom: space.md }}>
           <Banner tone="warning" icon="shield-checkmark-outline" body={`${category(effectiveCat).name} is a higher-risk trade. Every artisan shown passed an extra human review of their proof of work.`} />

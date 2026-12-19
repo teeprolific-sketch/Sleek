@@ -43,26 +43,34 @@ describe('Fees before work, set by the artisan per kind of request', () => {
     expect(feeReleasable(f, 'done')).toBe(true);
   });
 
-  it('fee refunds: all back if the artisan doesn’t reply or declines, half back if the customer cancels', () => {
-    const f = { ...newUpfrontFee({ type: 'booking', amount: 3001 }, 'f1')!, status: 'held' as const };
-    expect(feeOnClose(f, 'no_reply')).toEqual({ refund: 3001, kept: 0 });
-    expect(feeOnClose(f, 'artisan')).toEqual({ refund: 3001, kept: 0 });
-    const half = feeOnClose(f, 'customer');
+  it('fee refunds: all back if the artisan doesn’t reply, declines, or the customer changes their mind within 3 hours; half back after that', () => {
+    const paidAt = new Date(0).toISOString();
+    const later = 3 * 3_600_000 + 1;
+    const f = { ...newUpfrontFee({ type: 'booking', amount: 3001 }, 'f1')!, status: 'held' as const, paidAt };
+    expect(feeOnClose(f, 'no_reply', later)).toEqual({ refund: 3001, kept: 0 });
+    expect(feeOnClose(f, 'artisan', later)).toEqual({ refund: 3001, kept: 0 });
+    expect(feeOnClose(f, 'customer', 2 * 3_600_000)).toEqual({ refund: 3001, kept: 0 });
+    expect(feeOnClose(f, 'customer', 3 * 3_600_000)).toEqual({ refund: 3001, kept: 0 });
+    expect(feeCancelNote({ fees: [f] }, 'Tunde', 60_000)).toMatch(/all ₦3,001/);
+    const half = feeOnClose(f, 'customer', later);
     expect(half.refund + half.kept).toBe(3001);
     expect(Math.abs(half.refund - half.kept)).toBeLessThanOrEqual(1);
     expect(feeOnClose({ ...f, status: 'released' }, 'customer')).toEqual({ refund: 0, kept: 0 });
-    const note = feeCancelNote({ fees: [f] }, 'Tunde')!;
+    const note = feeCancelNote({ fees: [f] }, 'Tunde', later)!;
     expect(note).toMatch(/comes back to you/);
     expect(note).toMatch(/Tunde/);
     expect(note).not.toMatch(/commission|20%/);
   });
 
-  it('6 hours with no reply after paying closes the request; a reply stops the clock', () => {
+  it('3 hours with no reply after paying closes the request; a reply stops the clock', () => {
     const paidAt = new Date(0).toISOString();
     const f = { ...newUpfrontFee({ type: 'booking', amount: 2000 }, 'f1')!, status: 'held' as const, paidAt };
     const j = { status: 'requested', createdAt: paidAt, acceptedAt: paidAt, fees: [f] } as never;
-    expect(requestExpired(j, 5 * 3_600_000)).toBeNull();
-    expect(requestExpired(j, 6 * 3_600_000 + 1)).toBe('no_reply');
+    expect(requestExpired(j, 2 * 3_600_000)).toBeNull();
+    expect(requestExpired(j, 3 * 3_600_000 + 1)).toBe('no_reply');
+    const unaccepted = { status: 'requested', createdAt: paidAt, fees: [] } as never;
+    expect(requestExpired(unaccepted, 2 * 3_600_000)).toBeNull();
+    expect(requestExpired(unaccepted, 3 * 3_600_000 + 1)).toBe('not_accepted');
     const replied = { status: 'requested', createdAt: paidAt, acceptedAt: paidAt, fees: [{ ...f, engagedAt: paidAt }] } as never;
     expect(requestExpired(replied, 7 * 3_600_000)).toBeNull();
     expect(requestExpired(replied, 7 * 86_400_000 + 1)).toBe('stale');
@@ -132,7 +140,9 @@ describe('Long jobs (several days)', () => {
   it('limits the number of days', () => {
     expect(validDays(7)).toBeNull();
     expect(validDays(0)).not.toBeNull();
-    expect(validDays(45)).not.toBeNull();
+    expect(validDays(45)).toBeNull();
+    expect(validDays(365)).toBeNull();
+    expect(validDays(366)).not.toBeNull();
   });
 
   it('one update a day, and shows days without one', () => {
@@ -162,5 +172,27 @@ describe('Same-day jobs around a multi-day booking', () => {
   });
   it('two short jobs on the same day are fine when they don’t clash', () => {
     expect(bookingsClash({ start: at(0, 9), end: at(0, 11) }, 1, { start: at(0, 12), end: at(0, 14) }, 1)).toBe(false);
+  });
+});
+
+import { amountsIn, priceCheck } from '../priceGuide';
+
+describe('Sleek price check', () => {
+  const r = { low: 60_000, typical: 65_000, high: 70_000, sample: 8, scope: 'city' as const, place: 'Lagos' };
+  it('flags an ask well above the usual range, never a fair one', () => {
+    expect(priceCheck(r, 70_000)).toBeNull();
+    expect(priceCheck(r, 75_000)).toBeNull();
+    const p = priceCheck(r, 120_000)!;
+    expect(p.level).toBe('well_above');
+    expect(p.overPct).toBe(71);
+    expect(priceCheck(r, 80_000)!.level).toBe('above');
+    expect(priceCheck({ ...r, scope: 'rough' }, 90_000)).toBeNull();
+  });
+  it('reads naira amounts written in chat', () => {
+    expect(amountsIn('I go do am for 150k')).toEqual([150_000]);
+    expect(amountsIn('Total is ₦120,000 plus N5,000 transport')).toEqual([120_000, 5_000]);
+    expect(amountsIn('1.2m for the whole house')).toEqual([1_200_000]);
+    expect(amountsIn('200,000 naira')).toEqual([200_000]);
+    expect(amountsIn('I can come at 10 tomorrow, 2 days work, call 0803')).toEqual([]);
   });
 });

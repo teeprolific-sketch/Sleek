@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { FadeIn, Gradient, Photo, TintIcon } from '../../components/kit';
+import { FadeIn, Gradient, Photo, TintIcon, TradeThumb } from '../../components/kit';
 import { KIND_LABEL, ProviderPhoto, providerName } from '../../components/providers';
 import { Button, EmptyState, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
@@ -87,7 +87,7 @@ export default function PackagePage() {
         {p.items.map((it, i) => (
           <FadeIn key={it.label} delay={i * 60}>
             <Row gap={space.md} style={{ marginBottom: space.md }}>
-              <TintIcon name={category(it.categoryId).icon} tint={p.tint} size={40} />
+              <TradeThumb categoryId={it.categoryId} size={40} radius={10} />
               <Txt style={{ flex: 1 }}>{it.label}</Txt>
               <Icon name="checkmark-circle" size={20} color={c.success} />
             </Row>

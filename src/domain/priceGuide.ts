@@ -80,3 +80,49 @@ export function offerNote(r: PriceRange, amount: number): { tone: 'info' | 'warn
   if (amount < r.low) return { tone: 'info', text: 'A bit below the usual range.' };
   return null;
 }
+
+/**
+ * Sleek price check: protects the customer when an artisan, team or agency
+ * asks for much more than the usual price. Shown to both sides in the chat
+ * (the customer sees the usual range; the artisan sees that the customer was
+ * shown it). It never blocks the offer: a bigger job can cost more.
+ */
+export interface PriceCheck {
+  amount: number;
+  low: number;
+  high: number;
+  typical: number;
+  place: string;
+  /** How far above the usual top price, in percent. */
+  overPct: number;
+  level: 'above' | 'well_above';
+}
+
+export function priceCheck(r: PriceRange, amount: number): PriceCheck | null {
+  if (!amount || !Number.isFinite(amount)) return null;
+  // With little data the range is only a rough guide, so only flag big jumps.
+  const limit = r.scope === 'rough' ? r.high * 1.5 : r.high * 1.1;
+  if (amount <= limit) return null;
+  const overPct = Math.round(((amount - r.high) / r.high) * 100);
+  return { amount, low: r.low, high: r.high, typical: r.typical, place: r.place, overPct, level: amount > r.high * 1.5 ? 'well_above' : 'above' };
+}
+
+/**
+ * Naira amounts written in a chat message: "₦150,000", "N150k", "150k",
+ * "150,000 naira", "1.2m". Small numbers (under ₦1,000) are ignored, so times,
+ * quantities and days don't count.
+ */
+export function amountsIn(text: string): number[] {
+  const out: number[] = [];
+  const re = /(₦|\bngn\s?|\bn(?=\d))?\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(k|m|thousand|million|naira)?\b/gi;
+  for (const m of text.matchAll(re)) {
+    const [, cur, num, unit] = m;
+    if (!cur && !unit) continue;
+    let n = Number(num.replace(/,/g, ''));
+    const u = (unit ?? '').toLowerCase();
+    if (u === 'k' || u === 'thousand') n *= 1_000;
+    if (u === 'm' || u === 'million') n *= 1_000_000;
+    if (n >= 1_000 && Number.isFinite(n)) out.push(Math.round(n));
+  }
+  return out;
+}

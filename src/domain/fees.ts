@@ -149,6 +149,7 @@ export function requestExpired(job: Job, now: number): 'not_accepted' | 'no_repl
   if (job.status !== 'requested') return null;
   if (!job.acceptedAt) return now - new Date(job.createdAt).getTime() > ACCEPT_HOURS * 3_600_000 ? 'not_accepted' : null;
   const b = bookingFeeOf(job);
-  if (b?.status === 'held' && b.paidAt && now - new Date(b.paidAt).getTime() > ENGAGE_HOURS * 3_600_000) return 'no_reply';
+  // Only a booking fee: it is released the moment the artisan replies. An upfront inspection can be booked days ahead.
+  if (b?.type === 'booking' && b.status === 'held' && b.paidAt && now - new Date(b.paidAt).getTime() > ENGAGE_HOURS * 3_600_000) return 'no_reply';
   return null;
 }

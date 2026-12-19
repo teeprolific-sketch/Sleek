@@ -69,7 +69,8 @@ export async function insertJob(deps: Deps, j: Job, c: C) {
 
 export async function saveJob(deps: Deps, j: Job, c: C) {
   j.updatedAt = iso(deps);
-  await deps.db.query('UPDATE jobs SET status = $2, data = $3, updated_at = now() WHERE id = $1', [j.id, j.status, JSON.stringify(j)], c);
+  // The window can grow (jobs over several days), so keep the indexed columns in step.
+  await deps.db.query('UPDATE jobs SET status = $2, data = $3, window_start = $4, window_end = $5, updated_at = now() WHERE id = $1', [j.id, j.status, JSON.stringify(j), j.window.start, j.window.end], c);
 }
 
 /** Jobs that can occupy an artisan's time (used for overlap checks). */

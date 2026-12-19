@@ -14,8 +14,12 @@ import { moderateMessage } from '../../../src/domain/moderation';
 import * as Pool from '../../../src/domain/pricePool';
 import { isTrusted } from '../../../src/domain/trust';
 import { creditTip, qualifyReferral } from './features';
+import * as Big from './bigJobs';
+import { detectKind, newUpfrontFee, upfrontRule } from '../../../src/domain/fees';
+import { validDays, windowForDays } from '../../../src/domain/longJob';
+import { amountToFund, makePlan, type PartCount, planOptions } from '../../../src/domain/payPlan';
 import { commissionRate, recordLine } from './money';
-import type { Artisan, CapturedMedia, Customer, Dispute, DisputeOutcome, DisputeReason, Job, Review, TimeWindow, UploadPurpose } from '../../../src/domain/types';
+import type { Artisan, CapturedMedia, Customer, Dispute, DisputeOutcome, DisputeReason, Job, RequestKind, Review, TimeWindow, UploadPurpose } from '../../../src/domain/types';
 import type { Deps } from '../context';
 import { badRequest, conflict, forbidden, notFound, ruleViolation } from '../errors';
 import { newId } from '../ids';
@@ -71,6 +75,10 @@ export interface CreateJobInput {
   issueMediaIds: string[];
   workerId?: string;
   origin?: 'app' | 'ugent';
+  /** Picks the artisan's fee before work. Guessed from the description when missing. */
+  requestKind?: RequestKind;
+  /** Working days (1 = same day). */
+  days?: number;
 }
 
 export async function createJob(deps: Deps, s: Session, input: CreateJobInput): Promise<Job> {
@@ -83,7 +91,11 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
     if ((artisan as Artisan & { suspended?: boolean }).suspended) throw ruleViolation('This artisan is not available.');
     const customer = await getUser<Customer>(deps, s.userId, c);
     const jobs = await capacityJobs(deps, [artisan.id], c);
-    const check = bookableFor(jobs, artisan, input.categoryId, input.window);
+    const days = input.days ?? 1;
+    const badDays = validDays(days);
+    if (badDays) throw badRequest(badDays);
+    const window = windowForDays(input.window, days);
+    const check = bookableFor(jobs, artisan, input.categoryId, window);
     if (!check.ok) throw ruleViolation(check.reason!, 'not_bookable');
     if (new Date(input.window.start).getTime() < deps.now()) throw badRequest('Pick a time in the future.');
     const issuePhotos = await claimMedia(deps, c, s.userId, input.issueMediaIds, ['issue_photo']);
@@ -96,7 +108,9 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
       categoryId: input.categoryId,
       title: input.title.trim() || category(input.categoryId).name,
       description: input.description.trim(),
-      window: input.window,
+      window,
+      days: days > 1 ? days : undefined,
+      requestKind: input.requestKind ?? detectKind(desc),
       address: customer.addresses[input.addressIndex] ?? customer.addresses[0],
       size: category(input.categoryId).defaultSize,
       status: 'requested',
@@ -108,6 +122,9 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
       timeline: [{ at, label: input.origin === 'ugent' ? 'Request sent by Ugent (confirmed by you)' : `Request sent to ${artisan.businessName ?? artisan.name}`, by: input.origin === 'ugent' ? 'ugent' : 'customer' }],
       origin: input.origin ?? 'app',
     };
+    // The artisan's fee before work for this kind of request (paid after they accept, before the chat opens).
+    const fee = newUpfrontFee(upfrontRule(artisan, input.categoryId, job.requestKind!), newId('fee'));
+    if (fee) job.fees = [fee];
     await insertJob(deps, job, c);
     await systemMessage(deps, job.id, 'Chat is protected by Sleek. Phone numbers, emails, links and off-app contact are blocked. Your exact address is shared only after you pay into Sleek Protect Pay.', c);
     for (const m of issuePhotos) await insertMessage(deps, { jobId: job.id, from: 'customer', kind: 'media', text: 'Photo of the issue', media: m }, c);
@@ -129,6 +146,7 @@ export async function sendMessage(deps: Deps, s: Session, jobId: string, text: s
   const job = await getJob(deps, jobId);
   const party = partyOf(job, s);
   if (['completed', 'resolved', 'cancelled', 'declined'].includes(job.status)) throw ruleViolation('This job is closed. Chat is read-only.', 'chat_closed');
+  Big.assertChatOpen(job);
   const trimmed = text.trim();
   if (!trimmed) throw badRequest('Message is empty.');
   if (trimmed.length > 1000) throw badRequest('Message is too long.');
@@ -144,7 +162,10 @@ export async function sendMessage(deps: Deps, s: Session, jobId: string, text: s
     await recordViolation(deps, s.userId, party, jobId, res.violations, res.redacted);
     throw ruleViolation(res.warning!, 'message_blocked', { violations: res.violations });
   }
-  return insertMessage(deps, { jobId, from: party, kind: 'text', text: trimmed });
+  const msg = await insertMessage(deps, { jobId, from: party, kind: 'text', text: trimmed });
+  // The artisan's reply makes a paid booking fee theirs.
+  if (party === 'artisan') await withJob(deps, jobId, (j, c) => Big.engagedInTx(deps, c, j));
+  return msg;
 }
 
 export async function recordViolation(deps: Deps, userId: string, role: Party, jobId: string, types: string[], excerpt: string) {
@@ -179,6 +200,7 @@ export async function proposePrice(deps: Deps, s: Session, jobId: string, amount
   return withJob(deps, jobId, async (job, c) => {
     const party = partyOf(job, s);
     if (job.status !== 'requested') throw ruleViolation('The price can only be negotiated before it is locked.', 'price_pool');
+    Big.assertChatOpen(job);
     const counter = job.pricePool.offers.some((o) => o.status === 'pending');
     const offerId = newId('off');
     try {
@@ -206,6 +228,7 @@ export async function acceptPrice(deps: Deps, s: Session, jobId: string) {
     job.size = Esc.classifyJobSize(amount, job.window.start, job.window.end, category(job.categoryId).defaultSize);
     addTimeline(deps, job, `Price locked at ${naira(amount)}`, party);
     await saveJob(deps, job, c);
+    await Big.priceAgreedInTx(deps, c, job);
     await systemMessage(deps, jobId, `Price locked at ${naira(amount)}. This is now permanent for this job. Next: the customer pays into Sleek Protect Pay.`, c);
     await notify(deps, party === 'customer' ? job.artisanId : job.customerId, 'Price agreed', `${naira(amount)} locked for “${job.title}”.`, `/job/${jobId}`, c);
     return jobView(job, s);
@@ -227,31 +250,40 @@ export async function withdrawOffer(deps: Deps, s: Session, jobId: string) {
 }
 
 export async function declineJob(deps: Deps, s: Session, jobId: string, reason: string) {
-  return withJob(deps, jobId, async (job, c) => {
+  let refunds: Big.Refund[] = [];
+  const out = await withJob(deps, jobId, async (job, c) => {
     if (partyOf(job, s) !== 'artisan') throw forbidden('Only the artisan can decline.');
     if (job.status !== 'requested' && job.status !== 'price_agreed') throw ruleViolation('This job can no longer be declined. Use cancel instead.');
+    refunds = Big.heldFeeRefunds(job, 'Artisan declined', new Date(deps.now()).toISOString());
     job.status = 'declined';
     addTimeline(deps, job, `Artisan declined: ${reason}`, 'artisan');
     await saveJob(deps, job, c);
-    await systemMessage(deps, jobId, 'The artisan declined this request. No payment was taken.', c);
+    await systemMessage(deps, jobId, refunds.length ? 'The artisan declined this request. Your fee is being refunded in full.' : 'The artisan declined this request. No payment was taken.', c);
     await notify(deps, job.customerId, 'Request declined', `“${job.title}” was declined. Try another available artisan.`, `/job/${jobId}`, c);
     return jobView(job, s);
   });
+  for (const r of refunds) await issueRefund(deps, r.chargeRef, r.amount, r.targetId, r.reason);
+  return out;
 }
 
 // ---------------------------------------------------------------------------
 // Escrow funding (two steps: init checkout → signed webhook confirms)
 // ---------------------------------------------------------------------------
-export async function initEscrowPayment(deps: Deps, s: Session, jobId: string) {
+export async function initEscrowPayment(deps: Deps, s: Session, jobId: string, parts: PartCount = 1) {
   const job = await getJob(deps, jobId);
   if (partyOf(job, s) !== 'customer') throw forbidden('Only the customer can pay into Sleek Protect Pay.');
   if (!Esc.canFund(job)) throw ruleViolation('Agree a price in the Price Pool before paying into Sleek Protect Pay.', 'cannot_fund');
   const artisan = await getArtisan(deps, job.artisanId);
   const others = await capacityJobs(deps, [artisan.id]);
   if (!pickWorker(artisan, others, job)) throw ruleViolation('This artisan was just booked for an overlapping time. Please choose another time.', 'slot_taken');
-  const amount = job.pricePool.locked!.amount;
+  // A fee that counts towards the job comes off; big jobs can be paid in 2 or 3 parts (Sleek's limits).
+  const total = amountToFund(job);
+  if (total <= 0) throw ruleViolation('There’s nothing left to pay for this job.', 'nothing_to_pay');
+  if (!planOptions(total, (await Big.bigJobConfig(deps)).partPay).includes(parts)) throw ruleViolation(`Paying in ${parts} parts isn’t available for this amount.`, 'parts_not_available');
+  const plan = parts > 1 ? makePlan(total, parts as 2 | 3, () => newId('part'), iso(deps)) : undefined;
+  const amount = plan ? plan.parts[0].amount : total;
   const reference = newId('esc');
-  await deps.db.query("INSERT INTO payments (reference, kind, target_id, user_id, amount, status) VALUES ($1, 'escrow', $2, $3, $4, 'pending')", [reference, jobId, s.userId, amount]);
+  await deps.db.query("INSERT INTO payments (reference, kind, target_id, user_id, amount, status, data) VALUES ($1, 'escrow', $2, $3, $4, 'pending', $5)", [reference, jobId, s.userId, amount, JSON.stringify(plan ? { plan } : {})]);
   const checkout = await deps.payments.initializeCharge({
     reference,
     amount,
@@ -259,7 +291,7 @@ export async function initEscrowPayment(deps: Deps, s: Session, jobId: string) {
     callbackUrl: deps.cfg.paystackCallbackUrl,
     metadata: { jobId, kind: 'escrow' },
   });
-  return { reference, amount, authorizationUrl: checkout.authorizationUrl, accessCode: checkout.accessCode };
+  return { reference, amount, total, parts, authorizationUrl: checkout.authorizationUrl, accessCode: checkout.accessCode };
 }
 
 /** Returns the worker that will do the job, or null if nobody qualified is free. */
@@ -282,7 +314,7 @@ type SideEffect = () => Promise<void>;
 export async function handleChargeSuccess(deps: Deps, reference: string, paidAmount: number): Promise<{ outcome: string }> {
   const effects: SideEffect[] = [];
   const outcome = await deps.db.tx(async (c) => {
-    const pay = await deps.db.one<{ kind: string; target_id: string; amount: string; status: string; user_id: string }>('SELECT * FROM payments WHERE reference = $1 FOR UPDATE', [reference], c);
+    const pay = await deps.db.one<{ kind: string; target_id: string; amount: string; status: string; user_id: string; data: { feeId?: string; partId?: string; plan?: NonNullable<Job['payPlan']> } }>('SELECT * FROM payments WHERE reference = $1 FOR UPDATE', [reference], c);
     if (!pay) return 'unknown_reference';
     if (pay.status !== 'pending') return `already_${pay.status}`;
     const expected = Number(pay.amount);
@@ -305,6 +337,12 @@ export async function handleChargeSuccess(deps: Deps, reference: string, paidAmo
       }
       return 'order_paid';
     }
+    if (pay.kind === 'fee' || pay.kind === 'part') {
+      const refunds: Big.Refund[] = [];
+      const r = pay.kind === 'fee' ? await Big.onFeePaid(deps, c, reference, pay.target_id, pay.data.feeId!, refunds) : await Big.onPartPaid(deps, c, reference, pay.target_id, pay.data.partId!, refunds);
+      for (const x of refunds) effects.push(() => issueRefund(deps, x.chargeRef, x.amount, x.targetId, x.reason));
+      return r;
+    }
     // escrow
     const job0 = await getJob(deps, pay.target_id, c);
     const artisan = await getArtisan(deps, job0.artisanId, c, true); // lock artisan first (same order as createJob)
@@ -318,14 +356,18 @@ export async function handleChargeSuccess(deps: Deps, reference: string, paidAmo
       return 'refunded_slot_taken';
     }
     await deps.db.query("UPDATE payments SET status = 'success', updated_at = now() WHERE reference = $1", [reference], c);
-    job.escrow = Esc.fundEscrow(job, reference, iso(deps));
+    const at = iso(deps);
+    job.escrow = Esc.fundEscrow(job, reference, at, expected);
+    const plan = pay.data?.plan;
+    if (plan) job.payPlan = { ...plan, parts: plan.parts.map((p, i) => (i === 0 ? { ...p, status: 'held' as const, paidAt: at, reference } : p)) };
     job.status = 'funded';
     if (artisan.accountType !== 'individual' && artisan.workers.length) job.workerId = worker;
-    addTimeline(deps, job, `${naira(job.escrow.amount)} paid into Sleek Escrow`, 'customer');
+    const what = plan ? `Part 1 of ${plan.parts.length} (${naira(expected)})` : naira(job.escrow.amount);
+    addTimeline(deps, job, `${what} paid into Sleek Protect Pay`, 'customer');
     await saveJob(deps, job, c);
-    await systemMessage(deps, job.id, `Escrow funded: ${naira(job.escrow.amount)} is held safely by Sleek. The job address is now shared with the artisan.`, c);
-    await notify(deps, artisan.id, 'Paid into Sleek Protect Pay — job confirmed', `${naira(job.escrow.amount)} is held for “${job.title}”. Address unlocked.`, `/job/${job.id}`, c);
-    await notify(deps, job.customerId, 'Payment secured', `${naira(job.escrow.amount)} is held in escrow for “${job.title}”.`, `/job/${job.id}`, c);
+    await systemMessage(deps, job.id, plan ? `${what} is protected in Sleek Protect Pay. The job address is now shared with the artisan. The next part is paid when this stage is done.` : `Paid into Sleek Protect Pay: ${naira(job.escrow.amount)} is protected. The job address is now shared with the artisan.`, c);
+    await notify(deps, artisan.id, 'Paid into Sleek Protect Pay — job confirmed', plan ? `${what} is protected for “${job.title}”. Ask for the next part when this stage is done.` : `${naira(job.escrow.amount)} is protected for “${job.title}”. Address unlocked.`, `/job/${job.id}`, c);
+    await notify(deps, job.customerId, 'Payment secured', `${what} is protected in Sleek Protect Pay for “${job.title}”.`, `/job/${job.id}`, c);
     await audit(deps, job.customerId, 'escrow.funded', job.id, { reference, amount: paidAmount }, c);
     return 'funded';
   });
@@ -401,6 +443,11 @@ async function claimMedia(deps: Deps, c: PoolClient, userId: string, ids: string
   return rows.map((r) => ({ id: r.data.id, uri: r.data.uri, purpose: r.data.purpose, capturedAt: r.data.capturedAt, loggedBy: r.data.loggedBy }));
 }
 
+/** Daily progress photos on jobs that run over several days. */
+export function claimProgressPhoto(deps: Deps, c: PoolClient, userId: string, ids: string[]) {
+  return claimMedia(deps, c, userId, ids, ['proof_of_work', 'site_before']);
+}
+
 export async function addJobPhoto(deps: Deps, s: Session, jobId: string, mediaId: string) {
   return withJob(deps, jobId, async (job, c) => {
     const party = partyOf(job, s);
@@ -437,6 +484,7 @@ export async function submitProof(deps: Deps, s: Session, jobId: string, mediaId
 async function releaseInTx(deps: Deps, c: PoolClient, job: Job, reason: 'customer_approved' | 'auto_release') {
   const artisan = await getArtisan(deps, job.artisanId, c, true);
   job.escrow = Esc.release(job.escrow, isTrusted(artisan, deps.now()), reason, iso(deps), await commissionRate(deps, c));
+  Big.settleHeldPart(job, 'released', iso(deps), { toArtisan: job.escrow.releasedToArtisan, commission: job.escrow.commission });
   job.status = 'completed';
   addTimeline(deps, job, reason === 'auto_release' ? 'No response from customer — payment auto-released' : 'Customer approved — payment released', 'system');
   await saveJob(deps, job, c);
@@ -447,7 +495,8 @@ async function releaseInTx(deps: Deps, c: PoolClient, job: Job, reason: 'custome
   await qualifyReferral(deps, c, artisan.id, 'artisan', artisan.stats.completedJobs);
   const [{ n }] = await deps.db.query<{ n: string }>("SELECT count(*) AS n FROM jobs WHERE customer_id = $1 AND status = 'completed'", [job.customerId], c);
   await qualifyReferral(deps, c, job.customerId, 'customer', Number(n));
-  await systemMessage(deps, job.id, `Payment released: ${naira(job.escrow.releasedToArtisan!)} to the artisan (Sleek commission ${naira(job.escrow.commission!)}).`, c);
+  // Customers never see Sleek's commission in the chat.
+  await systemMessage(deps, job.id, job.payPlan ? 'Final part released to the artisan. The job is complete.' : 'Payment released to the artisan. The job is complete.', c);
   await notify(deps, artisan.id, 'Payment released', `${naira(job.escrow.releasedToArtisan!)} for “${job.title}” is now in your earnings.`, '/earnings', c);
   await notify(deps, job.customerId, reason === 'auto_release' ? 'Payment auto-released' : 'Job completed', `“${job.title}” is complete. Please rate your artisan.`, `/review/${job.id}`, c);
   await audit(deps, reason === 'auto_release' ? null : job.customerId, `escrow.${reason}`, job.id, { amount: job.escrow.amount }, c);
@@ -499,8 +548,11 @@ export async function cancelJob(deps: Deps, s: Session, jobId: string, reason: s
     }
     const q = party === 'admin' ? { trustPenalty: false } : Esc.quoteCancellation(job, party, deps.now());
     const chargeRef = job.escrow.paymentRef;
+    const feeRefunds = Big.heldFeeRefunds(job, `Cancelled by ${party}`, new Date(deps.now()).toISOString());
+    for (const r of feeRefunds) effects.push(() => issueRefund(deps, r.chargeRef, r.amount, r.targetId, r.reason));
     job.escrow = applied.escrow;
     job.cancellation = applied.record;
+    Big.settleHeldPart(job, applied.record.refundAmount > 0 ? 'refunded' : 'released', iso(deps));
     job.status = 'cancelled';
     addTimeline(deps, job, `Cancelled by ${party}: ${reason}`, party === 'admin' ? 'system' : party);
     await saveJob(deps, job, c);
@@ -623,6 +675,7 @@ export async function resolveDispute(deps: Deps, s: Session, disputeId: string, 
     const share = outcome === 'release_to_artisan' ? 1 : outcome === 'refund_customer' ? 0 : Math.min(1, Math.max(0, artisanShare));
     const chargeRef = job.escrow.paymentRef;
     job.escrow = Esc.resolveDisputeEscrow(job.escrow, share, isTrusted(artisan, deps.now()), iso(deps), await commissionRate(deps, c));
+    Big.settleHeldPart(job, share > 0 ? 'released' : 'refunded', iso(deps), { toArtisan: job.escrow.releasedToArtisan, commission: job.escrow.commission });
     job.status = 'resolved';
     addTimeline(deps, job, 'Dispute resolved by Sleek', 'admin');
     await saveJob(deps, job, c);

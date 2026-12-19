@@ -13,7 +13,7 @@
 
 import { TERMS_SECTIONS } from './terms';
 
-export const POLICY_VERSION = '2026-12-04';
+export const POLICY_VERSION = '2026-12-19';
 
 export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -131,13 +131,13 @@ function howItWorks(who: Who): PolicySection {
       body: [
         '1. Find someone. Search by trade, city and area, or use “Find me someone” and Sleek picks the best available verified artisan. Only artisans whose guarantor and skill have been approved by the Sleek team are shown. Starting prices on profiles are a guide only.',
         '2. Book with two questions: what you need (typed, a voice note, or a photo taken in the app) and when. The artisan has 24 hours to accept or decline. If nobody accepts, the request closes and nothing is charged.',
-        '3. Booking fee. Some artisans set a booking fee (₦0 means none). If they do, you pay it after they accept and before the chat opens. It goes into Sleek Protect Pay and becomes theirs once they reply to you in the chat. If they don’t reply within 24 hours of your payment, it is refunded in full.',
+        '3. Fee before work. Each artisan decides, for each kind of request (a repair, a new installation, a big project, or advice), whether you pay a booking, inspection or consultation fee first, and how much, within limits Sleek sets. You see it before you send the request. If there is one, you pay it after they accept and before anything else happens; it goes into Sleek Protect Pay. A booking fee becomes theirs once they reply in the chat; an inspection or consultation fee once it has been done or the price is agreed. If they don’t reply within 24 hours of your payment, or the inspection or consultation doesn’t happen, it is refunded in full. If the artisan marks the fee as counting towards the job, it comes off the price if you go ahead.',
         '4. Chat. Talk in the in-app chat (text, voice notes and photos). Phone numbers, emails, links and social handles are blocked until payment is in Sleek Protect Pay.',
         '5. Inspection or consultancy, if needed. If the problem must be seen or planned first, the artisan can ask for an inspection or consultancy fee in the chat (Sleek AI may suggest which). You agree the amount in the price pool and pay it into Sleek Protect Pay. It is released to the artisan when they mark the inspection or consultation done; if it doesn’t happen, you get it back.',
         '6. Agree the price in the price pool. Either side can propose or counter. When both accept, the price is locked. Extra work later needs a new agreement in the app.',
-        '7. Pay into Sleek Protect Pay (card, bank transfer or USSD). Your money is protected. Both phone numbers and your exact address now unlock so the artisan can reach you.',
+        '7. Pay into Sleek Protect Pay (card, bank transfer or USSD). Your money is protected. Both phone numbers and your exact address now unlock so the artisan can reach you. For bigger jobs you can choose to pay in 2 or 3 parts instead (the amounts from which this is offered are shown at payment). You pay the first part now; when the artisan finishes a stage, you check it and pay the next part, and the finished stage is then paid to the artisan. Work pauses until the next part is paid. There is no interest or extra charge.',
         '8. Materials. The artisan can send a list of items to buy in the chat. You can buy them anywhere, or order them from Sleek Services with the live agent and have them delivered to you or to the artisan.',
-        '9. The work. You can see when the artisan is on the way. They take photos before and after in the app. If they need more time, they ask in the app and you approve or decline.',
+        '9. The work. You can see when the artisan is on the way. They take photos before and after in the app. If they need more time, they ask in the app and you approve or decline. Jobs that take several days: the artisan confirms the number of working days before you pay and posts an update (a note and usually a photo) each working day.',
         '10. Approve or dispute. When the artisan sends proof of work, check it. Approve to release the payment, or open a dispute before approving. If you do neither, the payment is released automatically 24, 48 or 72 hours after proof of work depending on job size (you are reminded before this happens).',
         '11. Rate and tip. Rate the artisan (they also rate you). Tips are optional and go 100% to the artisan. Eligible jobs then have Sleek Protection for 14 days.',
       ],
@@ -172,10 +172,10 @@ function howItWorks(who: Who): PolicySection {
       `1. Get verified (see Verification). Set up your profile, starting prices${team ? ', workers and calendar' : ''} and your fees for each trade.`,
       '2. Go online. Customers find you by trade, city and area, ranked by rating, reliability, distance and availability. “Find me someone” may also offer you a job.',
       '3. A request arrives with two answers: what the customer needs (text, voice note or photo) and when. Accept or decline within 24 hours. Requests you don’t answer close automatically.',
-      '4. Booking fee. If you set one, the customer pays it after you accept. It goes into Sleek Protect Pay and is released to you (minus Sleek’s 20%) as soon as you reply in the chat. If you don’t reply within 24 hours of their payment, it is refunded to them.',
+      '4. Fee before work. For each trade and each kind of request (repair, installation, big project, advice) you choose whether the customer pays a booking, inspection or consultation fee first, its amount (within Sleek’s limits) and whether it counts towards the job price. The customer pays it after you accept, before the chat opens. It goes into Sleek Protect Pay and is released to you (minus Sleek’s 20%): a booking fee when you reply in the chat; an inspection or consultation fee when you mark it done or the price is agreed. If you don’t reply within 24 hours of their payment, it is refunded to them.',
       '5. Inspection or consultancy. If you need to see the problem or plan first, ask for an inspection or consultancy fee in the chat (Sleek AI may suggest which). Agree the amount in the price pool. Once paid into Sleek Protect Pay, it is released to you when you mark the inspection or consultation done.',
       '6. Agree the job price in the price pool. Once both sides accept, the price is locked.',
-      '7. The customer pays into Sleek Protect Pay. Both phone numbers and the exact address unlock.',
+      '7. The customer pays into Sleek Protect Pay. Both phone numbers and the exact address unlock. For jobs that take several days, confirm the number of working days before they pay; the days are blocked on your calendar and you post an update each working day. On bigger jobs the customer may pay in 2 or 3 parts: each part is protected before its stage starts. When a stage is done, ask for the next part in the app; when the customer pays it, the finished stage is released to you (minus Sleek’s 20%). Don’t start a stage until its part is protected.',
       '8. Send a materials list in the chat if items are needed. The customer can order them from Sleek Services through the live agent, delivered to them or to you.',
       `9. Tap “On my way” and arrive in the agreed window.${team ? ' Only the verified worker assigned to the job may attend.' : ''} Take before and after photos in the app. Ask for more time in the app if you need it.`,
       '10. Send proof of work. The customer approves, disputes, or the payment is released automatically 24, 48 or 72 hours later depending on job size.',
@@ -189,8 +189,9 @@ function money(who: Who): PolicySection {
     return {
       heading: 'Money: what you pay and when',
       body: [
-        'You pay only what you agree in the app: any booking fee the artisan has set, any inspection or consultancy fee you agree in the price pool, the job price you agree in the price pool, any materials you order, and delivery fees for Sleek Services. There are no hidden charges from the artisan. [Sleek to state any customer service fee or payment processing charge here, or confirm there is none.]',
+        'You pay only what you agree in the app: any fee before work the artisan has set (booking, inspection or consultation), any inspection or consultation fee you agree in the price pool, the job price you agree in the price pool, any materials you order, and delivery fees for Sleek Services. There are no hidden charges from the artisan. [Sleek to state any customer service fee or payment processing charge here, or confirm there is none.]',
         'All payments go into Sleek Protect Pay through Sleek’s licensed payment partner, ' + PAY_PARTNER + ', not to anyone’s personal account. Card details are handled only by the payment partner.',
+        'If you pay in parts, each part stays in Sleek Protect Pay until you approve that stage by paying the next part (the last part follows the rules below). Parts already released for approved stages are not refunded if the job is later cancelled; any part still protected follows the cancellation and dispute rules.',
         'The job price stays in Sleek Protect Pay until you approve the work, until it is released automatically after proof of work if you don’t respond, or until a refund, split or dispute decision.',
         'Tips are optional and go 100% to the artisan.',
         'Prices are in Naira. Your bank or card issuer may charge its own fees, which Sleek does not control. [Sleek to state the VAT treatment of fees and prices.]',

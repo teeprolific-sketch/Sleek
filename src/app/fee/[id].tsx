@@ -53,6 +53,7 @@ export default function PayFee() {
         </Row>
         <View style={{ marginTop: space.md }}>
           <KeyValue k={label} v={naira(fee.amount)} strong />
+          {fee.credit ? <KeyValue k="If you go ahead" v="Comes off the job price" /> : null}
         </View>
       </Card>
       {paid ? (
@@ -83,9 +84,9 @@ export default function PayFee() {
           tone="primary"
           icon="shield-checkmark-outline"
           body={
-            fee.type === 'booking'
+            (fee.type === 'booking'
               ? 'Your payment is protected. The chat opens as soon as you pay. If the artisan never replies, you get it back.'
-              : `Your payment is protected. It goes to the artisan only after the ${fee.type === 'inspection' ? 'inspection' : 'consultation'} is done; if it doesn’t happen, you get it back.`
+              : `Your payment is protected. It goes to the artisan only after the ${fee.type === 'inspection' ? 'inspection' : 'consultation'} is done; if it doesn’t happen, you get it back.${fee.upfront ? ' The chat opens as soon as you pay.' : ''}`) + (fee.credit ? ' If you go ahead with the job, this amount comes off the price.' : '')
           }
         />
       </View>

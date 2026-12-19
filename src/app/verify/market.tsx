@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { showMessage } from '../../components/domain';
-import { FadeIn, GradientCard, PressScale, TintIcon } from '../../components/kit';
-import { Banner, Button, Chip, Icon, Row, Screen, Section, Txt } from '../../components/ui';
-import { CHECK_POINTS, checkPoint, checkSlots, MARKET_CHECK_MINUTES, marketCheckEligibility } from '../../domain/marketCheck';
+import { FadeIn, GradientCard, TintIcon } from '../../components/kit';
+import { Banner, Button, Chip, Field, Icon, Row, Screen, Section, Txt } from '../../components/ui';
+import { checkSlots, MARKET_CHECK_MINUTES, marketCheckEligibility } from '../../domain/marketCheck';
 import { useMyArtisan, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { DEMO_CAPTURE } from '../../utils/demo';
@@ -12,28 +12,29 @@ import { day, time } from '../../utils/format';
 
 const STEPS = [
   { icon: 'card-outline', tint: 'sky' as const, text: 'Show the ID you verified with' },
-  { icon: 'construct-outline', tint: 'gold' as const, text: 'Bring the tools of your trade' },
+  { icon: 'construct-outline', tint: 'gold' as const, text: 'Have the tools of your trade ready' },
   { icon: 'hand-left-outline', tint: 'green' as const, text: 'Do a short task in front of a Sleek agent' },
 ];
 
-/** Optional in-person "Market Verified" check at a Sleek hub in a Lagos market. */
+/** Optional in-person "Market Verified" check: a Sleek agent visits the artisan's own shop, stall or workshop (Lagos first). */
 export default function MarketCheckScreen() {
   const { c } = useTheme();
   const me = useMyArtisan();
   const book = useStore((s) => s.bookMarketCheck);
   const cancel = useStore((s) => s.cancelMarketCheck);
   const record = useStore((s) => s.recordMarketCheck);
-  const [hub, setHub] = useState(CHECK_POINTS[0].id);
+  const [placeName, setPlaceName] = useState('');
+  const [area, setArea] = useState(me?.area ?? '');
   const [slot, setSlot] = useState<string | null>(null);
-  const slots = useMemo(() => checkSlots(checkPoint(hub)!, new Date(), 4), [hub]);
+  const slots = useMemo(() => checkSlots(new Date(), 4), []);
   if (!me) return null;
   const mc = me.marketCheck;
   const el = marketCheckEligibility(me);
-  const booked = mc?.status === 'booked' ? checkPoint(mc.pointId) : undefined;
+  const booked = mc?.status === 'booked' ? mc.place : undefined;
 
   const onBook = () => {
     if (!slot) return showMessage('Pick a time', 'Choose a day and time that works for you.');
-    const r = book(hub, slot);
+    const r = book({ name: placeName, area }, slot);
     if (!r.ok) showMessage('Not booked', r.error);
   };
 
@@ -51,7 +52,7 @@ export default function MarketCheckScreen() {
                 Get Market Verified
               </Txt>
               <Txt v="small" color="#DCEBFB" style={{ marginTop: 6 }}>
-                Meet a Sleek agent at a market hub. {MARKET_CHECK_MINUTES} minutes, free. Customers see the badge and you rank higher.
+                A Sleek agent visits your shop or workshop. {MARKET_CHECK_MINUTES} minutes, free. Customers see the badge and you rank higher.
               </Txt>
             </View>
             <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
@@ -78,7 +79,7 @@ export default function MarketCheckScreen() {
 
       {mc?.status === 'passed' ? (
         <View style={{ marginTop: space.lg }}>
-          <Banner tone="success" icon="checkmark-circle" title="You’re Market Verified" body={`Checked at ${checkPoint(mc.pointId)?.name ?? 'a Sleek hub'} · ${day(mc.checkedAt ?? mc.slot)}. The badge is on your profile.`} />
+          <Banner tone="success" icon="checkmark-circle" title="You’re Market Verified" body={`Checked at ${mc.place?.name ?? 'your workshop'} · ${day(mc.checkedAt ?? mc.slot)}. The badge is on your profile.`} />
         </View>
       ) : booked && mc ? (
         <Section title="Your booking">
@@ -88,7 +89,7 @@ export default function MarketCheckScreen() {
               <View style={{ flex: 1 }}>
                 <Txt v="bodyStrong">{booked.name}</Txt>
                 <Txt v="small" muted>
-                  {booked.market}, {booked.area}
+                  {booked.area}, Lagos · the agent comes to you
                 </Txt>
               </View>
             </Row>
@@ -99,8 +100,7 @@ export default function MarketCheckScreen() {
               </Txt>
             </Row>
             <Row gap={space.sm}>
-              <Button small style={{ flex: 1 }} variant="secondary" title="Directions" icon="navigate-outline" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${booked.market}, ${booked.area}, Lagos`)}`)} />
-              <Button small style={{ flex: 1 }} variant="ghost" title="Cancel" onPress={() => cancel()} />
+              <Button small style={{ flex: 1 }} variant="ghost" title="Cancel booking" onPress={() => cancel()} />
             </Row>
           </View>
           {DEMO_CAPTURE ? (
@@ -113,30 +113,9 @@ export default function MarketCheckScreen() {
         </View>
       ) : (
         <>
-          <Section title="Choose a hub">
-            {CHECK_POINTS.map((p) => {
-              const on = p.id === hub;
-              return (
-                <PressScale
-                  key={p.id}
-                  onPress={() => {
-                    setHub(p.id);
-                    setSlot(null);
-                  }}
-                  label={p.name}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, marginBottom: space.sm, borderRadius: radius.lg, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.border, backgroundColor: on ? c.primarySoft : c.card }}
-                >
-                  <Icon name="location-outline" size={20} color={on ? c.primary : c.textMuted} />
-                  <View style={{ flex: 1 }}>
-                    <Txt v="bodyStrong">{p.market}</Txt>
-                    <Txt v="small" muted>
-                      {p.area} · {p.hours.start}am–{p.hours.end - 12}pm
-                    </Txt>
-                  </View>
-                  {on ? <Icon name="checkmark-circle" size={20} color={c.primary} /> : null}
-                </PressScale>
-              );
-            })}
+          <Section title="Where should the agent come?">
+            <Field label="Shop, stall or workshop" placeholder="e.g. Stall 14, Ladipo Market" value={placeName} onChangeText={setPlaceName} />
+            <Field label="Area" placeholder="e.g. Mushin" value={area} onChangeText={setArea} />
           </Section>
           <Section title="Pick a time">
             <Row wrap gap={8}>

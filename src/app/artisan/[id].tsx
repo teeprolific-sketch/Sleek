@@ -13,7 +13,7 @@ import { availabilityNow } from '../../domain/availability';
 import { rankScore } from '../../domain/ranking';
 import { displayRating, identityVerified, trustScore } from '../../domain/trust';
 import { SKILL_STATUS_LABEL } from '../../domain/verification';
-import { tradeFees } from '../../domain/fees';
+import { feeSummary } from '../../domain/fees';
 import { artisanCovered } from '../../domain/protection';
 import { useStore } from '../../store';
 import { space, useTheme } from '../../theme';
@@ -151,11 +151,14 @@ export default function ArtisanProfile() {
               </Row>
               <View style={{ alignItems: 'flex-end' }}>
                 <Txt v="bodyStrong">{artisan.startingPrices[cid] ? `from ${naira(artisan.startingPrices[cid])}` : ''}</Txt>
-                <Txt v="tiny" muted>
-                  {tradeFees(artisan, cid).booking ? `Booking fee ${naira(tradeFees(artisan, cid).booking)}` : 'No booking fee'}
-                </Txt>
                 {me ? <PriceGuide compact categoryId={cid} city={me.city} area={me.area} /> : null}
               </View>
+            </Row>
+            <Row gap={6} style={{ marginTop: space.sm, alignItems: 'flex-start' }}>
+              <Icon name="shield-checkmark-outline" size={14} color={c.textMuted} style={{ marginTop: 1 }} />
+              <Txt v="tiny" muted style={{ flex: 1 }}>
+                Before work · {feeSummary(artisan, cid)}
+              </Txt>
             </Row>
             {role === 'customer' ? (
               <Button small variant="secondary" title="Request this service" style={{ marginTop: space.md }} onPress={() => router.push({ pathname: '/book/[id]', params: { id: artisan.id, categoryId: cid } })} />

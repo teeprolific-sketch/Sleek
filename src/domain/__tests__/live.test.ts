@@ -1,5 +1,5 @@
 import { seedArtisans, seedCustomers, seedJobs } from '../../data/seed';
-import { CHECK_POINTS, checkSlots, marketCheckEligibility, marketVerified } from '../marketCheck';
+import { checkSlots, marketCheckEligibility, marketVerified, validPlace, VISIT_DAYS } from '../marketCheck';
 import { rankScore } from '../ranking';
 import { canTrack, trackableJob, trackState, tripMinutes } from '../tracking';
 import { badgesFor, trustScore } from '../trust';
@@ -48,12 +48,12 @@ describe('Market Verified (in-person, Lagos)', () => {
     expect(marketCheckEligibility({ ...base(), city: 'Abuja' }).ok).toBe(false);
   });
   it('a failed check waits 30 days', () => {
-    const a = { ...base(), marketCheck: { pointId: 'hub_yaba', slot: new Date().toISOString(), bookedAt: new Date().toISOString(), status: 'failed' as const, checkedAt: new Date().toISOString() } };
+    const a = { ...base(), marketCheck: { place: { name: 'Stall 3, Tejuosho Market', area: 'Yaba' }, slot: new Date().toISOString(), bookedAt: new Date().toISOString(), status: 'failed' as const, checkedAt: new Date().toISOString() } };
     expect(marketCheckEligibility(a).ok).toBe(false);
   });
   it('passing adds the badge, trust and ranking', () => {
     const a = base();
-    const passed = { ...a, marketCheck: { pointId: 'hub_ladipo', slot: new Date().toISOString(), bookedAt: new Date().toISOString(), status: 'passed' as const } };
+    const passed = { ...a, marketCheck: { place: { name: 'Workshop 7, Ladipo', area: 'Mushin' }, slot: new Date().toISOString(), bookedAt: new Date().toISOString(), status: 'passed' as const } };
     expect(marketVerified(passed)).toBe(true);
     expect(badgesFor(passed, Date.now(), (x) => x).some((b) => b.kind === 'market')).toBe(true);
     expect(trustScore(passed, Date.now())).toBeGreaterThanOrEqual(trustScore(a, Date.now()));
@@ -61,14 +61,16 @@ describe('Market Verified (in-person, Lagos)', () => {
   });
   it('offers future slots only on open days', () => {
     const from = new Date();
-    for (const p of CHECK_POINTS) {
-      const slots = checkSlots(p, from, 3);
-      expect(slots.length).toBeGreaterThan(0);
-      for (const s of slots) {
-        expect(s.getTime()).toBeGreaterThan(from.getTime());
-        expect(p.days).toContain(s.getDay());
-      }
+    const slots = checkSlots(from, 3);
+    expect(slots.length).toBeGreaterThan(0);
+    for (const s of slots) {
+      expect(s.getTime()).toBeGreaterThan(from.getTime());
+      expect(VISIT_DAYS).toContain(s.getDay());
     }
+  });
+  it('needs the artisan’s own place (no fixed hubs)', () => {
+    expect(validPlace({ name: 'Stall 14, Ladipo Market', area: 'Mushin' })).toBeNull();
+    expect(validPlace({ name: '', area: 'Mushin' })).not.toBeNull();
   });
 });
 

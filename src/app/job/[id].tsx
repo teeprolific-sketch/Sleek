@@ -11,7 +11,9 @@ import { Avatar, Banner, Button, Card, Divider, Field, Icon, KeyValue, Row, Scre
 import { category } from '../../data/categories';
 import { freeWorkersFor } from '../../domain/availability';
 import { customerBadge, customerScore } from '../../domain/customerRating';
-import { canStart, isLocationDisclosed, quoteCancellation } from '../../domain/escrow';
+import { canStart, canSubmitProof, isLocationDisclosed, quoteCancellation } from '../../domain/escrow';
+import { amountToFund } from '../../domain/payPlan';
+import { PayPartsCard, WorkDaysCard } from '../../components/bigJobs';
 import { ContactCard } from '../../components/ContactCard';
 import { FEE_LABEL } from '../../domain/fees';
 import { canRequestExtension, EXTENSION_OPTIONS_MIN, pendingExtension } from '../../domain/extensions';
@@ -99,7 +101,7 @@ export default function JobDetail() {
       {/* Primary next action */}
       <View style={{ marginTop: space.lg, gap: space.sm }}>
         {job.status === 'proof_submitted' ? <AutoReleaseCountdown job={job} /> : null}
-        {party === 'customer' && job.status === 'price_agreed' ? <Button title={`Pay ${naira(job.pricePool.locked!.amount)} into Sleek Protect Pay`} icon="lock-closed" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} /> : null}
+        {party === 'customer' && job.status === 'price_agreed' ? <Button title={`Pay ${naira(amountToFund(job))} into Sleek Protect Pay`} icon="lock-closed" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && job.status === 'proof_submitted' ? <Button title="Review proof of work" icon="images-outline" onPress={() => router.push({ pathname: '/proof/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && closed && job.status !== 'declined' && !job.reviewId && job.status !== 'cancelled' ? <Button title="Rate this job" icon="star-outline" onPress={() => router.push({ pathname: '/review/[id]', params: { id: job.id } })} /> : null}
         {job.status === 'funded' && job.escrow.state === 'held' ? <Button variant={job.enRouteAt ? 'primary' : 'secondary'} title={job.enRouteAt ? 'Track live on the map' : 'Open live map'} icon="map-outline" onPress={() => router.push({ pathname: '/track/[id]', params: { id: job.id } })} /> : null}
@@ -109,7 +111,7 @@ export default function JobDetail() {
         {party === 'artisan' && job.status === 'funded' ? (
           <Button title={canStart(job, now) ? 'Start job now' : `Starts ${day(job.window.start)} ${time(job.window.start)}`} icon="play-outline" variant={job.enRouteAt || !canMarkEnRoute(job, now) ? 'primary' : 'ghost'} disabled={!canStart(job, now) || (isTeam && !job.workerId)} onPress={() => run(actions.startJob(job.id))} />
         ) : null}
-        {party === 'artisan' && job.status === 'in_progress' ? <Button title="Upload proof of work" icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/proof-upload/[id]', params: { id: job.id } })} /> : null}
+        {party === 'artisan' && job.status === 'in_progress' && canSubmitProof(job) ? <Button title={job.payPlan ? 'Final stage done · upload proof of work' : 'Upload proof of work'} icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/proof-upload/[id]', params: { id: job.id } })} /> : null}
         {party === 'artisan' && job.proof?.photos.length && !['cancelled', 'disputed'].includes(job.status) && job.proof.photos.some((ph) => !shopUris.has(ph.uri)) ? (
           <Button variant="secondary" title="Add proof photos to my shop page" icon="storefront-outline" onPress={() => { const r = addProofToShop(job.id); showMessage(r.ok ? 'Added to your shop page' : 'Not added', r.ok ? `${r.value} photo${r.value === 1 ? '' : 's'} now show on your page with a “Sleek job” badge.` : r.error); }} />
         ) : null}
@@ -121,6 +123,9 @@ export default function JobDetail() {
         <Button variant="ghost" title="Get help with this job" icon="help-buoy-outline" onPress={() => router.push({ pathname: '/support/new', params: { jobId: job.id, category: 'job' } })} />
         {party === 'customer' && closed ? <Button variant="ghost" title={`Book ${artisan.businessName ?? artisan.name.split(' ')[0]} again`} icon="repeat-outline" onPress={() => rebook(job)} /> : null}
       </View>
+
+      <PayPartsCard job={job} party={party} />
+      <WorkDaysCard job={job} party={party} />
 
       {!['cancelled', 'declined'].includes(job.status) ? (
         <ContactCard

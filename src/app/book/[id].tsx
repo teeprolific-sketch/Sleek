@@ -5,15 +5,16 @@ import React, { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
-import { Avatar, Banner, Button, Icon, Row, Screen, Txt } from '../../components/ui';
+import { Avatar, Banner, Button, Chip, Icon, Row, Screen, Txt } from '../../components/ui';
 import { isMinor } from '../../domain/age';
 import { PriceGuide } from '../../components/PriceGuide';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
-import { tradeFees } from '../../domain/fees';
+import { detectKind, FEE_LABEL, REQUEST_KINDS, upfrontRule } from '../../domain/fees';
+import { DURATION_CHOICES } from '../../domain/longJob';
 import { moderateMessage } from '../../domain/moderation';
 import { bayesianRating } from '../../domain/trust';
-import type { Artisan, CapturedMedia, Job, TimeWindow } from '../../domain/types';
+import type { Artisan, CapturedMedia, FeeType, Job, RequestKind, TimeWindow } from '../../domain/types';
 import { useMyCustomer, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { requestCapture } from '../../utils/captureBus';
@@ -54,13 +55,16 @@ export default function Book() {
   const [voice, setVoice] = useState<VoiceClip | null>(null);
   const [photos, setPhotos] = useState<CapturedMedia[]>([]);
   const [when, setWhen] = useState<number>(0);
+  const [kindPick, setKindPick] = useState<RequestKind | null>(null);
+  const [days, setDays] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const cat = category(categoryId);
   const slot = useMemo(() => (artisan ? earliest(jobs, artisan, categoryId, when) : undefined), [artisan, jobs, categoryId, when]);
 
   if (!artisan || !me) return <Screen title="Book">{<Txt>Not found.</Txt>}</Screen>;
   const name = artisan.businessName ?? artisan.name.split(' ')[0];
-  const booking = tradeFees(artisan, categoryId).booking;
+  const kind = kindPick ?? detectKind(`${desc} ${voice?.transcript ?? ''}`);
+  const rule = upfrontRule(artisan, categoryId, kind);
 
   const addPhoto = () =>
     requestCapture('issue_photo', (uri) => {
@@ -76,7 +80,7 @@ export default function Book() {
     }
     if (!slot) return setError(`${name} has no free time then. Try a later option.`);
     const description = desc.trim() || 'Voice note: see the recording.';
-    const res = createJob({ artisanId: artisan.id, categoryId, title: description.split(/[.!?\n]/)[0].slice(0, 48) || cat.name, description, window: slot, addressIndex: 0, issuePhotos: photos, voiceNote: voice ?? undefined });
+    const res = createJob({ artisanId: artisan.id, categoryId, title: description.split(/[.!?\n]/)[0].slice(0, 48) || cat.name, description, window: slot, addressIndex: 0, issuePhotos: photos, voiceNote: voice ?? undefined, requestKind: kind, days });
     if (!res.ok) return showMessage('Could not send', res.error);
     router.replace({ pathname: '/chat/[id]', params: { id: res.value } });
   };
@@ -88,7 +92,7 @@ export default function Book() {
         <View style={{ gap: 6 }}>
           <Button title="Send request" icon="paper-plane" onPress={submit} />
           <Txt v="tiny" muted center>
-            {booking > 0 ? `${name} charges a ${naira(booking)} booking fee, paid after they accept.` : 'No booking fee. Fees and price are agreed in the chat.'}
+            {rule && rule.type !== 'none' ? `Nothing is charged until ${name} accepts.` : 'Nothing to pay first. The price is agreed in the chat.'}
           </Txt>
         </View>
       }
@@ -144,6 +148,30 @@ export default function Book() {
       </Row>
 
       <Txt v="h2" style={{ marginTop: space.xl }}>
+        What kind of request?
+      </Txt>
+      <Row wrap gap={8} style={{ marginTop: space.sm }}>
+        {REQUEST_KINDS.map((k) => (
+          <Chip key={k.id} icon={k.icon} label={k.label} selected={kind === k.id} onPress={() => setKindPick(k.id)} />
+        ))}
+      </Row>
+      <FeeLine name={name} rule={rule} />
+
+      <Txt v="h2" style={{ marginTop: space.xl }}>
+        How long might it take?
+      </Txt>
+      <Row wrap gap={8} style={{ marginTop: space.sm }}>
+        {DURATION_CHOICES.map((d) => (
+          <Chip key={d.days} label={d.label} selected={days === d.days} onPress={() => setDays(d.days)} />
+        ))}
+      </Row>
+      {days > 1 ? (
+        <Txt v="tiny" muted style={{ marginTop: 6 }}>
+          {name} confirms the exact days before you pay. You get an update every day.
+        </Txt>
+      ) : null}
+
+      <Txt v="h2" style={{ marginTop: space.xl }}>
         When?
       </Txt>
       <View style={{ marginTop: space.sm }}>
@@ -177,5 +205,22 @@ export default function Book() {
         <WhyRule id="contacts" />
       </Row>
     </Screen>
+  );
+}
+
+/** What this pro charges before anything happens, for this kind of request. */
+function FeeLine({ name, rule }: { name: string; rule: ReturnType<typeof upfrontRule> }) {
+  const { c } = useTheme();
+  const has = rule && rule.type !== 'none';
+  return (
+    <Row gap={10} style={{ marginTop: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: has ? c.primarySoft : c.surface }}>
+      <Icon name={has ? 'shield-checkmark' : 'checkmark-circle-outline'} size={20} color={has ? c.primary : c.success} />
+      <View style={{ flex: 1 }}>
+        <Txt v="bodyStrong">{has ? `${FEE_LABEL[rule!.type as FeeType]} ${naira(rule!.amount)}` : 'Nothing to pay first'}</Txt>
+        <Txt v="small" muted>
+          {has ? `Set by ${name}. Paid before anything happens, and protected.${rule!.credit ? ' Comes off the job price if you go ahead.' : ''}` : 'You agree the price in the chat.'}
+        </Txt>
+      </View>
+    </Row>
   );
 }

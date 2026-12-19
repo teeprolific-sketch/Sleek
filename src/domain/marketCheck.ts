@@ -1,41 +1,28 @@
 /**
- * In-person "Market Verified" check (Lagos first). An artisan books a short
- * session at a Sleek hub inside a major market, shows their ID and tools, and
- * does a quick practical task in front of a Sleek agent. Passing adds the
+ * In-person "Market Verified" check (Lagos first). A Sleek agent visits the
+ * artisan at their own shop, stall or workshop, checks their ID and tools, and
+ * watches a quick practical task. No fixed hubs. Passing adds the
  * "Market Verified" badge and a small ranking boost. Optional: online checks are
  * still enough to work on Sleek.
  */
 import type { Artisan, MarketCheck } from './types';
 
-export interface CheckPoint {
-  id: string;
-  name: string;
-  market: string;
-  area: string;
-  city: string;
-  /** Trades this hub can test (empty = all). */
-  trades: string[];
-  days: number[]; // 0 = Sunday
-  hours: { start: number; end: number };
-}
+/** Agent visits run Monday to Saturday; two visit times a day. */
+export const VISIT_DAYS = [1, 2, 3, 4, 5, 6];
+export const VISIT_HOURS = [10, 14];
 
-/** Lagos pilot hubs. Locations are placeholders until the leases are signed. */
-export const CHECK_POINTS: CheckPoint[] = [
-  { id: 'hub_ladipo', name: 'Sleek Hub · Ladipo', market: 'Ladipo Auto Market', area: 'Mushin', city: 'Lagos', trades: [], days: [1, 2, 3, 4, 5, 6], hours: { start: 9, end: 16 } },
-  { id: 'hub_computer_village', name: 'Sleek Hub · Computer Village', market: 'Computer Village', area: 'Ikeja', city: 'Lagos', trades: [], days: [1, 2, 3, 4, 5, 6], hours: { start: 9, end: 16 } },
-  { id: 'hub_alaba', name: 'Sleek Hub · Alaba', market: 'Alaba International Market', area: 'Ojo', city: 'Lagos', trades: [], days: [1, 2, 3, 4, 5], hours: { start: 10, end: 15 } },
-  { id: 'hub_yaba', name: 'Sleek Hub · Yaba', market: 'Tejuosho Market', area: 'Yaba', city: 'Lagos', trades: [], days: [1, 2, 3, 4, 5, 6], hours: { start: 9, end: 16 } },
-];
+/** Where the agent meets the artisan: their own shop, stall or workshop. */
+export function validPlace(place: { name: string; area: string }): string | null {
+  if (place.name.trim().length < 3) return 'Add your shop, stall or workshop (for example “Stall 14, Ladipo Market”).';
+  if (place.area.trim().length < 2) return 'Add the area.';
+  return null;
+}
 
 export const MARKET_CHECK_CITIES = ['Lagos'];
 export const MARKET_CHECK_MINUTES = 30;
 export const RETRY_DAYS = 30;
 /** Ranking points for a passed in-person check (identity is worth 12, a verified trade 10). */
 export const MARKET_RANK_BOOST = 4;
-
-export function checkPoint(id: string): CheckPoint | undefined {
-  return CHECK_POINTS.find((p) => p.id === id);
-}
 
 export function marketVerified(a: Pick<Artisan, 'marketCheck'>): boolean {
   return a.marketCheck?.status === 'passed';
@@ -52,14 +39,14 @@ export function marketCheckEligibility(a: Artisan): { ok: boolean; reason?: stri
   return { ok: true };
 }
 
-/** Bookable 30-minute slots for the next `days` days at a hub (from tomorrow). */
-export function checkSlots(p: CheckPoint, from: Date, days = 6): Date[] {
+/** Bookable visit times for the next `days` open days (from tomorrow). */
+export function checkSlots(from: Date, days = 6): Date[] {
   const out: Date[] = [];
-  for (let d = 1; out.length < days * 2 && d <= 14; d++) {
+  for (let d = 1; out.length < days * VISIT_HOURS.length && d <= 14; d++) {
     const day = new Date(from);
     day.setDate(day.getDate() + d);
-    if (!p.days.includes(day.getDay())) continue;
-    for (const h of [p.hours.start + 1, p.hours.end - 3]) {
+    if (!VISIT_DAYS.includes(day.getDay())) continue;
+    for (const h of VISIT_HOURS) {
       const s = new Date(day);
       s.setHours(h, 0, 0, 0);
       out.push(s);

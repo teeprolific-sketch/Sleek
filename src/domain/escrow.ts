@@ -88,9 +88,10 @@ export function canFund(job: Job): boolean {
   return job.status === 'price_agreed' && !!job.pricePool.locked && job.escrow.state === 'none';
 }
 
-export function fundEscrow(job: Job, paymentRef: string, at: string): Escrow {
+/** `amount` defaults to the agreed price; it is less when a fee counts towards the job or the customer pays in parts. */
+export function fundEscrow(job: Job, paymentRef: string, at: string, amount?: number): Escrow {
   if (!canFund(job)) throw new EscrowRuleError('Agree a price in the Price Pool before paying into Sleek Protect Pay.');
-  return { state: 'held', amount: job.pricePool.locked!.amount, fundedAt: at, paymentRef };
+  return { state: 'held', amount: amount ?? job.pricePool.locked!.amount, fundedAt: at, paymentRef };
 }
 
 /** Artisan may start from 1 hour before the agreed window. */
@@ -98,8 +99,9 @@ export function canStart(job: Job, now: number): boolean {
   return job.status === 'funded' && job.escrow.state === 'held' && now >= new Date(job.window.start).getTime() - HOUR;
 }
 
+/** Final proof of work. On a job paid in parts, every part must be paid first (earlier stages are approved part by part). */
 export function canSubmitProof(job: Job): boolean {
-  return job.status === 'in_progress' && job.escrow.state === 'held';
+  return job.status === 'in_progress' && job.escrow.state === 'held' && !(job.payPlan?.parts ?? []).some((p) => p.status === 'due');
 }
 
 export function canApprove(job: Job): boolean {

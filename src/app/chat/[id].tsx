@@ -14,7 +14,7 @@ import { matchedTotal, matchMaterials } from '../../domain/materialsMatch';
 import { moderateMessage } from '../../domain/moderation';
 import { canAccept, latestPending, validateAmount } from '../../domain/pricePool';
 import { PriceGuide } from '../../components/PriceGuide';
-import { bookingFeeOf, chatOpen, FEE_HELP, FEE_LABEL, tradeFees } from '../../domain/fees';
+import { bookingFeeOf, chatOpen, FEE_HELP, FEE_LABEL, kindLabel, tradeFees } from '../../domain/fees';
 import { latestPending as latestFeeOffer, canAccept as canAcceptFee } from '../../domain/pricePool';
 import { VoiceChip } from '../../components/VoiceNote';
 import type { JobFee } from '../../domain/types';
@@ -414,13 +414,14 @@ function PricePoolPanel({ job, party }: { job: Job; party: 'customer' | 'artisan
   );
 }
 
-/** Before the chat opens: the artisan accepts (or declines); then any booking fee is paid. */
+/** Before the chat opens: the artisan accepts (or declines); then any fee before work is paid. */
 function RequestGate({ job, party, other }: { job: Job; party: 'customer' | 'artisan'; other: string }) {
   const { c } = useTheme();
   const accept = useStore((s) => s.acceptRequest);
   const decline = useStore((s) => s.declineJob);
   if (job.status !== 'requested' || chatOpen(job)) return null;
   const b = bookingFeeOf(job);
+  const bl = b ? FEE_LABEL[b.type].toLowerCase() : '';
   const box = { margin: space.md, marginBottom: 0, padding: space.md, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, gap: space.sm } as const;
   if (!job.acceptedAt) {
     if (party === 'customer') {
@@ -433,7 +434,7 @@ function RequestGate({ job, party, other }: { job: Job; party: 'customer' | 'art
             </Txt>
           </Row>
           <Txt v="small" muted>
-            {b ? `Once they accept, you pay their ${naira(b.amount)} booking fee and the chat opens.` : 'Once they accept, the chat opens. No booking fee.'} Requests not accepted within 24 hours close automatically.
+            {b ? `Once they accept, you pay their ${naira(b.amount)} ${bl} and the chat opens.` : 'Once they accept, the chat opens. Nothing to pay first.'} Requests not accepted within 24 hours close automatically.
           </Txt>
         </View>
       );
@@ -444,8 +445,10 @@ function RequestGate({ job, party, other }: { job: Job; party: 'customer' | 'art
         <Txt>{job.description}</Txt>
         {job.voiceNote ? <VoiceChip clip={job.voiceNote} /> : null}
         <Txt v="small" muted>
-          {windowLabel(job.window)} · {job.address.area}
-          {b ? ` · booking fee ${naira(b.amount)}` : ''}
+          {job.requestKind ? `${kindLabel(job.requestKind)} · ` : ''}
+          {windowLabel(job.window)}
+          {job.days && job.days > 1 ? ` · ${job.days} days` : ''} · {job.address.area}
+          {b ? ` · ${bl} ${naira(b.amount)}` : ''}
         </Txt>
         {job.feeSuggestion && job.feeSuggestion.type !== 'none' ? (
           <Row gap={6} style={{ alignItems: 'flex-start' }}>
@@ -471,7 +474,7 @@ function RequestGate({ job, party, other }: { job: Job; party: 'customer' | 'art
         </Txt>
       </Row>
       <Txt v="small" muted>
-        {party === 'customer' ? `Pay the ${naira(b!.amount)} booking fee to open the chat. ${FEE_HELP.booking}` : `The chat opens when the customer pays your ${naira(b!.amount)} booking fee.`}
+        {party === 'customer' ? `Pay the ${naira(b!.amount)} ${bl} to open the chat. ${FEE_HELP[b!.type]}${b!.credit ? ' It comes off the job price if you go ahead.' : ''}` : `The chat opens when the customer pays your ${naira(b!.amount)} ${bl}.`}
       </Txt>
       {party === 'customer' ? <Button small title={`Pay ${naira(b!.amount)}`} icon="shield-checkmark" onPress={() => router.push({ pathname: '/fee/[id]', params: { id: job.id, feeId: b!.id } })} /> : null}
     </View>
@@ -489,6 +492,7 @@ function FeesBar({ job, party }: { job: Job; party: 'customer' | 'artisan' }) {
   const fees = job.fees ?? [];
   const sug = job.feeSuggestion;
   const hasExtra = fees.some((f) => f.type !== 'booking');
+  // An upfront inspection / consultation already covers Sleek AI's suggestion.
   const showSuggestion = sug && sug.type !== 'none' && !hasExtra && job.status === 'requested';
   if (!fees.length && !showSuggestion) return null;
   const prefill = sug && sug.type !== 'none' && artisan ? tradeFees(artisan, job.categoryId)[sug.type] ?? 5000 : 5000;
@@ -533,7 +537,7 @@ function ArtisanTools({ job, onDone }: { job: Job; onDone: () => void }) {
     return (
       <View style={box}>
         <Button small variant="secondary" icon="search-outline" title="Ask for an inspection fee" onPress={() => { setAmount(String(fees.inspection ?? 5000)); setMode('inspection'); }} />
-        <Button small variant="secondary" icon="bulb-outline" title="Ask for a consultancy fee" onPress={() => { setAmount(String(fees.consultancy ?? 10000)); setMode('consultancy'); }} />
+        <Button small variant="secondary" icon="bulb-outline" title="Ask for a consultation fee" onPress={() => { setAmount(String(fees.consultancy ?? 10000)); setMode('consultancy'); }} />
         <Button small variant="secondary" icon="list-outline" title="Send a materials list" onPress={() => setMode('materials')} />
       </View>
     );

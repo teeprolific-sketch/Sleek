@@ -92,7 +92,9 @@ function JobDrawer({ job, name, onClose }: { job: Job; name: (id: string) => str
           ['Sleek Protect Pay', `${job.escrow.state === 'held' ? 'protected' : job.escrow.state}${job.escrow.amount ? ` · ${naira(job.escrow.amount)}` : ''}`],
           ...(job.escrow.commission ? ([['Sleek commission', naira(job.escrow.commission)]] as [string, React.ReactNode][]) : []),
           ['Booked through', job.origin],
-          ...(job.fees ?? []).map((f) => [`${f.type[0].toUpperCase()}${f.type.slice(1)} fee`, `${naira(f.amount)} · ${f.status}${f.commission ? ` · Sleek ${naira(f.commission)}` : ''}`] as [string, React.ReactNode]),
+          ...(job.fees ?? []).map((f) => [`${f.type === 'consultancy' ? 'Consultation' : f.type[0].toUpperCase() + f.type.slice(1)} fee${f.upfront ? ' (before work)' : ''}`, `${naira(f.amount)} · ${f.status}${f.credit ? ' · counts towards price' : ''}${f.commission ? ` · Sleek ${naira(f.commission)}` : ''}`] as [string, React.ReactNode]),
+          ...(job.days && job.days > 1 ? ([['Working days', `${job.days} · ${(job.dayUpdates ?? []).length} daily update${(job.dayUpdates ?? []).length === 1 ? '' : 's'}`]] as [string, React.ReactNode][]) : []),
+          ...(job.payPlan ? job.payPlan.parts.map((p) => [`Part ${p.n} of ${job.payPlan!.parts.length}`, `${naira(p.amount)} · ${p.status === 'held' ? (p.askedAt ? 'protected · next part asked for' : 'protected') : p.status}${p.commission ? ` · Sleek ${naira(p.commission)}` : ''}`] as [string, React.ReactNode]) : []),
           ['Accepted by artisan', job.acceptedAt ? when(job.acceptedAt) : 'Not yet'],
         ]}
       />

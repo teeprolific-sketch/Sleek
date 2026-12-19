@@ -1,5 +1,7 @@
 import { emptyPool } from '../domain/pricePool';
 import { demoWorkPhoto } from './shop';
+import { windowForDays } from '../domain/longJob';
+import { splitParts } from '../domain/payPlan';
 import type {
   Courier,
   Rider,
@@ -117,12 +119,18 @@ function artisan(
   };
 }
 
-/** Demo: Lagos pros who passed the in-person check at a Sleek hub. */
-const MARKET_PASSED: Record<string, string> = { art_autofix: 'hub_ladipo', art_homecare: 'hub_computer_village', art_chioma: 'hub_yaba', art_kelechi: 'hub_yaba', art_musa: 'hub_yaba' };
+/** Demo: Lagos pros who passed the in-person check (an agent visited their shop or workshop). */
+const MARKET_PASSED: Record<string, { name: string; area: string }> = {
+  art_autofix: { name: 'Workshop 7, Ladipo Auto Market', area: 'Mushin' },
+  art_homecare: { name: 'Homecare office, Allen Avenue', area: 'Ikeja' },
+  art_chioma: { name: 'Salon, Tejuosho Market', area: 'Yaba' },
+  art_kelechi: { name: 'Workshop, Herbert Macaulay Way', area: 'Yaba' },
+  art_musa: { name: 'Plumbing store, Ojuelegba Road', area: 'Surulere' },
+};
 export function withMarketChecks(list: Artisan[]): Artisan[] {
   const tomorrow = new Date(Date.now() + DAY);
   tomorrow.setHours(11, 0, 0, 0);
-  return list.map((a) => (a.id === 'art_femi' ? { ...a, marketCheck: { pointId: 'hub_computer_village', slot: tomorrow.toISOString(), status: 'booked' as const, bookedAt: iso(Date.now() - DAY) } } : MARKET_PASSED[a.id] ? { ...a, marketCheck: { pointId: MARKET_PASSED[a.id], slot: iso(Date.now() - 40 * DAY), status: 'passed' as const, bookedAt: iso(Date.now() - 45 * DAY), checkedAt: iso(Date.now() - 40 * DAY), checkedBy: 'Sleek agent' } } : a));
+  return list.map((a) => (a.id === 'art_femi' ? { ...a, marketCheck: { place: { name: 'Shop 22, Computer Village', area: 'Ikeja' }, slot: tomorrow.toISOString(), status: 'booked' as const, bookedAt: iso(Date.now() - DAY) } } : MARKET_PASSED[a.id] ? { ...a, marketCheck: { place: MARKET_PASSED[a.id], slot: iso(Date.now() - 40 * DAY), status: 'passed' as const, bookedAt: iso(Date.now() - 45 * DAY), checkedAt: iso(Date.now() - 40 * DAY), checkedBy: 'Sleek agent' } } : a));
 }
 
 const worker = (id: string, name: string, skills: SkillVerification[], color: string): Worker => ({
@@ -440,7 +448,50 @@ export function seedJobs(customer: Customer): { jobs: Job[]; messages: ChatMessa
   };
   messages.push({ id: 'msg_er1', jobId: enroute.id, from: 'system', kind: 'system', text: 'Paid into Sleek Protect Pay: ₦14,000 is protected. The job address is now shared with the artisan.', at: iso(now - 2 * 3_600_000) });
   messages.push({ id: 'msg_er2', jobId: enroute.id, from: 'system', kind: 'system', text: 'Musa is on the way. Open the live map to follow the trip.', at: iso(now - 3 * 60_000) });
-  return { jobs: [enroute, ac, upcoming, ...history], messages };
+  // A big job over several days, paid in 3 parts (₦2,000,000 minus the ₦25,000 consultation that counts towards it).
+  const renoStart = new Date(now - 2 * DAY);
+  renoStart.setHours(8, 0, 0, 0);
+  const renoTotal = 2_000_000 - 25_000;
+  const [r1, r2, r3] = splitParts(renoTotal, 3);
+  const reno: Job = {
+    ...past('job_demo_reno', 'art_buildpro', 'painter', 'Full flat renovation', 0, 2_000_000, {}),
+    description: 'Three-bedroom flat: repaint every room, retile the kitchen and both bathrooms, new POP ceiling in the living room.',
+    requestKind: 'project',
+    days: 6,
+    workerId: 'wk_bp_1',
+    window: windowForDays({ start: renoStart.toISOString(), end: new Date(renoStart.getTime() + 9 * 3_600_000).toISOString() }, 6),
+    size: 'large',
+    status: 'in_progress',
+    escrow: { state: 'held', amount: r2, fundedAt: iso(now - DAY), paymentRef: 'ESC_reno_p2' },
+    enRouteAt: iso(renoStart.getTime() - 1_800_000),
+    startedAt: renoStart.toISOString(),
+    proof: undefined,
+    fees: [{ id: 'fee_reno', type: 'consultancy', amount: 25_000, status: 'released', pool: emptyPool(), upfront: true, credit: true, paidAt: iso(now - 6 * DAY), releasedAt: iso(now - 5 * DAY), toArtisan: 20_000, commission: 5_000 }],
+    payPlan: {
+      chosenAt: iso(now - 3 * DAY),
+      parts: [
+        { id: 'part_reno_1', n: 1, amount: r1, status: 'released', paidAt: iso(now - 3 * DAY), reference: 'ESC_reno_p1', askedAt: iso(now - DAY - 3_600_000), askNote: 'All rooms scraped and the first coat of paint is on.', releasedAt: iso(now - DAY), toArtisan: Math.round(r1 * 0.8), commission: Math.round(r1 * 0.2) },
+        { id: 'part_reno_2', n: 2, amount: r2, status: 'held', paidAt: iso(now - DAY), reference: 'ESC_reno_p2', askedAt: iso(now - 2 * 3_600_000), askNote: 'Kitchen and both bathrooms tiled. Living room POP ceiling is up.' },
+        { id: 'part_reno_3', n: 3, amount: r3, status: 'due' },
+      ],
+    },
+    dayUpdates: [
+      { id: 'day_reno_1', day: 1, at: iso(renoStart.getTime() + 8 * 3_600_000), note: 'Walls scraped and patched in all rooms. Floors covered.', photo: { id: 'ph_reno_1', uri: demoWorkPhoto('painter', 0, 'sky', 'Day 1'), purpose: 'proof_of_work', capturedAt: iso(renoStart.getTime() + 8 * 3_600_000), loggedBy: 'art_buildpro' } },
+      { id: 'day_reno_2', day: 2, at: iso(renoStart.getTime() + DAY + 8 * 3_600_000), note: 'First coat on. Kitchen tiles laid; bathrooms started.', photo: { id: 'ph_reno_2', uri: demoWorkPhoto('tiler', 1, 'sky', 'Day 2'), purpose: 'proof_of_work', capturedAt: iso(renoStart.getTime() + DAY + 8 * 3_600_000), loggedBy: 'art_buildpro' } },
+    ],
+    timeline: [
+      { at: iso(now - 7 * DAY), label: 'Request sent to BuildPro Services', by: 'customer' },
+      { at: iso(now - 6 * DAY), label: 'Consultation fee of ₦25,000 paid into Sleek Protect Pay', by: 'customer' },
+      { at: iso(now - 4 * DAY), label: 'Price locked at ₦2,000,000', by: 'customer' },
+      { at: iso(now - 3 * DAY), label: `Part 1 of 3 (₦${r1.toLocaleString('en-NG')}) paid into Sleek Protect Pay`, by: 'customer' },
+      { at: renoStart.toISOString(), label: 'Artisan started work', by: 'artisan' },
+      { at: iso(now - DAY), label: 'Stage 1 approved: part 1 released to the artisan', by: 'customer' },
+      { at: iso(now - 2 * 3_600_000), label: 'Stage 2 done. Artisan asked for part 3', by: 'artisan' },
+    ],
+  };
+  messages.push({ id: 'msg_reno1', jobId: reno.id, from: 'system', kind: 'system', text: 'This job takes 6 working days. You’ll get an update each day. The ₦25,000 consultation comes off the price.', at: iso(now - 4 * DAY) });
+  messages.push({ id: 'msg_reno2', jobId: reno.id, from: 'system', kind: 'system', text: 'Stage 2 of 3 is done. Check the work, then pay part 3 to keep going. Work pauses until it’s paid.', at: iso(now - 2 * 3_600_000) });
+  return { jobs: [reno, enroute, ac, upcoming, ...history], messages };
 }
 
 export function seedDisputes(): Dispute[] {

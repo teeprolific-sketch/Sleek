@@ -69,7 +69,7 @@ export function Settings() {
   const cfg = useStore((s) => s.platformConfig) ?? DEFAULT_CONFIG;
   const role = useRole();
   const edit = can(role, 'config.edit');
-  const [d, setD] = React.useState({ commission: String(Math.round(cfg.commissionRate * 100)), strikes: String(cfg.offAppStrikesToSuspend), short: String(cfg.autoReleaseHours.short), normal: String(cfg.autoReleaseHours.normal), large: String(cfg.autoReleaseHours.large), days: String(cfg.protectionDays), cap: String(cfg.protectionCap) });
+  const [d, setD] = React.useState({ commission: String(Math.round(cfg.commissionRate * 100)), strikes: String(cfg.offAppStrikesToSuspend), short: String(cfg.autoReleaseHours.short), normal: String(cfg.autoReleaseHours.normal), large: String(cfg.autoReleaseHours.large), days: String(cfg.protectionDays), cap: String(cfg.protectionCap), capBooking: String(cfg.feeCaps?.booking ?? 10000), capInspection: String(cfg.feeCaps?.inspection ?? 50000), capConsult: String(cfg.feeCaps?.consultancy ?? 200000), two: String(cfg.partPay?.twoFrom ?? 150000), three: String(cfg.partPay?.threeFrom ?? 500000) });
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value.replace(/[^\d]/g, '') });
   const save = () =>
     done(
@@ -80,6 +80,8 @@ export function Settings() {
           autoReleaseHours: { short: Number(d.short), normal: Number(d.normal), large: Number(d.large) },
           protectionDays: Number(d.days),
           protectionCap: Number(d.cap),
+          feeCaps: { booking: Number(d.capBooking), inspection: Number(d.capInspection), consultancy: Number(d.capConsult) },
+          partPay: { twoFrom: Number(d.two), threeFrom: Number(d.three) },
         },
       }),
       'Settings saved. You can undo this from the audit log.',
@@ -106,6 +108,18 @@ export function Settings() {
         {F({ id: 'cap', label: 'Sleek Protection cap', suffix: `₦ (now ${naira(cfg.protectionCap)})` })}
         {F({ id: 'strikes', label: 'Auto-suspend after', suffix: "off-app attempts in 30 days" })}
       </div>
+      <h4 style={{ margin: '20px 0 8px' }}>Fees before work: most an artisan can set</h4>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+        {F({ id: 'capBooking', label: 'Booking fee up to', suffix: '₦' })}
+        {F({ id: 'capInspection', label: 'Inspection fee up to', suffix: '₦' })}
+        {F({ id: 'capConsult', label: 'Consultation fee up to', suffix: '₦' })}
+      </div>
+      <h4 style={{ margin: '20px 0 8px' }}>Pay in parts (big jobs)</h4>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+        {F({ id: 'two', label: 'Pay in 2 parts from', suffix: '₦ job price' })}
+        {F({ id: 'three', label: 'Pay in 3 parts from', suffix: '₦ job price' })}
+      </div>
+      <div className="small muted" style={{ marginTop: 8 }}>Each part is protected before its stage of work starts (2 parts: 50/50, 3 parts: 40/30/30). No interest: Sleek doesn’t lend.</div>
     </Panel>
   );
 }
@@ -119,7 +133,7 @@ export function TradeFees() {
   const set = (id: string, type: FeeType) => done(runOp('config.set', { patch: { tradeFeeTypes: { ...(cfg.tradeFeeTypes ?? {}), [id]: type } } }), `${CATEGORIES.find((c) => c.id === id)?.name}: ${type} fee`);
   return (
     <Panel pad={false} title={`Usual fee per trade (${CATEGORIES.length} trades)`} right={<input className="input" style={{ maxWidth: 220 }} placeholder="Search trades" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search trades" />}>
-      <div className="small muted" style={{ padding: '10px 16px' }}>The fee Sleek AI suggests for each trade (booking, inspection or consultancy). Artisans set every amount themselves; Sleek never charges a fixed fee and keeps {Math.round(cfg.commissionRate * 100)}% of every fee and payment.</div>
+      <div className="small muted" style={{ padding: '10px 16px' }}>The fee Sleek AI suggests for each trade (booking, inspection or consultation). Artisans set every amount themselves; Sleek never charges a fixed fee and keeps {Math.round(cfg.commissionRate * 100)}% of every fee and payment.</div>
       <div className="tablewrap">
         <table>
           <thead>

@@ -3,7 +3,6 @@ import { isMinor } from '../../../src/domain/age';
 import { category } from '../../../src/data/categories';
 import { idSummary } from '../../../src/domain/idDocuments';
 import type { Guarantor, PostReview, SkillPhoto } from '../../../src/domain/types';
-import { checkPoint } from '../../../src/domain/marketCheck';
 import { REVIEW_SLA_HOURS, reviewHoursLeft } from '../../../src/domain/verification';
 import { useStore } from '../../../src/store';
 import { runOp } from '../ops';
@@ -226,14 +225,14 @@ export function Verification() {
               <thead>
                 <tr>
                   <th>Artisan</th>
-                  <th>Hub</th>
+                  <th>Where</th>
                   <th>Booked for</th>
                   <th style={{ textAlign: 'right' }}>Result</th>
                 </tr>
               </thead>
               <tbody>
                 {marketChecks.map((a) => {
-                  const p = checkPoint(a.marketCheck!.pointId);
+                  const p = a.marketCheck!.place;
                   return (
                     <tr key={a.id}>
                       <td>
@@ -243,7 +242,7 @@ export function Verification() {
                         </div>
                       </td>
                       <td>
-                        <div className="small">{p?.market ?? a.marketCheck!.pointId}</div>
+                        <div className="small">{p?.name ?? 'Their workshop'}</div>
                         <div className="tiny muted">{p?.area}</div>
                       </td>
                       <td className="small muted">{when(a.marketCheck!.slot)}</td>

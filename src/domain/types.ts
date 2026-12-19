@@ -23,11 +23,24 @@ export type RiskLevel = 'standard' | 'high';
 /** The one upfront fee a customer pays before an artisan engages: set per trade by Sleek, changeable by the artisan. */
 export type FeeType = 'booking' | 'consultancy' | 'inspection';
 
+/** The kind of request a customer sends. The artisan decides which fee (if any) each kind needs. */
+export type RequestKind = 'repair' | 'install' | 'project' | 'advice';
+
+/** What the customer pays before anything happens, for one kind of request. */
+export interface FeeRule {
+  type: FeeType | 'none';
+  amount: number;
+  /** The fee is taken off the job price if the customer goes ahead. */
+  credit?: boolean;
+}
+
 /** The artisan's own fees for one trade. booking 0 = no booking fee. Inspection/consultancy are prefills for the chat. */
 export interface TradeFees {
   booking: number;
   inspection?: number;
   consultancy?: number;
+  /** Fee before work, per kind of request. When set, it replaces the plain booking fee. */
+  byKind?: Partial<Record<RequestKind, FeeRule>>;
 }
 
 export interface JobFee {
@@ -45,6 +58,10 @@ export interface JobFee {
   commission?: number;
   toArtisan?: number;
   refundedAt?: ISODate;
+  /** Set by the artisan's fee rules and paid before the chat opens (not negotiated). */
+  upfront?: boolean;
+  /** Taken off the job price if the customer goes ahead. */
+  credit?: boolean;
 }
 
 export type AuthProvider = 'phone' | 'google' | 'apple' | 'email';
@@ -573,6 +590,10 @@ export interface PlatformConfig {
   deliveryFee?: number;
   /** Sleek's fee type per trade, overriding the built-in default. */
   tradeFeeTypes?: Record<ID, FeeType>;
+  /** Most an artisan can charge before work, per fee type (naira). */
+  feeCaps?: Partial<Record<FeeType, number>>;
+  /** Smallest amount that can be paid in 2 or 3 parts (naira). */
+  partPay?: { twoFrom: number; threeFrom: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -720,6 +741,45 @@ export interface Job {
   customerReviewId?: ID;
   safetyAlertIds?: ID[];
   guaranteeClaimId?: ID;
+  /** The kind of request; picks the artisan's fee before work. */
+  requestKind?: RequestKind;
+  /** Working days for jobs that run over several days (1 = same day). */
+  days?: number;
+  dayUpdates?: DayUpdate[];
+  /** Paying in parts (big jobs). Absent = paid in full. */
+  payPlan?: PayPlan;
+}
+
+/** One part of a job paid in parts. Each part is protected before its stage of work starts. */
+export interface PayPart {
+  id: ID;
+  /** 1-based. */
+  n: number;
+  amount: number;
+  /** due → held (in Sleek Protect Pay) → released to the artisan, or refunded. */
+  status: 'due' | 'held' | 'released' | 'refunded';
+  paidAt?: ISODate;
+  reference?: string;
+  /** The artisan finished this stage and asked for the next part. */
+  askedAt?: ISODate;
+  askNote?: string;
+  releasedAt?: ISODate;
+  toArtisan?: number;
+  commission?: number;
+}
+
+export interface PayPlan {
+  parts: PayPart[];
+  chosenAt: ISODate;
+}
+
+/** A daily progress update on a job that runs over several days. */
+export interface DayUpdate {
+  id: ID;
+  day: number;
+  at: ISODate;
+  note: string;
+  photo?: CapturedMedia;
 }
 
 export interface ExtensionRequest {
@@ -1000,7 +1060,8 @@ export interface LedgerEntry {
 
 /** An in-person check at a Sleek hub inside a market (see domain/marketCheck). */
 export interface MarketCheck {
-  pointId: string;
+  /** The artisan's own shop, stall or workshop, where the agent visits. */
+  place: { name: string; area: string };
   /** Booked session start. */
   slot: ISODate;
   status: 'booked' | 'passed' | 'failed' | 'missed';

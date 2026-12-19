@@ -95,7 +95,7 @@ export default function ArtisanDashboard() {
             <Txt v="small" color={c.tints.green.fg} style={{ fontWeight: '700' }}>
               Get Market Verified
             </Txt>
-            {'  '}30 min at a Lagos hub
+            {'  '}An agent visits your shop
           </Txt>
           <Icon name="chevron-forward" size={16} color={c.tints.green.fg} />
         </PressScale>

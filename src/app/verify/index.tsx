@@ -164,7 +164,7 @@ export default function VerifyHub() {
       ) : null}
       {!worker && MARKET_CHECK_CITIES.includes(me.city) ? (
         <Section title="Extra: in-person check (optional)">
-          <ListItem icon="storefront-outline" title={me.marketCheck?.status === 'passed' ? 'Market Verified' : 'Get Market Verified'} subtitle={me.marketCheck ? marketCheckLabel(me.marketCheck) : '30 minutes at a Sleek hub in a Lagos market'} onPress={() => router.push('/verify/market')} />
+          <ListItem icon="storefront-outline" title={me.marketCheck?.status === 'passed' ? 'Market Verified' : 'Get Market Verified'} subtitle={me.marketCheck ? marketCheckLabel(me.marketCheck) : 'A Sleek agent visits your shop · 30 min'} onPress={() => router.push('/verify/market')} />
         </Section>
       ) : null}
       <View style={{ marginTop: space.xl }}>

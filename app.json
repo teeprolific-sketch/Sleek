@@ -95,7 +95,13 @@
           ]
         }
       ],
-      "react-native-maps"
+      "react-native-maps",
+      [
+        "expo-notifications",
+        {
+          "color": "#0EA5E9"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

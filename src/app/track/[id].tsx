@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BadgeRow } from '../../components/domain';
 import { FadeIn, Pulse } from '../../components/kit';
+import { LocationPrompt } from '../../components/PermissionSheets';
 import { LiveMap } from '../../components/LiveMap';
 import { ProviderPhoto, providerName } from '../../components/providers';
 import { Button, EmptyState, Icon, Row, Screen, Txt } from '../../components/ui';
@@ -71,7 +72,8 @@ export default function Track() {
             : `${st.etaMin} min`;
   const openMaps = () => {
     const q = encodeURIComponent(`${job.address.line1}, ${job.address.area}, ${job.address.city}`);
-    Linking.openURL(Platform.OS === 'ios' ? `http://maps.apple.com/?daddr=${q}` : `https://www.google.com/maps/dir/?api=1&destination=${q}`);
+    // Opens the Google Maps app if installed, otherwise Google Maps in the browser.
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`);
   };
 
   return (
@@ -146,9 +148,10 @@ export default function Track() {
           </Pressable>
         </Row>
         {!amPro ? <BadgeRow artisan={artisan} limit={3} /> : null}
+        {st.phase !== 'arrived' ? <LocationPrompt proName={providerName(artisan).split(' ')[0]} pro={amPro} /> : null}
 
         {amPro && st.phase === 'waiting' ? <Button title="I’m on my way" icon="navigate" disabled={!canMarkEnRoute(job, now)} onPress={() => markEnRoute(job.id)} /> : null}
-        {amPro && st.live ? <Button variant="secondary" title="Directions in Maps" icon="navigate-outline" onPress={openMaps} /> : null}
+        {amPro && st.live ? <Button variant="secondary" title="Directions in Google Maps" icon="navigate-outline" onPress={openMaps} /> : null}
         {!amPro && st.phase === 'arrived' ? <Button title="Open job" icon="briefcase-outline" onPress={() => router.push({ pathname: '/job/[id]', params: { id: job.id } })} /> : null}
 
         {amPro && sharing === 'on' ? (

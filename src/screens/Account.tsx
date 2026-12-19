@@ -68,7 +68,7 @@ export default function Account({ children }: { children?: React.ReactNode }) {
         {user.role === 'customer' || user.role === 'artisan' ? <ListItem icon="receipt-outline" title="Sleek Services orders" subtitle="Track deliveries with your Sleek rider" onPress={() => router.push('/orders')} /> : null}
         {worker ? <ListItem icon="gift-outline" title="Refer & earn" subtitle="Invite friends and artisans" onPress={() => router.push('/referrals')} /> : null}
         {user.role === 'customer' ? <ListItem icon="sparkles-outline" title="Ugent" subtitle="Coming soon" onPress={() => router.push('/ugent')} /> : null}
-        <ListItem icon="pulse-outline" title="Connected providers (demo)" subtitle="Payments, identity, SMS, email, maps, storage" onPress={() => router.push('/providers')} />
+        <ListItem icon="key-outline" title="Sign-in methods" subtitle="Phone, Google, Apple or email" onPress={() => router.push('/sign-in-methods')} />
         <ListItem icon="settings-outline" title="Settings & privacy" onPress={() => router.push('/settings')} />
         <ListItem icon="reader-outline" title="Terms and Conditions" subtitle="The rules for everyone on Sleek" onPress={() => router.push({ pathname: '/policies/[id]', params: { id: 'terms' } })} />
         <ListItem icon="document-text-outline" title="Policies & rules" subtitle="Privacy, your account terms, fees, Sleek Protect Pay and penalties" onPress={() => router.push('/policies')} />

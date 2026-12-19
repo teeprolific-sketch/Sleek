@@ -5,9 +5,14 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DialogHost } from '../components/dialog';
 import { ErrorScreen, useNetworkWatcher } from '../components/feedback';
+import { NotificationBridge } from '../components/NotificationBridge';
+import { WelcomePermissions } from '../components/PermissionSheets';
 import { translate, type Lang } from '../i18n';
 import { useStore } from '../store';
 import { ThemeProvider, useTheme } from '../theme';
+
+// Web demo only: lets the preview's test scripts drive the store (e.g. to show a notification arriving).
+if (process.env.EXPO_PUBLIC_DEMO === '1' && typeof window !== 'undefined') (window as unknown as { __sleekStore?: typeof useStore }).__sleekStore = useStore;
 
 function Shell() {
   const { c, isDark } = useTheme();
@@ -42,6 +47,8 @@ function Shell() {
         <Stack.Screen name="capture-video" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
         <Stack.Screen name="verify/liveness" options={{ presentation: 'fullScreenModal' }} />
       </Stack>
+      <NotificationBridge />
+      <WelcomePermissions />
       <DialogHost />
     </>
   );

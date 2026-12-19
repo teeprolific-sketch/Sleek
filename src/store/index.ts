@@ -112,7 +112,7 @@ import { allDone, artisanSteps, courierSteps, sellerSteps } from '../domain/acti
 import { bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE_LABEL, FEE_LINE, type FeeCloseBy, feeOnClose, feeReleasable, feeSplit, ENGAGE_HOURS, newUpfrontFee, requestExpired, STALE_DAYS, ruleError, suggestFee, upfrontRule, validateFeeAmount } from '../domain/fees';
 import { amountToFund, canAskNextPart, canPayNextPart, heldPart, makePlan, nextDuePart, type PartCount, planOptions } from '../domain/payPlan';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../domain/longJob';
-import { sharingActive, validPosition } from '../domain/tracking';
+import { liveView, sharingActive, validPosition } from '../domain/tracking';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
@@ -142,6 +142,14 @@ export interface Settings {
   seenTips: string[];
   /** Demo/QA: force the offline experience regardless of the real connection. */
   simulateOffline?: boolean;
+  /** Users who have seen the welcome sheet (notifications and location) on this phone. */
+  welcomed?: ID[];
+  /** The location prompt on the live map was answered on this phone. */
+  locationAsked?: boolean;
+  /** Extra sign-in methods linked per user (Google, Apple, email). */
+  linkedSignIns?: Record<ID, AuthProvider[]>;
+  /** This phone's push token per signed-in user (sent to the backend). */
+  pushTokens?: Record<ID, string>;
 }
 
 export interface OutboxMessage {
@@ -673,6 +681,16 @@ export const useStore = create<State>()(
           return { notifications: [{ id: uid('n'), userId, title, body, at: nowIso(), read: false, link, category: cat, silent }, ...s.notifications] };
         });
       const adminIds = () => get().admins.map((a) => a.id);
+      const providerFirst = (a: Artisan) => a.businessName ?? a.name.split(' ')[0];
+      /** A new chat message: one notification per chat, updated with the latest message until it's read. */
+      const messageNotice = (j: Job, from: 'customer' | 'artisan', text: string) => {
+        const to = from === 'customer' ? j.artisanId : j.customerId;
+        const a = artisanById(j.artisanId);
+        const who = from === 'artisan' ? (a ? providerFirst(a) : 'Your pro') : (get().customers.find((c) => c.id === j.customerId)?.name.split(' ')[0] ?? 'Your customer');
+        const link = `/chat/${j.id}`;
+        set((s) => ({ notifications: s.notifications.filter((n) => !(n.userId === to && n.link === link && n.category === 'messages' && !n.read)) }));
+        notify(to, who, text.length > 90 ? `${text.slice(0, 87)}…` : text, link, 'messages');
+      };
       const sellerById = (id: ID) => get().sellers.find((x) => x.id === id);
       /** The signed-in user's shop: a seller account, or the shop opened from their customer/artisan profile. */
       const myShop = () => {
@@ -1058,6 +1076,12 @@ export const useStore = create<State>()(
           if (!sharingActive(j)) return fail('Location is shared only after “I’m on my way” and until you start the job.');
           if (!validPosition(p)) return fail('That location is outside Nigeria.');
           set((s) => ({ jobs: s.jobs.map((x) => (x.id === jobId ? { ...x, live: { lat: p.lat, lng: p.lng, heading: p.heading, at: nowIso() } } : x)) }));
+          const a0 = artisanById(j.artisanId);
+          const lv = a0 ? liveView(job(jobId)!, a0, 0, Date.now()) : null;
+          if (lv?.etaMin != null && lv.etaMin <= 5 && !j.arrivingNotifiedAt) {
+            patchJob(jobId, () => ({ arrivingNotifiedAt: nowIso() }));
+            notify(j.customerId, lv.etaMin <= 1 ? `${providerFirst(a0!)} is here` : `${providerFirst(a0!)} is almost there`, lv.etaMin <= 1 ? `At your door for “${j.title}”.` : `About ${lv.etaMin} min away. Tap to see them on the map.`, `/track/${jobId}`, 'job_progress');
+          }
           return ok(undefined);
         },
         markEnRoute: (jobId) => {
@@ -1320,6 +1344,7 @@ export const useStore = create<State>()(
           }
           set((s) => ({ messages: [...s.messages, { id: uid('msg'), jobId, from: party, kind: 'text', text: text.trim(), at: nowIso() }] }));
           if (party === 'artisan') engaged(jobId, 'artisan replied in chat');
+          messageNotice(j, party, text.trim());
           return res;
         },
 
@@ -1426,6 +1451,7 @@ export const useStore = create<State>()(
           const what = plan ? `Part 1 of ${parts} (${naira(charge)})` : naira(escrow.amount);
           patchJob(jobId, (x) => ({ escrow, payPlan, status: 'funded', workerId, timeline: timeline(x, `${what} paid into Sleek Protect Pay`, 'customer') }));
           sys(jobId, plan ? `Part 1 of ${parts} paid: ${naira(charge)} is protected in Sleek Protect Pay. The job address and both phone numbers are now unlocked. The next part is paid when this stage is done.` : `Paid into Sleek Protect Pay: ${naira(escrow.amount)} is protected. The job address and both phone numbers are now unlocked on the job page.`);
+          notify(j.customerId, plan ? `Part 1 of ${parts} paid` : 'Payment protected', plan ? `${naira(charge)} for “${j.title}” is protected in Sleek Protect Pay. You pay the next part when this stage is done.` : `${naira(charge)} for “${j.title}” is protected in Sleek Protect Pay until you approve the work.`, `/job/${jobId}`, 'escrow');
           notify(a.id, 'Paid into Sleek Protect Pay — job confirmed', plan ? `Part 1 of ${parts} (${naira(charge)}) is protected for “${j.title}”. Ask for the next part when this stage is done.` : `${naira(escrow.amount)} is protected for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
           return ok(res.reference!);
         },
@@ -1444,6 +1470,7 @@ export const useStore = create<State>()(
           const size = j.pricePool.locked ? Esc.classifyJobSize(j.pricePool.locked.amount, win.start, win.end, category(j.categoryId).defaultSize) : j.size;
           patchJob(jobId, (x) => ({ days: days > 1 ? days : undefined, window: win, size, timeline: timeline(x, days > 1 ? `Artisan set the job to ${days} working days` : 'Artisan set the job to one day', 'artisan') }));
           sys(jobId, days > 1 ? `This job takes ${days} working days. They’re blocked on the artisan’s calendar, and you’ll get an update each day.` : 'This job is done in one day.');
+          notify(j.customerId, days > 1 ? `${days} working days` : 'One working day', days > 1 ? `“${j.title}” takes ${days} days. You can pay in full or in 2 or 3 parts.` : `“${j.title}” is done in one day.`, `/job/${jobId}`, 'job_progress');
           return ok(undefined);
         },
 
@@ -1501,6 +1528,7 @@ export const useStore = create<State>()(
           }));
           set((st) => ({ ledger: [{ id: uid('led'), artisanId: a.id, jobId, type: 'escrow_release', amount: payout, at, note: `Part ${h.n} of ${count}: ${j.title}` }, ...st.ledger] }));
           sys(jobId, `Stage ${h.n} approved and part ${h.n} released to the artisan. Part ${next.n} of ${count} (${naira(next.amount)}) is protected in Sleek Protect Pay. Work can continue.`);
+          notify(j.customerId, `Part ${next.n} paid`, `${naira(next.amount)} for “${j.title}” is protected. Stage ${h.n} is paid to the artisan and work carries on.`, `/job/${jobId}`, 'escrow');
           notify(a.id, `Part ${h.n} released`, `${naira(payout)} for “${j.title}” is in your earnings. Part ${next.n} is protected: carry on.`, '/earnings', 'payments');
           return ok(undefined);
         },
@@ -1514,6 +1542,7 @@ export const useStore = create<State>()(
           if (!workerFreeFor(others, a, workerId, j.window, j.days)) return fail('This worker already has a job at an overlapping time.');
           const w = a.workers.find((x) => x.id === workerId);
           patchJob(jobId, (x) => ({ workerId, timeline: timeline(x, `Assigned to ${w?.name ?? 'worker'}`, 'artisan') }));
+          if (w) notify(j.customerId, `${w.name.split(' ')[0]} is coming`, `${a.businessName ?? a.name} assigned ${w.name}, a verified worker, to “${j.title}”.`, `/job/${jobId}`, 'job_progress');
           sys(jobId, `${w?.name ?? 'A verified worker'} from ${a.businessName ?? a.name} has been assigned to this job.`);
           return ok(undefined);
         },
@@ -2290,6 +2319,7 @@ export const useStore = create<State>()(
           patchFee(jobId, feeId, () => ({ status: 'held', paidAt: at, reference: res.reference }));
           patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} of ${naira(f.amount)} paid into Sleek Protect Pay`, 'customer') }));
           sys(jobId, f.type === 'booking' ? `Booking fee paid: ${naira(f.amount)} is protected in Sleek Protect Pay. The chat is open.` : `${FEE_LABEL[f.type]} paid: ${naira(f.amount)} is protected in Sleek Protect Pay until the ${f.type === 'inspection' ? 'inspection' : 'consultation'} is done.${f.upfront ? ' The chat is open.' : ''}`);
+          notify(j.customerId, `${FEE_LABEL[f.type]} protected`, `${naira(f.amount)} is in Sleek Protect Pay.${f.upfront || f.type === 'booking' ? ' The chat is open.' : ''}`, `/chat/${jobId}`, 'escrow');
           notify(j.artisanId, `${FEE_LABEL[f.type]} paid`, f.type === 'booking' ? `The customer paid your booking fee for “${j.title}”. The chat is open.` : `${naira(f.amount)} for “${j.title}” is protected until you mark it done.${f.upfront ? ' The chat is open.' : ''}`, `/chat/${jobId}`, 'payments');
           return ok(undefined);
         },

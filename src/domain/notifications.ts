@@ -11,6 +11,7 @@ export interface CategoryInfo {
 
 export const NOTIFICATION_CATEGORIES: CategoryInfo[] = [
   { key: 'job_requests', label: 'New job requests', description: 'When a customer requests you', roles: ['artisan'] },
+  { key: 'messages', label: 'Messages', description: 'New messages in your job chats', roles: ['customer', 'artisan'] },
   { key: 'price_offers', label: 'Price offers', description: 'New offers and counter-offers in the Price Pool', roles: ['customer', 'artisan'] },
   { key: 'escrow', label: 'Sleek Protect Pay & payments in', description: 'Paid into Sleek Protect Pay, refunds', locked: true, roles: ['customer', 'artisan'] },
   { key: 'job_progress', label: 'Job progress', description: 'On the way, started, more time requested', roles: ['customer', 'artisan'] },

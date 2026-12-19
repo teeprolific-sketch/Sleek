@@ -1,16 +1,20 @@
 import * as Location from 'expo-location';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useTheme } from '../theme';
 import { initials } from '../utils/format';
 import { LiveMapDrawn } from './LiveMapDrawn';
 import type { LiveMapProps } from './liveMapTypes';
 import { Icon, Txt } from './ui';
 
+/** Google Maps on Android, and on iPhone when the build has GOOGLE_MAPS_IOS_KEY (Apple Maps otherwise). */
+const GOOGLE = Platform.OS === 'android' || !!Constants.expoConfig?.extra?.googleMapsIos;
+
 /**
- * Real map on phones: Apple Maps on iPhone, Google Maps on Android (needs the
- * GOOGLE_MAPS_ANDROID_KEY at build time). Shows the route, the pro moving and the
+ * Real map on phones: Google Maps (see GOOGLE above; keys come from app.config.js at build time). Shows the route, the pro moving and the
  * job address. "Locate me" asks for location permission only when tapped.
  */
 export function LiveMap(props: LiveMapProps) {
@@ -45,6 +49,7 @@ export function LiveMap(props: LiveMapProps) {
     <View style={{ height }}>
       <MapView
         ref={map}
+        provider={GOOGLE ? PROVIDER_GOOGLE : undefined}
         style={{ flex: 1 }}
         initialRegion={{ latitude: (from.lat + to.lat) / 2, longitude: (from.lng + to.lng) / 2, latitudeDelta: Math.max(0.02, Math.abs(from.lat - to.lat) * 2), longitudeDelta: Math.max(0.02, Math.abs(from.lng - to.lng) * 2) }}
         showsUserLocation={showMe}

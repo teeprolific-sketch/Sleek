@@ -733,6 +733,8 @@ export interface Job {
   materials?: MaterialLine[];
   /** Artisan tapped "I'm on my way". */
   enRouteAt?: ISODate;
+  /** The customer was told the pro is almost there (once per trip). */
+  arrivingNotifiedAt?: ISODate;
   /** The pro's latest position, kept only while they're on the way (cleared when work starts). */
   live?: { lat: number; lng: number; heading?: number; at: ISODate };
   startedAt?: ISODate;
@@ -867,6 +869,7 @@ export type NotificationCategory =
   | 'orders'
   | 'referrals'
   | 'promotions'
+  | 'messages'
   | 'system';
 
 export interface NotificationPrefs {

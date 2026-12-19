@@ -259,7 +259,7 @@ export default function JobDetail() {
           )}
           {worker ? <KeyValue k="Assigned worker" v={worker.name} /> : null}
           <KeyValue k="Price" v={job.pricePool.locked ? `${naira(job.pricePool.locked.amount)} (locked)` : 'Negotiating in chat'} />
-          <KeyValue k="Sleek Protect Pay" v={escrowLabel(job)} />
+          <KeyValue k="Sleek Protect Pay" v={escrowLabel(job, party)} />
           {(job.fees ?? []).map((f) => <KeyValue key={f.id} k={FEE_LABEL[f.type]} v={`${naira(f.amount)} · ${f.status === 'negotiating' ? 'being agreed' : f.status === 'unpaid' ? 'not paid' : f.status === 'held' ? 'protected in Sleek Protect Pay' : f.status === 'released' ? 'paid to artisan' : 'refunded'}`} />)}
           <Divider />
           <Txt v="small" muted>
@@ -390,7 +390,8 @@ export default function JobDetail() {
   );
 }
 
-function escrowLabel(job: Job): string {
+/** Customers see what they paid; only the professional sees Sleek's fee. */
+function escrowLabel(job: Job, party: 'customer' | 'artisan'): string {
   const e = job.escrow;
   switch (e.state) {
     case 'none':
@@ -400,7 +401,7 @@ function escrowLabel(job: Job): string {
     case 'frozen':
       return `${naira(e.amount)} frozen (dispute)`;
     case 'released':
-      return `Released ${naira(e.releasedToArtisan ?? 0)} (fee ${naira(e.commission ?? 0)})`;
+      return party === 'artisan' ? `Released ${naira(e.releasedToArtisan ?? 0)} (fee ${naira(e.commission ?? 0)})` : `Paid to the artisan · ${naira((e.releasedToArtisan ?? 0) + (e.commission ?? 0))}`;
     case 'refunded':
       return `Refunded ${naira(e.refundedToCustomer ?? 0)}`;
     case 'partially_refunded':

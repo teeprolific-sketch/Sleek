@@ -247,6 +247,9 @@ export interface Address {
   city: string;
   state: string;
   landmark?: string;
+  /** Exact point from the maps provider, when known (otherwise the area centre is used). */
+  lat?: number;
+  lng?: number;
 }
 
 export interface Customer {
@@ -709,7 +712,8 @@ export type UploadPurpose =
   | 'portfolio' // a photo of work for the shop page
   | 'profile_photo'
   | 'cover_photo'
-  | 'skill_proof'; // artisan: themselves at work, face visible (skill verification)
+  | 'skill_proof' // artisan: themselves at work, face visible (skill verification)
+  | 'arrival_selfie'; // artisan: live selfie at the customer's door, before work
 
 export interface JobTimelineEvent {
   at: ISODate;
@@ -785,6 +789,66 @@ export interface Job {
   dayUpdates?: DayUpdate[];
   /** Paying in parts (big jobs). Absent = paid in full. */
   payPlan?: PayPlan;
+  /** Who meets the artisan, the door code, and the artisan's check-in at the door. */
+  arrival?: ArrivalCheck;
+  /** Nobody met the artisan at the door: how the money was settled, and any appeal. */
+  noShow?: NoShowRecord;
+}
+
+/** Who meets the artisan at the door. */
+export type MeetBy = 'me' | 'someone' | 'remote';
+
+/**
+ * Arrival check, before any work starts: the artisan checks in at the address (location),
+ * takes a live selfie matched to their verified ID, then enters the customer's 4-digit door
+ * code (or the customer lets them start from their phone).
+ */
+export interface ArrivalCheck {
+  meet: MeetBy;
+  /** "Someone else": the person who meets the artisan. They get the code by SMS. */
+  contact?: { name: string; phone: string; familyMemberId?: ID };
+  /** 4 digits, shown only to the customer (and sent to the contact). */
+  code: string;
+  codeSentAt?: ISODate;
+  arrivedAt?: ISODate;
+  /** Where the artisan checked in. distanceKm is null when the address couldn't be placed on the map. */
+  location?: { lat: number; lng: number; distanceKm: number | null; at: ISODate };
+  /** The live selfie and its match against the verified ID (the assigned worker's on team jobs). */
+  selfie?: { uri: string; score: number; passed: boolean; at: ISODate; workerId?: ID; tries: number };
+  wrongCodes: number;
+  /** Blocked: support was alerted and must clear it. */
+  lockedAt?: ISODate;
+  lockReason?: 'codes' | 'face' | 'not_them';
+  alertId?: ID;
+  clearedAt?: ISODate;
+  clearedBy?: 'code' | 'customer' | 'support';
+  /** The artisan reported nobody at the door; the 30-minute wait started. */
+  nobodyAt?: ISODate;
+  noShowReadyNotified?: boolean;
+}
+
+export interface NoShowRecord {
+  at: ISODate;
+  /** When the artisan reported nobody at the door. */
+  waitedFrom: ISODate;
+  /** Booking / inspection fee that went to the artisan (before commission). */
+  feeToArtisan: number;
+  /** Trip payment from the job money (before commission). */
+  tripToArtisan: number;
+  /** What the artisan received after commission. */
+  artisanNet: number;
+  refunded: number;
+  appeal?: {
+    text: string;
+    evidence: CapturedMedia[];
+    at: ISODate;
+    status: 'open' | 'upheld' | 'reversed';
+    decidedAt?: ISODate;
+    by?: string;
+    note?: string;
+    /** Returned to the customer when the appeal succeeds. */
+    returned?: number;
+  };
 }
 
 /** One part of a job paid in parts. Each part is protected before its stage of work starts. */
@@ -843,7 +907,7 @@ export interface CustomerReview {
   at: ISODate;
 }
 
-export type SafetyAlertKind = 'sos' | 'unsafe' | 'emergency_call' | 'shared_with_contact';
+export type SafetyAlertKind = 'sos' | 'unsafe' | 'emergency_call' | 'shared_with_contact' | 'arrival_check';
 
 export interface SafetyAlert {
   id: ID;
@@ -1094,7 +1158,7 @@ export interface LedgerEntry {
   id: ID;
   artisanId: ID;
   jobId?: ID;
-  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee' | 'sale';
+  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee' | 'sale' | 'no_show_reversal';
   amount: number; // positive credit, negative debit
   at: ISODate;
   note: string;

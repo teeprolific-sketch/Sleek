@@ -56,7 +56,7 @@ export default function Capture() {
         {shot ? (
           <Image source={{ uri: shot }} style={{ flex: 1 }} resizeMode="cover" />
         ) : perm?.granted ? (
-          <CameraView ref={cam} style={{ flex: 1 }} facing="back" mode="picture" onCameraReady={() => setReady(true)} />
+          <CameraView ref={cam} style={{ flex: 1 }} facing={purpose === 'arrival_selfie' ? 'front' : 'back'} mode="picture" onCameraReady={() => setReady(true)} />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
             <Icon name="camera-outline" size={48} color="#7CC4F4" />
@@ -71,6 +71,9 @@ export default function Capture() {
                 style={{ marginTop: space.sm }}
                 onPress={() => setShot(demoPhoto(purpose ?? 'photo'))}
               />
+            ) : null}
+            {DEMO_CAPTURE && purpose === 'arrival_selfie' ? (
+              <Button title="Demo: someone else’s face (gets refused)" variant="ghost" style={{ marginTop: space.xs }} onPress={() => setShot(demoPhoto('notme'))} />
             ) : null}
             {DEMO_CAPTURE && purpose === 'id_document' ? (
               <Button title="Demo: photo of a phone screen (gets refused)" variant="ghost" style={{ marginTop: space.xs }} onPress={() => setShot(demoPhoto('screen'))} />

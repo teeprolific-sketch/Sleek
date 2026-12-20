@@ -15,6 +15,8 @@ import { canStart, canSubmitProof, isLocationDisclosed, quoteCancellation } from
 import { amountToFund, creditFor } from '../../domain/payPlan';
 import { PayPartsCard, WorkDaysCard } from '../../components/bigJobs';
 import { ContactCard } from '../../components/ContactCard';
+import { ArrivalFacts, DoorCodeCard, NoShowCard } from '../../components/arrival';
+import { arrivalCleared, arrivalStage } from '../../domain/arrival';
 import { FEE_LABEL, feeCancelNote } from '../../domain/fees';
 import { canRequestExtension, EXTENSION_OPTIONS_MIN, pendingExtension } from '../../domain/extensions';
 import { PROTECTION_DAYS, protectionCover, protectionEligible, protectionWindow } from '../../domain/protection';
@@ -117,8 +119,22 @@ export default function JobDetail() {
         {party === 'artisan' && job.status === 'funded' && !job.enRouteAt ? (
           <Button variant={canMarkEnRoute(job, now) ? 'primary' : 'secondary'} title="I’m on my way" icon="navigate-outline" disabled={!canMarkEnRoute(job, now)} onPress={() => run(actions.markEnRoute(job.id))} />
         ) : null}
-        {party === 'artisan' && job.status === 'funded' ? (
-          <Button title={canStart(job, now) ? 'Start job now' : `Starts ${day(job.window.start)} ${time(job.window.start)}`} icon="play-outline" variant={job.enRouteAt || !canMarkEnRoute(job, now) ? 'primary' : 'ghost'} disabled={!canStart(job, now) || (isTeam && !job.workerId)} onPress={() => run(actions.startJob(job.id))} />
+        {party === 'customer' && job.status === 'funded' ? <DoorCodeCard job={job} artisan={artisan} /> : null}
+        {job.noShow ? <NoShowCard job={job} party={party} /> : null}
+        {party === 'artisan' && job.status === 'funded' && !arrivalCleared(job) ? (
+          <Button
+            title={arrivalStage(job, now) === 'locked' ? 'Arrival check · Sleek support is calling' : canStart(job, now) ? (job.arrival?.arrivedAt ? 'Continue check-in at the door' : 'I’ve arrived · check in') : `Starts ${day(job.window.start)} ${time(job.window.start)}`}
+            icon={arrivalStage(job, now) === 'locked' ? 'shield-outline' : 'location-outline'}
+            variant={job.enRouteAt || !canMarkEnRoute(job, now) ? 'primary' : 'ghost'}
+            disabled={!canStart(job, now) || (isTeam && !job.workerId)}
+            onPress={() => router.push({ pathname: '/arrive/[id]', params: { id: job.id } })}
+          />
+        ) : null}
+        {party === 'artisan' && job.status === 'funded' && arrivalCleared(job) ? <Button title="Start job now" icon="play-outline" disabled={isTeam && !job.workerId} onPress={() => run(actions.startJob(job.id))} /> : null}
+        {job.arrival?.clearedAt && ['funded', 'in_progress'].includes(job.status) ? (
+          <Card tone="soft">
+            <ArrivalFacts job={job} />
+          </Card>
         ) : null}
         {party === 'artisan' && job.status === 'in_progress' && canSubmitProof(job) ? <Button title={job.payPlan ? 'Final stage done · upload proof of work' : 'Upload proof of work'} icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/proof-upload/[id]', params: { id: job.id } })} /> : null}
         {party === 'artisan' && job.proof?.photos.length && !['cancelled', 'disputed'].includes(job.status) && job.proof.photos.some((ph) => !shopUris.has(ph.uri)) ? (

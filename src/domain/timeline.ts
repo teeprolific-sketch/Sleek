@@ -66,7 +66,7 @@ export function jobTimeline(job: Job): TimelineResult {
   });
   const halted =
     job.status === 'cancelled'
-      ? { reason: 'cancelled' as const, label: job.cancellation ? `Cancelled by ${job.cancellation.by}` : 'Cancelled' }
+      ? { reason: 'cancelled' as const, label: job.noShow ? 'Customer no-show: nobody at the door' : job.cancellation ? `Cancelled by ${job.cancellation.by}` : 'Cancelled' }
       : job.status === 'declined'
         ? { reason: 'declined' as const, label: 'Declined by artisan' }
         : job.status === 'disputed'

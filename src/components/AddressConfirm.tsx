@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { radius, space, useTheme } from '../theme';
 import { Button, Icon, Row, Txt } from './ui';
 
@@ -26,6 +26,8 @@ export function AddressConfirm({
   onConfirm,
   onChange,
   onClose,
+  children,
+  confirmDisabled,
 }: {
   visible: boolean;
   title: string;
@@ -36,12 +38,16 @@ export function AddressConfirm({
   /** Go back and change the address. */
   onChange: () => void;
   onClose: () => void;
+  /** Extra questions under the address, e.g. who meets the artisan. */
+  children?: React.ReactNode;
+  confirmDisabled?: boolean;
 }) {
   const { c } = useTheme();
   return (
     <Modal visible={visible && !!address} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(5,18,45,0.55)', justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg, paddingBottom: space.xl, gap: space.md }}>
+        <Pressable onPress={() => undefined} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }}>
+          <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xl, gap: space.md }} keyboardShouldPersistTaps="handled">
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border }} />
           <Txt v="h2">{title}</Txt>
           {address ? (
@@ -67,8 +73,10 @@ export function AddressConfirm({
               {note}
             </Txt>
           ) : null}
-          <Button title={confirmLabel} icon="checkmark-circle" onPress={onConfirm} />
+          {children}
+          <Button title={confirmLabel} icon="checkmark-circle" onPress={onConfirm} disabled={confirmDisabled} />
           <Button variant="secondary" title="No, change address" icon="create-outline" onPress={onChange} />
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>

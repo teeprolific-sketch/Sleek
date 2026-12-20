@@ -145,6 +145,22 @@ export const OPS: Record<string, OpDef> = {
       return { ok: true, summary: `Safety alert ${a.status} (${nameOf(al.userId)})`, target: a.alertId, undo: { op: 'safety.status', args: { alertId: a.alertId, status: prev }, label: `Set back to ${prev}` } };
     },
   },
+  'arrival.decide': {
+    perm: 'safety.manage',
+    needsReason: true,
+    run: (a) => {
+      const j = S().jobs.find((x) => x.id === a.jobId);
+      return res(S().adminArrival(a.jobId, a.action, a.reason)) ?? { ok: true, summary: `${a.action === 'let_start' ? 'Let the job start' : 'Sent a new door code'} after an arrival check on “${j?.title}”`, target: a.jobId };
+    },
+  },
+  'noshow.appeal': {
+    perm: 'disputes.resolve',
+    needsReason: true,
+    run: (a) => {
+      const j = S().jobs.find((x) => x.id === a.jobId);
+      return res(S().adminDecideNoShowAppeal(a.jobId, a.decision, a.reason)) ?? { ok: true, summary: `No-show appeal ${a.decision === 'reversed' ? 'upheld (money returned to the customer)' : 'not upheld'} on “${j?.title}”`, target: a.jobId };
+    },
+  },
   'screening.reviewed': {
     perm: 'screening.review',
     run: (a) => {

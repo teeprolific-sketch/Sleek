@@ -69,9 +69,10 @@ export const mockIdentity: IdentityProvider = {
       ? { passed, score: 0.97, selfieRef: `selfie_${Date.now()}` }
       : { passed, score: 0.2, reason: 'We could not see all the movements. Try again in good light.' };
   },
-  async faceMatch() {
+  async faceMatch({ selfieRef }) {
     await wait(800);
-    return { score: 0.93 };
+    // Demo: a selfie labelled "notme" is someone else's face, so the mismatch path can be tried.
+    return { score: /notme/i.test(selfieRef) ? 0.31 : 0.93 };
   },
   async analyseSkillVideo({ durationSec }) {
     await wait(1500);

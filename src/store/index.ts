@@ -107,6 +107,7 @@ import type {
   IdentityVerification,
   TradeFees,
   MaterialLine,
+  MeetBy,
   JobFee,
   Courier,
   AuthProvider,
@@ -117,12 +118,14 @@ import { ACCEPT_HOURS, bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE
 import { amountToFund, canAskNextPart, canPayNextPart, heldPart, makePlan, nextDuePart, owedPart, PART_BLOCK_DAYS, partFollowUp, type PartCount, planOptions } from '../domain/payPlan';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../domain/longJob';
 import { liveView, sharingActive, validPosition } from '../domain/tracking';
+import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowReadyAt, noShowSplit, validContact } from '../domain/arrival';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
 import { payments, type PaymentMethod } from '../services/payments';
 import type { UgentActionName, UgentRequest } from '../ugent/types';
-import { naira, uid } from '../utils/format';
+import { naira, time, uid } from '../utils/format';
+import { splitNaira } from '../domain/money';
 
 export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
 const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
@@ -328,6 +331,24 @@ export interface Actions {
   payNextPart(jobId: ID, method: PaymentMethod): Promise<Result>;
   assignWorker(jobId: ID, workerId: ID): Result;
   startJob(jobId: ID): Result;
+  /** Customer: who meets the artisan at the door (before the artisan arrives). */
+  setMeetPlan(jobId: ID, meet: MeetBy, contact?: { name: string; phone: string; familyMemberId?: ID }): Result;
+  /** Customer: text the door code to the person meeting the artisan again. */
+  resendDoorCode(jobId: ID): Result;
+  /** Artisan at the door: check in at the address with their phone's position. */
+  arriveAtJob(jobId: ID, pos: { lat: number; lng: number } | null): Result;
+  /** Artisan: live selfie matched to their verified ID. */
+  arrivalSelfie(jobId: ID, uri: string): Promise<Result<{ passed: boolean; score: number }>>;
+  /** Artisan: the customer's 4-digit door code. */
+  enterDoorCode(jobId: ID, code: string): Result<{ triesLeft: number }>;
+  /** Customer, from anywhere: "Yes, let them start" or "That's not them". */
+  confirmArrival(jobId: ID, itsThem: boolean): Result;
+  /** Artisan: nobody at the door; the 30-minute wait starts. */
+  reportNobodyHere(jobId: ID): Result;
+  /** Artisan, after 30 minutes: close the job as a customer no-show. */
+  closeNoShow(jobId: ID): Result;
+  /** Customer: appeal a no-show within 14 days. */
+  appealNoShow(jobId: ID, text: string, evidence: CapturedMedia[]): Result;
   logCapture(purpose: UploadPurpose, uri: string, jobId?: ID): CapturedMedia;
   addIssuePhoto(jobId: ID, media: CapturedMedia): Result;
   submitProof(jobId: ID, photos: CapturedMedia[], note: string): Result;
@@ -470,6 +491,10 @@ export interface Actions {
   adminSetTicketStatus(ticketId: ID, status: SupportTicket['status']): Result;
   adminSetConfig(p: Partial<PlatformConfig>): Result;
   adminRefundJob(jobId: ID, reason: string): Result;
+  /** Support, after calling both sides: let the job start, or send a new door code and let the artisan try again. */
+  adminArrival(jobId: ID, action: 'let_start' | 'new_code', note: string): Result;
+  /** Decide a customer's no-show appeal. Reversed: the fee and trip money go back to the customer. */
+  adminDecideNoShowAppeal(jobId: ID, decision: 'upheld' | 'reversed', note: string): Result;
   adminSetOrderStatus(orderId: ID, status: Order['status'], reason: string): Result;
 
   // Ugent
@@ -538,13 +563,100 @@ function withFees(list: Artisan[]): Artisan[] {
   });
 }
 
+/** A plain placeholder face for demo selfies (no network, works in the admin console too). */
+const DEMO_SELFIE = `data:image/svg+xml;base64,${typeof btoa === 'function' ? btoa('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="380"><rect width="300" height="380" fill="#0B3D91"/><circle cx="150" cy="150" r="70" fill="#7CC4F4"/><rect x="60" y="240" width="180" height="140" rx="70" fill="#7CC4F4"/></svg>') : ''}`;
+
+/**
+ * Two arrival cases for the admin console demo (other customers, so the demo customer's app stays clean):
+ * a blocked arrival waiting for support, and a no-show the customer has appealed.
+ */
+function demoArrivalCases(jobs: Job[], customers: Customer[]): { jobs: Job[]; alerts: SafetyAlert[]; messages: ChatMessage[] } {
+  const up = jobs.find((j) => j.id === 'job_demo_upcoming');
+  const er = jobs.find((j) => j.id === 'job_demo_enroute');
+  const tobi = customers.find((c) => c.id === 'cus_tobi');
+  const ngozi = customers.find((c) => c.id === 'cus_ngozi');
+  if (!up || !er || !tobi?.addresses[0] || !ngozi?.addresses[0]) return { jobs: [], alerts: [], messages: [] };
+  const t = Date.now();
+  const ago = (min: number) => new Date(t - min * 60_000).toISOString();
+  const locked: Job = {
+    ...up,
+    id: 'job_dm_k7q2rx',
+    customerId: tobi.id,
+    address: tobi.addresses[0],
+    window: { start: ago(10), end: ago(-110) },
+    arrival: {
+      meet: 'someone',
+      contact: { name: 'Mr Okafor (gateman)', phone: '0805 551 2345' },
+      code: '5937',
+      codeSentAt: ago(70),
+      arrivedAt: ago(14),
+      location: { lat: 6.5, lng: 3.37, distanceKm: 0.04, at: ago(14) },
+      selfie: { uri: DEMO_SELFIE, score: 0.38, passed: false, at: ago(9), tries: 2 },
+      wrongCodes: 0,
+      lockedAt: ago(9),
+      lockReason: 'face',
+      alertId: 'sos_demo_arrival',
+    },
+    safetyAlertIds: ['sos_demo_arrival'],
+    timeline: [
+      { at: ago(70), label: '₦25,000 paid into Sleek Protect Pay', by: 'customer' },
+      { at: ago(14), label: 'Artisan checked in at the address (40 m away)', by: 'artisan' },
+      { at: ago(12), label: 'Arrival selfie didn’t match the verified ID (41%)', by: 'artisan' },
+      { at: ago(9), label: 'Arrival selfie didn’t match the verified ID (38%)', by: 'artisan' },
+      { at: ago(9), label: 'Start blocked, Sleek support alerted: Arrival selfie didn’t match the verified ID twice (38%).', by: 'system' },
+    ],
+  };
+  const fee = { id: 'fee_demo_noshow', type: 'booking' as const, amount: 3000, status: 'released' as const, upfront: true, pool: { offers: [] }, paidAt: ago(2 * 1440 + 300), releasedAt: ago(2 * 1440), commission: 600, toArtisan: 2400, engagedAt: ago(2 * 1440 + 280) };
+  const noShow: Job = {
+    ...er,
+    id: 'job_dm_p4w9ns',
+    customerId: ngozi.id,
+    address: ngozi.addresses[0],
+    window: { start: ago(2 * 1440 + 40), end: ago(2 * 1440 - 80) },
+    status: 'cancelled',
+    escrow: { state: 'partially_refunded', amount: 14000, fundedAt: ago(3 * 1440), paymentRef: 'ESC_demo_noshow', refundedToCustomer: 12600, releasedToArtisan: 1120, commission: 280, releasedAt: ago(2 * 1440) },
+    fees: [fee],
+    enRouteAt: ago(2 * 1440 + 75),
+    arrival: { meet: 'me', code: '4826', arrivedAt: ago(2 * 1440 + 38), location: { lat: 6.6, lng: 3.35, distanceKm: 0.03, at: ago(2 * 1440 + 38) }, selfie: { uri: DEMO_SELFIE, score: 0.94, passed: true, at: ago(2 * 1440 + 37), tries: 1 }, wrongCodes: 0, nobodyAt: ago(2 * 1440 + 32), noShowReadyNotified: true },
+    cancellation: { by: 'customer', reason: 'Nobody at the door: customer no-show', at: ago(2 * 1440), refundAmount: 12600, artisanCompensation: 1400 },
+    noShow: { at: ago(2 * 1440), waitedFrom: ago(2 * 1440 + 32), feeToArtisan: 3000, tripToArtisan: 1400, artisanNet: 3520, refunded: 12600, appeal: { text: 'I was home the whole afternoon. Nobody rang the bell or called me, and my gate was open.', evidence: [], at: ago(1440), status: 'open' } },
+    timeline: [
+      { at: ago(3 * 1440), label: '₦14,000 paid into Sleek Protect Pay', by: 'customer' },
+      { at: ago(2 * 1440 + 38), label: 'Artisan checked in at the address (30 m away)', by: 'artisan' },
+      { at: ago(2 * 1440 + 37), label: 'Arrival selfie matched the verified ID (94%)', by: 'artisan' },
+      { at: ago(2 * 1440 + 32), label: 'Artisan reported nobody at the door; 30-minute wait started', by: 'artisan' },
+      { at: ago(2 * 1440), label: 'Closed as a customer no-show after a 30-minute wait', by: 'artisan' },
+      { at: ago(1440), label: 'Customer appealed the no-show', by: 'customer' },
+    ],
+  };
+  const messages: ChatMessage[] = [
+    { id: 'msg_ns1', jobId: noShow.id, from: 'artisan', kind: 'text', text: 'Good afternoon ma, I’m at your gate now.', at: ago(2 * 1440 + 36) },
+    { id: 'msg_ns2', jobId: noShow.id, from: 'system', kind: 'system', text: 'Musa is at the door and nobody has answered. They’ll wait 30 minutes. If nobody comes, it counts as a no-show.', at: ago(2 * 1440 + 32) },
+    { id: 'msg_ns3', jobId: noShow.id, from: 'artisan', kind: 'text', text: 'I’ve knocked and called twice. Still waiting outside.', at: ago(2 * 1440 + 15) },
+  ];
+  const alerts: SafetyAlert[] = [{ id: 'sos_demo_arrival', userId: tobi.id, role: 'customer', jobId: locked.id, kind: 'arrival_check', note: 'Arrival selfie didn’t match the verified ID twice (38%).', at: ago(9), status: 'open' }];
+  return { jobs: [locked, noShow], alerts, messages };
+}
+
+/** Paid jobs waiting to start get a door code (the same one for a job every time, so the demo is repeatable). */
+function withDoorCodes(jobs: Job[]): Job[] {
+  return jobs.map((j) => {
+    if (j.status !== 'funded' || j.arrival) return j;
+    let h = 0;
+    for (const ch of j.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return { ...j, arrival: newArrival('me', undefined, () => ((h = (h * 1103515245 + 12345) >>> 0) % 10_000) / 10_000) };
+  });
+}
+
 function initialData(): Data {
   const artisans = withReviewQueue([...withFees(withOnboarding(withAuditQueue(seedArtisans()))).map((a) => (a.identity.faceMatch === 'passed' ? { ...a, shop: demoShop(a) } : a)), ...directoryArtisans()]);
   const customers = seedCustomers();
   const seeded = seedJobs(customers[0]);
   // Demo: requests were accepted 10–40 minutes after they came in.
-  const jobs = seeded.jobs.map((j, i) => ({ ...j, acceptedAt: j.acceptedAt ?? new Date(new Date(j.createdAt).getTime() + (10 + i * 7) * 60_000).toISOString() }));
-  const messages = seeded.messages;
+  const jobs = withDoorCodes(seeded.jobs.map((j, i) => ({ ...j, acceptedAt: j.acceptedAt ?? new Date(new Date(j.createdAt).getTime() + (10 + i * 7) * 60_000).toISOString() })));
+  const arrivalCases = demoArrivalCases(jobs, customers);
+  jobs.push(...arrivalCases.jobs);
+  const messages = [...seeded.messages, ...arrivalCases.messages];
   return {
     onboarded: false,
     session: {},
@@ -578,7 +690,7 @@ function initialData(): Data {
     ugentRequests: [],
     uploadLog: [],
     customerReviews: seedCustomerReviews(),
-    safetyAlerts: [{ id: 'sos_demo1', userId: 'cus_ngozi', role: 'customer', kind: 'unsafe', note: 'Artisan arrived with a second person I did not expect.', at: new Date(Date.now() - 40 * 60_000).toISOString(), status: 'open' }],
+    safetyAlerts: [...arrivalCases.alerts, { id: 'sos_demo1', userId: 'cus_ngozi', role: 'customer', kind: 'unsafe', note: 'Artisan arrived with a second person I did not expect.', at: new Date(Date.now() - 40 * 60_000).toISOString(), status: 'open' }],
     guaranteeClaims: [],
     referrals: [
       { id: 'ref_demo1', code: makeReferralCode('Amaka Johnson', DEMO_CUSTOMER_ID), referrerId: DEMO_CUSTOMER_ID, refereeId: 'cus_demo_friend', refereeName: 'Tolu A.', refereeRole: 'customer', status: 'qualified', reward: REFERRAL_REWARD.customer, at: new Date(Date.now() - 20 * 86_400_000).toISOString(), qualifiedAt: new Date(Date.now() - 12 * 86_400_000).toISOString() },
@@ -845,6 +957,48 @@ export const useStore = create<State>()(
         notify(j.customerId, reason === 'auto_release' ? 'Payment auto-released' : 'Job completed', `“${j.title}” is complete. Please rate your artisan.`, `/review/${j.id}`);
       };
 
+      /** The name the customer sees for whoever is coming: the assigned worker on team jobs. */
+      const arrivalName = (j: Job) => {
+        const a = artisanById(j.artisanId);
+        const w = j.workerId ? a?.workers.find((x) => x.id === j.workerId) : undefined;
+        return (w?.name ?? (a ? providerFirst(a) : 'Your artisan')).split(' ')[0];
+      };
+      /** Make sure the job has a door code, then tell the customer (and text the person meeting the artisan). */
+      const sendDoorCode = (jobId: ID, again = false) => {
+        const j = job(jobId);
+        if (!j || j.status !== 'funded') return;
+        const arrival = j.arrival ?? newArrival('me');
+        const who = arrivalName(j);
+        if (arrival.meet === 'someone' && arrival.contact && (again || !arrival.codeSentAt)) {
+          logProvider('sms', 'door_code', `${providerInfo('sms').name}: door code and ${who}’s photo link sent to ${arrival.contact.name} (${maskPhone(arrival.contact.phone)})`);
+          patchJob(jobId, () => ({ arrival: { ...arrival, codeSentAt: nowIso() } }));
+          notify(j.customerId, again ? 'Door code sent again' : `Door code sent to ${arrival.contact.name}`, `${arrival.contact.name} got the code by SMS with ${who}’s photo. They give it to ${who} only once the face matches.`, `/job/${jobId}`, 'job_progress');
+        } else if (!j.arrival) {
+          patchJob(jobId, () => ({ arrival }));
+        }
+      };
+      /** Something is wrong at the door: block the start and alert Sleek support at once. */
+      const lockArrival = (jobId: ID, reason: 'codes' | 'face' | 'not_them', note: string) => {
+        const j = job(jobId);
+        if (!j?.arrival || j.arrival.lockedAt) return;
+        const alert: SafetyAlert = { id: uid('sos'), userId: j.customerId, role: 'customer', jobId, kind: 'arrival_check', note, at: nowIso(), status: 'open' };
+        set((s) => ({ safetyAlerts: [alert, ...s.safetyAlerts] }));
+        patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, lockedAt: alert.at, lockReason: reason, alertId: alert.id }, safetyAlertIds: [...(x.safetyAlertIds ?? []), alert.id], timeline: timeline(x, `Start blocked, Sleek support alerted: ${note}`, 'system') }));
+        for (const id of adminIds()) notify(id, '🚨 Arrival check failed', `${note} Job ${jobId.slice(-6).toUpperCase()} · call both sides now.`, undefined, 'safety');
+        const who = arrivalName(j);
+        notify(j.customerId, 'Don’t let them start yet', `${reason === 'not_them' ? 'You said the person at the door isn’t' : reason === 'face' ? 'The face at the door didn’t match' : 'Too many wrong door codes for'} ${who}. Sleek support is calling you now.`, `/job/${jobId}`, 'safety');
+        notify(j.artisanId, 'Arrival check: Sleek support will call you', 'Don’t start work. Sleek support has been alerted and will call you and the customer now.', `/arrive/${jobId}`, 'safety');
+        sys(jobId, 'The arrival check didn’t pass, so the job can’t start yet. Sleek support has been alerted and is calling both of you now.');
+      };
+      const clearArrival = (jobId: ID, by: 'code' | 'customer' | 'support', note?: string) => {
+        const j = job(jobId);
+        if (!j?.arrival) return;
+        patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, clearedAt: nowIso(), clearedBy: by, nobodyAt: undefined, lockedAt: undefined }, timeline: timeline(x, by === 'code' ? 'Door code correct: arrival confirmed' : by === 'customer' ? 'Customer confirmed the artisan at the door' : `Sleek support confirmed the arrival: ${note}`, by === 'code' ? 'artisan' : by === 'customer' ? 'customer' : 'admin') }));
+        const who = arrivalName(j);
+        sys(jobId, `Arrival confirmed${by === 'code' ? ' with the door code' : by === 'customer' ? ' by the customer' : ' by Sleek support'}. ${who} can start work.`);
+        notify(j.artisanId, 'Arrival confirmed', 'You can start work now.', `/job/${jobId}`, 'job_progress');
+        if (by !== 'customer') notify(j.customerId, `${who} is checked in`, `Face matched and ${by === 'code' ? 'the door code was right' : 'Sleek support confirmed it'}. They can start work.`, `/job/${jobId}`, 'job_progress');
+      };
       const patchFee = (jobId: ID, feeId: ID, fn: (f: JobFee) => Partial<JobFee>) => patchJob(jobId, (x) => ({ fees: (x.fees ?? []).map((f) => (f.id === feeId ? { ...f, ...fn(f) } : f)) }));
       const releaseFee = (jobId: ID, feeId: ID, why: string) => {
         const j = job(jobId);
@@ -1494,6 +1648,7 @@ export const useStore = create<State>()(
           patchJob(jobId, (x) => ({ escrow, payPlan, status: 'funded', workerId, timeline: timeline(x, `${what} paid into Sleek Protect Pay`, 'customer') }));
           sys(jobId, plan ? `Part 1 of ${parts} paid: ${naira(charge)} is protected in Sleek Protect Pay. The job address and both phone numbers are now unlocked. The next part is paid when this stage is done.` : `Paid into Sleek Protect Pay: ${naira(escrow.amount)} is protected. The job address and both phone numbers are now unlocked on the job page.`);
           notify(j.customerId, plan ? `Part 1 of ${parts} paid` : 'Payment protected', plan ? `${naira(charge)} for “${j.title}” is protected in Sleek Protect Pay. You pay the next part when this stage is done.` : `${naira(charge)} for “${j.title}” is protected in Sleek Protect Pay until you approve the work.`, `/job/${jobId}`, 'escrow');
+          sendDoorCode(jobId);
           notify(a.id, 'Paid into Sleek Protect Pay — job confirmed', plan ? `Part 1 of ${parts} (${naira(charge)}) is protected for “${j.title}”. Ask for the next part when this stage is done.` : `${naira(escrow.amount)} is protected for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
           return ok(res.reference!);
         },
@@ -1593,9 +1748,188 @@ export const useStore = create<State>()(
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can start the job.');
           if (!Esc.canStart(j, Date.now())) return fail('You can start from 1 hour before the agreed time, once Sleek Protect Pay is funded.');
+          if (!arrivalCleared(j)) return fail(j.arrival?.lockedAt ? 'Sleek support is checking this arrival. Wait for their call before you start.' : 'Check in at the door first: your selfie, then the customer’s door code.');
           patchJob(jobId, (x) => ({ status: 'in_progress', startedAt: nowIso(), enRouteAt: x.enRouteAt, live: undefined, timeline: timeline(x, 'Artisan started work', 'artisan') }));
           sys(jobId, 'The artisan has started work.');
           notify(j.customerId, 'Work started', `Your artisan has started “${j.title}”.`, `/job/${jobId}`);
+          return ok(undefined);
+        },
+
+        setMeetPlan: (jobId, meet, contact) => {
+          const j = job(jobId);
+          if (!j || me().userId !== j.customerId) return fail('Only the customer can choose who meets the artisan.');
+          if (!['requested', 'price_agreed', 'funded'].includes(j.status) || j.arrival?.arrivedAt) return fail('The artisan has already arrived. Call Sleek support from the job page to change this.');
+          if (meet === 'someone') {
+            const bad = validContact(contact);
+            if (bad) return fail(bad);
+          }
+          const prev = j.arrival;
+          const sameContact = meet === 'someone' && prev?.meet === 'someone' && prev.contact?.phone.replace(/\D/g, '') === contact!.phone.replace(/\D/g, '');
+          const arrival = { ...(prev ?? newArrival(meet)), meet, contact: meet === 'someone' ? { name: contact!.name.trim(), phone: contact!.phone.trim(), familyMemberId: contact!.familyMemberId } : undefined, codeSentAt: sameContact ? prev?.codeSentAt : undefined };
+          patchJob(jobId, (x) => ({ arrival, timeline: prev?.meet === meet && (meet !== 'someone' || sameContact) ? x.timeline : timeline(x, meet === 'me' ? 'Customer will meet the artisan' : meet === 'someone' ? `${arrival.contact!.name} will meet the artisan` : 'Nobody at the address: customer will let the artisan start from their phone', 'customer') }));
+          if (j.status === 'funded') {
+            sendDoorCode(jobId);
+            if (prev?.meet !== meet || !sameContact) sys(jobId, meet === 'me' ? 'The customer will meet you at the door.' : meet === 'someone' ? `${arrival.contact!.name} will meet you at the door.` : 'Nobody will be at the address. When you check in, the customer lets you start from their phone.');
+          }
+          return ok(undefined);
+        },
+
+        resendDoorCode: (jobId) => {
+          const j = job(jobId);
+          if (!j || me().userId !== j.customerId) return fail('Only the customer can send the door code.');
+          if (j.status !== 'funded' || !j.arrival || j.arrival.clearedAt) return fail('There’s no door code to send right now.');
+          if (j.arrival.meet !== 'someone') return fail('The code is on your job page. Give it to the artisan once you’ve checked their face.');
+          sendDoorCode(jobId, true);
+          return ok(undefined);
+        },
+
+        arriveAtJob: (jobId, pos) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can check in.');
+          const stage = arrivalStage(j, Date.now());
+          if (stage === 'not_due') return fail(j.status === 'funded' ? 'You can check in from 1 hour before the agreed time.' : 'This job isn’t waiting for you to arrive.');
+          if (stage !== 'arrive') return ok(undefined);
+          const p = pos;
+          if (!p) return fail('Turn on location so Sleek can confirm you’re at the address.');
+          if (!validPosition(p)) return fail('Sleek couldn’t read your location. Step outside and try again.');
+          const d = checkDistance(j.address, p);
+          if (!d.ok) return fail(`You’re ${d.km} km from the job address. Tap “I’ve arrived” when you’re at the door.`);
+          const at = nowIso();
+          const arrival = { ...(j.arrival ?? newArrival('me')), arrivedAt: at, location: { lat: p.lat, lng: p.lng, distanceKm: d.km, at } };
+          patchJob(jobId, (x) => ({ arrival, live: undefined, timeline: timeline(x, `Artisan checked in at the address${d.km != null ? ` (${Math.round(d.km * 1000)} m away)` : ''}`, 'artisan') }));
+          const who = arrivalName(j);
+          notify(j.customerId, `${who} is at the door`, arrival.meet === 'remote' ? `Sleek is checking their face now. You’ll be asked to let them start.` : `Check their face matches the photo in the app, then give them your door code.`, `/job/${jobId}`, 'job_progress');
+          if (arrival.meet === 'someone' && arrival.contact) logProvider('sms', 'arrival', `${providerInfo('sms').name}: “${who} from Sleek is at the door. Check the photo in the link, then give the code.” sent to ${maskPhone(arrival.contact.phone)}`);
+          return ok(undefined);
+        },
+
+        arrivalSelfie: async (jobId, uri) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
+          if (arrivalStage(j, Date.now()) !== 'selfie') return fail(j.arrival?.lockedAt ? 'Sleek support is checking this arrival.' : 'Check in at the address first.');
+          const a = artisanById(j.artisanId)!;
+          const w = j.workerId ? a.workers.find((x) => x.id === j.workerId) : undefined;
+          const idv = w?.identity ?? a.identity;
+          if (idv.faceMatch !== 'passed') return fail('Your identity isn’t verified. Open Verification first.');
+          const m = await identityProvider.faceMatch({ selfieRef: uri, referenceRef: idv.ninHash ?? 'verified_id' });
+          logProvider('identity', 'face_match', `${providerInfo('identity').name}: arrival selfie matched to ${w ? `${w.name}’s` : 'the artisan’s'} verified ID, ${Math.round(m.score * 100)}%`);
+          const fresh = job(jobId)!;
+          const prevTries = fresh.arrival?.selfie?.tries ?? 0;
+          const passed = m.score >= ARRIVAL_FACE_MIN;
+          const tries = prevTries + 1;
+          const selfie = { uri, score: m.score, passed, at: nowIso(), workerId: w?.id, tries };
+          patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, selfie }, timeline: timeline(x, passed ? `Arrival selfie matched the verified ID (${Math.round(m.score * 100)}%)` : `Arrival selfie didn’t match the verified ID (${Math.round(m.score * 100)}%)`, 'artisan') }));
+          if (passed) {
+            const after = job(jobId)!;
+            if (after.arrival!.meet === 'remote') notify(j.customerId, `Let ${arrivalName(j)} start?`, `Their face matches their verified ID (${Math.round(m.score * 100)}%) and they’re at your address. Open the job to let them start.`, `/job/${jobId}`, 'job_progress');
+          } else if (tries >= FACE_TRIES) {
+            lockArrival(jobId, 'face', `Arrival selfie didn’t match the verified ID twice (${Math.round(m.score * 100)}%).`);
+          }
+          return ok({ passed, score: m.score });
+        },
+
+        enterDoorCode: (jobId, code) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can enter the code.');
+          const stage = arrivalStage(j, Date.now());
+          if (stage === 'locked') return fail('Sleek support has been alerted. Don’t start work: they’ll call you shortly.');
+          if (stage !== 'code') return fail(stage === 'waiting_customer' ? 'The customer lets you start from their phone.' : 'Take your selfie first.');
+          const clean = code.replace(/\D/g, '');
+          if (clean.length !== 4) return fail('The door code has 4 digits.');
+          const a0 = j.arrival!;
+          if (clean === a0.code) {
+            clearArrival(jobId, 'code');
+            return ok({ triesLeft: codeTriesLeft(a0) });
+          }
+          const wrong = a0.wrongCodes + 1;
+          patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, wrongCodes: wrong }, timeline: timeline(x, `Wrong door code entered (${wrong} of ${DOOR_CODE_TRIES})`, 'artisan') }));
+          if (wrong >= DOOR_CODE_TRIES) {
+            lockArrival(jobId, 'codes', `${DOOR_CODE_TRIES} wrong door codes entered at the address.`);
+            return fail('That’s 4 wrong codes. Sleek support has been alerted and will call you and the customer now. Don’t start work.');
+          }
+          const left = DOOR_CODE_TRIES - wrong;
+          return fail(`That code isn’t right. ${left} ${left === 1 ? 'try' : 'tries'} left. Ask the person at the door to read it from their app or SMS.`);
+        },
+
+        confirmArrival: (jobId, itsThem) => {
+          const j = job(jobId);
+          if (!j || me().userId !== j.customerId) return fail('Only the customer can do this.');
+          const a0 = j.arrival;
+          if (!a0?.arrivedAt || a0.clearedAt) return fail('Nobody is waiting at the door.');
+          if (a0.lockedAt) return fail('Sleek support is already on it and will call you.');
+          if (!itsThem) {
+            lockArrival(jobId, 'not_them', 'The customer said the person at the door is not the artisan in the app.');
+            return ok(undefined);
+          }
+          if (!a0.selfie?.passed) return fail('Wait for their selfie check to finish.');
+          clearArrival(jobId, 'customer');
+          return ok(undefined);
+        },
+
+        reportNobodyHere: (jobId) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
+          const stage = arrivalStage(j, Date.now());
+          if (stage !== 'code' && stage !== 'waiting_customer') return fail('Check in and take your selfie first, so Sleek has proof you were here.');
+          if (j.arrival!.nobodyAt) return ok(undefined);
+          const at = nowIso();
+          const until = time(new Date(new Date(at).getTime() + NO_SHOW_WAIT_MIN * 60_000).toISOString());
+          patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, nobodyAt: at }, timeline: timeline(x, 'Artisan reported nobody at the door; 30-minute wait started', 'artisan') }));
+          const who = arrivalName(j);
+          sys(jobId, `${who} is at the door and nobody has answered. They’ll wait until ${until}. If nobody comes, it counts as a no-show: the booking fee goes to them, plus 10% of the job price for the trip.`);
+          notify(j.customerId, `${who} is waiting at your door`, `Nobody has answered. They’ll wait until ${until}. After that it counts as a no-show and the booking fee goes to them.`, `/job/${jobId}`, 'job_progress');
+          const c0 = j.arrival!.contact;
+          if (j.arrival!.meet === 'someone' && c0) logProvider('sms', 'arrival', `${providerInfo('sms').name}: “${who} from Sleek is waiting at the door until ${until}.” sent to ${maskPhone(c0.phone)}`);
+          return ok(undefined);
+        },
+
+        closeNoShow: (jobId) => {
+          const j = job(jobId);
+          if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
+          if (!canCloseNoShow(j, Date.now())) {
+            const at = noShowReadyAt(j.arrival);
+            return fail(at ? `Wait until ${time(new Date(at).toISOString())}: 30 minutes after you reported nobody at the door.` : 'Tell Sleek nobody is at the door first.');
+          }
+          const price = j.pricePool.locked?.amount ?? 0;
+          const held = j.escrow.state === 'held' ? j.escrow.amount : 0;
+          // Every fee goes to the artisan in full.
+          for (const f of j.fees ?? []) if (f.status === 'held') releaseFee(jobId, f.id, 'customer no-show');
+          const feesNow = (job(jobId)!.fees ?? []).filter((f) => f.status === 'released');
+          const feeGross = feesNow.reduce((t, f) => t + f.amount, 0);
+          const feeNet = feesNow.reduce((t, f) => t + (f.toArtisan ?? 0), 0);
+          const sp = noShowSplit(price, held, feeGross);
+          const trip = splitNaira('cancellation_fee', sp.trip, rate());
+          const at = nowIso();
+          const who = arrivalName(j);
+          patchJob(jobId, (x) => ({
+            status: 'cancelled',
+            live: undefined,
+            escrow: x.escrow.state === 'held' ? { ...x.escrow, state: sp.trip > 0 ? 'partially_refunded' : 'refunded', refundedToCustomer: sp.refund, releasedToArtisan: trip.toArtisan, commission: trip.commission, releasedAt: at } : x.escrow,
+            payPlan: x.payPlan ? { ...x.payPlan, parts: x.payPlan.parts.map((pp) => (pp.status === 'held' ? { ...pp, status: 'refunded' as const } : pp)) } : undefined,
+            cancellation: { by: 'customer', reason: 'Nobody at the door: customer no-show', at, refundAmount: sp.refund, artisanCompensation: sp.trip },
+            noShow: { at, waitedFrom: x.arrival!.nobodyAt!, feeToArtisan: feeGross, tripToArtisan: sp.trip, artisanNet: feeNet + trip.toArtisan, refunded: sp.refund },
+            timeline: timeline(x, `Closed as a customer no-show after a ${NO_SHOW_WAIT_MIN}-minute wait`, 'artisan'),
+          }));
+          if (trip.toArtisan > 0) set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: trip.toArtisan, at, note: `No-show trip payment: ${j.title}` }, ...st.ledger] }));
+          if (sp.refund > 0) logProvider('payments', 'refund', `${providerInfo('payments').name}: ${naira(sp.refund)} refunded to the customer (no-show)`);
+          sys(jobId, `Nobody came to the door, so this is a customer no-show. ${feeGross ? `The ${naira(feeGross)} fee goes to ${who}` : `Nothing was paid in fees`}${sp.trip ? `, plus ${naira(sp.trip)} for the trip` : ''}.${sp.refund ? ` ${naira(sp.refund)} is refunded to the customer.` : ''} The customer can appeal within ${NO_SHOW_APPEAL_DAYS} days.`);
+          notify(j.customerId, 'Marked as a no-show', `${who} waited ${NO_SHOW_WAIT_MIN} minutes at your door.${sp.refund ? ` ${naira(sp.refund)} is on its way back to you.` : ''} Think this is wrong? Appeal within ${NO_SHOW_APPEAL_DAYS} days.`, `/no-show/${jobId}`, 'payments');
+          notify(j.artisanId, 'No-show closed', `${naira(feeNet + trip.toArtisan)} for “${j.title}” is in your earnings. The customer has ${NO_SHOW_APPEAL_DAYS} days to appeal.`, '/earnings', 'payments');
+          return ok(undefined);
+        },
+
+        appealNoShow: (jobId, text, evidence) => {
+          const j = job(jobId);
+          if (!j || me().userId !== j.customerId) return fail('Only the customer can appeal.');
+          if (!j.noShow) return fail('This job wasn’t closed as a no-show.');
+          if (j.noShow.appeal) return fail('You’ve already appealed. Sleek will tell you the decision.');
+          if (!canAppealNoShow(j, Date.now())) return fail(`Appeals close ${NO_SHOW_APPEAL_DAYS} days after the no-show.`);
+          if (text.trim().length < 15) return fail('Tell Sleek what happened, in a sentence or two.');
+          const m = moderateMessage(text);
+          if (!m.allowed) return fail(m.warning!);
+          patchJob(jobId, (x) => ({ noShow: { ...x.noShow!, appeal: { text: text.trim(), evidence, at: nowIso(), status: 'open' } }, timeline: timeline(x, 'Customer appealed the no-show', 'customer') }));
+          for (const id of adminIds()) notify(id, 'No-show appeal', `${nameOf(j.customerId)} · “${j.title}”`, undefined, 'job_progress');
+          notify(j.artisanId, 'The customer appealed the no-show', `Sleek will check your check-in, selfie, the chat and the job’s timeline, and tell you the decision.`, `/job/${jobId}`, 'job_progress');
           return ok(undefined);
         },
 
@@ -1725,6 +2059,12 @@ export const useStore = create<State>()(
 
         tick: (now = Date.now()) => {
           for (const j of get().jobs) if (Esc.dueForAutoRelease(j, now)) releaseToArtisan(j, 'auto_release');
+          // Nobody at the door: tell the artisan once the 30-minute wait is over.
+          for (const j of get().jobs) {
+            if (!j.arrival?.nobodyAt || j.arrival.noShowReadyNotified || !canCloseNoShow(j, now)) continue;
+            patchJob(j.id, (x) => ({ arrival: { ...x.arrival!, noShowReadyNotified: true } }));
+            notify(j.artisanId, 'You can close it as a no-show', `You waited ${NO_SHOW_WAIT_MIN} minutes and nobody came. Close the job: the booking fee and trip payment go to you.`, `/arrive/${j.id}`, 'job_progress');
+          }
           // Paying in parts: reminders for an unpaid next part, then Sleek follows up.
           for (const j of get().jobs) {
             const f = partFollowUp(j, now);
@@ -2818,6 +3158,49 @@ export const useStore = create<State>()(
           notify(j.artisanId, 'Job cancelled by Sleek', `“${j.title}”: ${reason.trim()}`, `/job/${jobId}`);
           return ok(undefined);
         },
+        adminArrival: (jobId, action, note) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const j = job(jobId);
+          if (!j?.arrival) return fail('No arrival check on this job.');
+          if (j.arrival.clearedAt) return fail('This arrival is already cleared.');
+          if (j.status !== 'funded') return fail('The job isn’t waiting to start.');
+          if (note.trim().length < 5) return fail('Note what you checked with both sides.');
+          if (action === 'let_start') {
+            clearArrival(jobId, 'support', note.trim());
+          } else {
+            const code = makeDoorCode();
+            const faceLock = j.arrival.lockReason === 'face' || j.arrival.lockReason === 'not_them';
+            patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, code, wrongCodes: 0, lockedAt: undefined, lockReason: undefined, codeSentAt: undefined, selfie: faceLock ? undefined : x.arrival!.selfie }, timeline: timeline(x, `Sleek support sent a new door code: ${note.trim()}`, 'admin') }));
+            sendDoorCode(jobId, true);
+            notify(j.artisanId, 'Try the arrival check again', faceLock ? 'Sleek support reset your check. Take a new selfie in good light, then enter the new door code.' : 'Sleek support sent the customer a new door code. Ask for it and enter it.', `/arrive/${jobId}`, 'job_progress');
+          }
+          const al = j.arrival.alertId;
+          if (al) set((st) => ({ safetyAlerts: st.safetyAlerts.map((x) => (x.id === al ? { ...x, status: 'resolved', handledBy: r.value.name, handledAt: nowIso() } : x)) }));
+          return ok(undefined);
+        },
+        adminDecideNoShowAppeal: (jobId, decision, note) => {
+          const r = requireAdmin();
+          if (!r.ok) return r;
+          const j = job(jobId);
+          const ap = j?.noShow?.appeal;
+          if (!j || !ap) return fail('No appeal on this job.');
+          if (ap.status !== 'open') return fail('This appeal is already decided.');
+          if (note.trim().length < 10) return fail('Explain the decision in a sentence: both sides see it.');
+          const n = j.noShow!;
+          const returned = decision === 'reversed' ? n.feeToArtisan + n.tripToArtisan : 0;
+          patchJob(jobId, (x) => ({ noShow: { ...x.noShow!, appeal: { ...ap, status: decision, decidedAt: nowIso(), by: r.value.name, note: note.trim(), returned } }, timeline: timeline(x, decision === 'reversed' ? `Sleek upheld the customer’s appeal: ${naira(returned)} returned` : 'Sleek kept the no-show decision', 'admin') }));
+          if (decision === 'reversed') {
+            if (n.artisanNet > 0) set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'no_show_reversal', amount: -n.artisanNet, at: nowIso(), note: `No-show appeal upheld: ${j.title}` }, ...st.ledger] }));
+            if (returned > 0) logProvider('payments', 'refund', `${providerInfo('payments').name}: ${naira(returned)} returned to the customer (no-show appeal)`);
+            notify(j.customerId, 'Appeal upheld', `${naira(returned)} is on its way back to you. ${note.trim()}`, `/no-show/${jobId}`, 'payments');
+            notify(j.artisanId, 'No-show reversed', `Sleek upheld the customer’s appeal on “${j.title}”, so ${naira(n.artisanNet)} comes back out of your earnings. ${note.trim()}`, `/job/${jobId}`, 'payments');
+          } else {
+            notify(j.customerId, 'Appeal not upheld', `The no-show on “${j.title}” stands. ${note.trim()}`, `/no-show/${jobId}`, 'job_progress');
+            notify(j.artisanId, 'No-show confirmed', `Sleek checked the proof and the no-show on “${j.title}” stands.`, `/job/${jobId}`, 'job_progress');
+          }
+          return ok(undefined);
+        },
         adminSetOrderStatus: (orderId, status, reason) => {
           const r = requireAdmin();
           if (!r.ok) return r;
@@ -2842,7 +3225,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 17,
+      version: 18,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -2896,7 +3279,12 @@ export const useStore = create<State>()(
         const artisans17 = version < 17 && (artisans15 ?? prev.artisans) ? (artisans15 ?? prev.artisans)!.map((a: Artisan) => (a.id === 'art_eventhub' ? { ...a, skills: fresh.artisans.find((f) => f.id === a.id)?.skills ?? a.skills, startingPrices: fresh.artisans.find((f) => f.id === a.id)?.startingPrices ?? a.startingPrices } : a)) : artisans15;
         const jobs14 = version < 15 && jobs ? [...fresh.jobs.filter((f) => !jobs.some((j) => j.id === f.id)), ...jobs] : jobs;
         const messages14 = version < 15 && prev.messages ? [...prev.messages, ...fresh.messages.filter((f) => !prev.messages!.some((m) => m.id === f.id))] : prev.messages;
-        return { ...fresh, ...prev, ...(artisans17 ? { artisans: artisans17 } : {}), jobs: jobs14, ...(messages14 ? { messages: messages14 } : {}), session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...(version < 13 ? fresh.products.filter((f) => !prev.products!.some((x) => x.id === f.id)) : [])] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
+        // v18: paid jobs waiting to start get a door code for the arrival check, plus the two arrival demo cases.
+        const DEMO_ARRIVAL = ['job_dm_k7q2rx', 'job_dm_p4w9ns'];
+        const jobs18 = jobs14 && version < 18 ? [...withDoorCodes(jobs14), ...fresh.jobs.filter((f) => DEMO_ARRIVAL.includes(f.id) && !jobs14.some((j) => j.id === f.id))] : jobs14;
+        const alerts18 = version < 18 && prev.safetyAlerts ? [...fresh.safetyAlerts.filter((a) => a.kind === 'arrival_check'), ...prev.safetyAlerts] : prev.safetyAlerts;
+        const messages18 = version < 18 && messages14 ? [...messages14, ...fresh.messages.filter((m) => m.jobId === 'job_dm_p4w9ns')] : messages14;
+        return { ...fresh, ...prev, ...(artisans17 ? { artisans: artisans17 } : {}), jobs: jobs18, ...(alerts18 ? { safetyAlerts: alerts18 } : {}), ...(messages18 ? { messages: messages18 } : {}), session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...(version < 13 ? fresh.products.filter((f) => !prev.products!.some((x) => x.id === f.id)) : [])] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
       },
     },
   ),

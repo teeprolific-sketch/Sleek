@@ -18,11 +18,12 @@ const TYPE_LABEL: Record<LedgerEntry['type'], string> = {
   tip: 'Tip',
   sale: 'Sale',
   referral_bonus: 'Referral bonus',
-  cancellation_fee: 'Late-cancellation fee',
+  cancellation_fee: 'Cancellation or no-show',
   payout: 'Payout',
   payout_reversal: 'Payout returned',
   fee_release: 'Fee (after commission)',
   delivery_fee: 'Delivery fee (after commission)',
+  no_show_reversal: 'No-show reversed on appeal',
 };
 
 /** Earnings & payout dashboard. */

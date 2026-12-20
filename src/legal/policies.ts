@@ -13,7 +13,7 @@
 
 import { TERMS_SECTIONS } from './terms';
 
-export const POLICY_VERSION = '2026-12-19d';
+export const POLICY_VERSION = '2026-12-20a';
 
 export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -177,7 +177,7 @@ function howItWorks(who: Who): PolicySection {
       '6. Agree the job price in the price pool. Once both sides accept, the price is locked.',
       '7. The customer pays into Sleek Protect Pay. Both phone numbers and the exact address unlock. For jobs that take several days, confirm the number of working days before they pay; the days are blocked on your calendar and you post an update each working day. On any job, even a one-day job, the customer chooses to pay in full or in 2 or 3 parts: each part is protected before its stage starts. You never pay anything to Sleek or the customer for this. When a stage is done, ask for the next part in the app; when the customer pays it, the finished stage is released to you (minus Sleek’s 20%). Don’t start a stage until its part is protected. If the customer leaves a part unpaid, Sleek reminds them, holds their new bookings and follows up; the finished stage’s money stays protected for you.',
       '8. Send a materials list in the chat if items are needed. The customer can order them from Sleek Services through the live agent, delivered to them or to you.',
-      `9. Tap “On my way” and arrive in the agreed window.${team ? ' Only the verified worker assigned to the job may attend.' : ''} Take before and after photos in the app. Ask for more time in the app if you need it.`,
+      `9. Tap “On my way” and arrive in the agreed window.${team ? ' Only the verified worker assigned to the job may attend.' : ''} At the door, check in before any work: the app checks you’re at the address, takes a live selfie matched to your verified ID, and you enter the customer’s 4-digit door code (or the customer lets you start from their phone). 4 wrong codes, or a face that doesn’t match twice, blocks the start and alerts Sleek support. Take before and after photos in the app. Ask for more time in the app if you need it.`,
       '10. Send proof of work. The customer approves, disputes, or the payment is released automatically 24, 48 or 72 hours later depending on job size.',
       '11. You receive 80% of the job price in Earnings, plus 100% of any tip. Rate the customer.',
     ],
@@ -253,7 +253,7 @@ function cancellations(who: Who): PolicySection {
       'Job price in Sleek Protect Pay, customer cancels less than 24 hours before the start: 90% is refunded and 10% goes to the artisan for the time they reserved.',
       'Artisan cancels a job that is already paid: the customer gets a full refund of the job price and any unused inspection or consultancy fee, and the artisan gets 1 strike.',
       'After the work has started, a job can only be stopped by agreement (a split) or through a dispute.',
-      'Customer no-show: the artisan arrives in the window, checks in and messages in the app, and waits 30 minutes. If the customer still isn’t available, it counts as a customer no-show: any booking or inspection fee goes to the artisan, 10% of the job price goes to the artisan for the trip, and the rest is refunded.',
+      'Customer no-show: the artisan arrives in the window, checks in at the door in the app (location and a selfie matched to their verified ID), reports that nobody is there, and waits 30 minutes. If nobody comes, it counts as a customer no-show: the whole booking or inspection fee goes to the artisan, 10% of the job price goes to the artisan for the trip, and the rest is refunded. The customer can appeal within 14 days; Sleek decides on the proof: the check-in time, location and selfie, the chat and the job’s timeline. If the appeal is upheld, the fee and trip payment are returned to the customer.',
       'Artisan no-show (more than 60 minutes late without agreement, or not arriving): the customer is refunded in full, including all fees, the artisan pays a ₦2,000 no-show penalty from their earnings, and gets 1 strike.',
       you
         ? 'Cancellations are free for both sides when the cause is outside anyone’s control (see “Other situations”), as long as you tell the other side in the app as early as you can.'
@@ -308,7 +308,9 @@ function refundsAndSplits(who: Who): PolicySection[] {
     {
       heading: 'Other situations and what happens',
       body: [
-        `The customer is not home at the agreed time: the customer no-show rule applies after the artisan has checked in, messaged in the app and waited 30 minutes.`,
+        `The customer is not home at the agreed time: the customer no-show rule applies after the artisan has checked in at the door, reported nobody there in the app and waited 30 minutes.`,
+        'The customer won’t be at the address: before paying, they choose who meets the artisan. Someone else gets the door code by SMS with the artisan’s photo. If nobody will be there, the customer sees the artisan’s selfie and location and lets them start from their phone.',
+        'The person at the door is not the artisan in the app, the door code is wrong 4 times, or the selfie doesn’t match twice: the job can’t start and Sleek support is alerted at once to call both sides. If the wrong person came, the customer is refunded in full.',
         'The artisan is running late: they must tap “On my way” and tell the customer in the app before the window starts. 15–30 minutes late without notice: a warning. 30–60 minutes: the customer can cancel free with a full refund including fees, and the artisan gets 1 strike; if the customer goes ahead, 10% of the job price is returned to the customer from the artisan’s payment. More than 60 minutes: an artisan no-show.',
         'More work is found once the job starts: the artisan stops and explains in the chat. Extra work needs a new price agreed in the price pool and paid into Sleek Protect Pay before it starts. Work done without that agreement does not have to be paid for.',
         'The price of materials changes: the artisan updates the materials list and the customer decides whether to buy. The agreed job price does not change unless both agree a new price in the app.',
@@ -392,7 +394,7 @@ function safety(who: Who): PolicySection {
     body: [
       'If you are in danger, call emergency services first (112, or [local numbers]). Then use SOS in the app: it alerts the Sleek safety team and your trusted contact (if you added one) with the job details.',
       'You can share a live trip with a trusted contact while a job or delivery is active. Live location is shared only during an active trip and only with the people involved.',
-      who === 'customer' ? 'Keep valuables secured, check the artisan’s name and photo when they arrive, and make sure the person matches the app.' : 'You can refuse or stop any job where you feel unsafe, after telling the customer and Sleek in the app.',
+      who === 'customer' ? 'Keep valuables secured, check the artisan’s name and photo when they arrive, and make sure the person matches the app. Give your door code only once the face matches; never share it in advance.' : 'You can refuse or stop any job where you feel unsafe, after telling the customer and Sleek in the app.',
       'The Sleek safety team responds to SOS alerts [24 hours a day / hours to be confirmed], suspends accounts while it investigates serious reports, and cooperates with the police where the law allows.',
     ],
   };

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { AddressConfirm } from '../../components/AddressConfirm';
+import { contactOf, MeetChooser, type MeetChoice, meetFrom, meetProblem } from '../../components/arrival';
 import { showMessage } from '../../components/domain';
 import { Banner, Button, Card, Chip, Divider, Icon, KeyValue, Row, Screen, Section, Steps, Txt } from '../../components/ui';
 import { AUTO_RELEASE_HOURS, canFund } from '../../domain/escrow';
@@ -31,6 +32,8 @@ export default function EscrowPayment() {
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const setMeetPlan = useStore((s) => s.setMeetPlan);
+  const [meet, setMeet] = useState<MeetChoice | null>(null);
 
   if (!job || !artisan) return <Screen title="Sleek Protect Pay">{<Txt>Not found.</Txt>}</Screen>;
   const va = virtualAccountFor(job.id);
@@ -45,7 +48,12 @@ export default function EscrowPayment() {
   const amount = nextMode ? due!.amount : split[0];
   const count = job.payPlan?.parts.length ?? parts;
 
+  const meetNow = meet ?? meetFrom(job);
   const pay = async () => {
+    if (!nextMode) {
+      const m = setMeetPlan(job.id, meetNow.meet, contactOf(meetNow));
+      if (!m.ok) return showMessage('Check who meets the artisan', m.error);
+    }
     setConfirming(false);
     setLoading(true);
     const r = nextMode ? await payNextPart(job.id, method) : await fundEscrow(job.id, method, parts);
@@ -78,7 +86,10 @@ export default function EscrowPayment() {
         onConfirm={pay}
         onChange={() => setConfirming(false)}
         onClose={() => setConfirming(false)}
-      />
+        confirmDisabled={!!meetProblem(meetNow)}
+      >
+        <MeetChooser value={meetNow} onChange={setMeet} family={customer?.family} />
+      </AddressConfirm>
       <Card tone="soft">
         <Txt v="small" muted>
           {nextMode ? `Part ${due!.n} of ${count}` : parts > 1 ? `Pay now: part 1 of ${parts}` : 'Amount to pay into Sleek Protect Pay'}

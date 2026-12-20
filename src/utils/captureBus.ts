@@ -21,6 +21,7 @@ export const PURPOSE_PROMPT: Record<UploadPurpose, { title: string; hint: string
   profile_photo: { title: 'Your profile photo', hint: 'Face the camera in good light. This is what customers see first.' },
   cover_photo: { title: 'Your cover picture', hint: 'Your workshop, your tools or a job you’re proud of. No contact details in the shot.' },
   skill_proof: { title: 'You at work', hint: 'Your face and the work in the same shot. Ask someone to take it.' },
+  arrival_selfie: { title: 'Selfie at the door', hint: 'Face the camera in good light, no cap or glasses. Sleek matches it to your verified ID.' },
   id_document: { title: 'Photo of your physical ID', hint: 'The real card or passport, not a screen, scan or photocopy. Fit all four corners in the frame.' },
 };
 

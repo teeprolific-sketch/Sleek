@@ -14,6 +14,8 @@ export interface SelectOption<T extends string = string> {
   /** Section heading this option sits under. */
   group?: string;
   icon?: string;
+  /** Always shown, even when the search doesn't match (e.g. “Other”). */
+  always?: boolean;
 }
 
 type Base<T extends string> = {
@@ -47,7 +49,7 @@ export function Select<T extends string>(props: SingleProps<T> | MultiProps<T>) 
   const display = selected.length ? selected.map((v) => options.find((o) => o.value === v)?.label ?? v).join(', ') : '';
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return t ? options.filter((o) => `${o.label} ${o.hint ?? ''} ${o.group ?? ''}`.toLowerCase().includes(t)) : options;
+    return t ? options.filter((o) => o.always || `${o.label} ${o.hint ?? ''} ${o.group ?? ''}`.toLowerCase().includes(t)) : options;
   }, [options, q]);
   // Flatten into rows with group headers.
   const rows = useMemo(() => {

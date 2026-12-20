@@ -180,6 +180,28 @@ export function categoryName(id: string): string {
 
 export const CATEGORY_GROUPS = [...new Set(CATEGORIES.map((x) => x.group))];
 
+/** Build a trade the same way as the built-in ones (used for trades Sleek approves from "Other"). */
+export function makeTrade(id: string, name: string, group: string, opts: Partial<Pick<Category, 'risk' | 'defaultSize' | 'multiJobFriendly' | 'icon'>> = {}): Category {
+  const icon = opts.icon ?? CATEGORIES.find((x) => x.group === group)?.icon ?? 'construct-outline';
+  return c(id, name, group, icon, opts);
+}
+
+/** Add (or update) a trade Sleek approved, so search, booking and profiles know it. */
+export function registerTrade(cat: Category) {
+  const i = CATEGORIES.findIndex((x) => x.id === cat.id);
+  if (i >= 0) CATEGORIES[i] = cat;
+  else CATEGORIES.push(cat);
+  byId.set(cat.id, cat);
+}
+
+/** Lowercase letters/digits id for a new trade name, unique among the trades. */
+export function tradeIdFor(name: string): string {
+  const base = `t_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'trade'}`;
+  let id = base;
+  for (let n = 2; byId.has(id); n++) id = `${base}_${n}`;
+  return id;
+}
+
 /** Shown on the customer home screen. */
 export const POPULAR_CATEGORY_IDS = ['mechanic', 'cleaner', 'electrician', 'plumber', 'tailor', 'photographer', 'carpenter', 'ac_tech'];
 

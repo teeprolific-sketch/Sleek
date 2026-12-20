@@ -12,6 +12,19 @@ import { useMyCustomer, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { naira } from '../../utils/format';
 
+/** The next few Saturdays, for event rentals. */
+function saturday(weeks: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7) + weeks * 7);
+  d.setHours(9, 0, 0, 0);
+  return d;
+}
+const EVENT_DATES = [
+  { label: 'This Saturday', date: () => saturday(0) },
+  { label: 'Next Saturday', date: () => saturday(1) },
+  { label: 'In 2 weeks', date: () => saturday(2) },
+];
+
 /** Teams and agencies lead packages (they can cover several trades); individuals are the fallback. */
 function leaders(all: Artisan[], categoryId: string, city?: string) {
   const kindRank = { agency: 2, team: 2, individual: 0 } as const;
@@ -30,6 +43,11 @@ export default function PackagePage() {
   const artisans = useStore((s) => s.artisans);
   const lead = useMemo(() => (p ? leaders(artisans, p.items[0].categoryId, me?.city) : []), [artisans, p, me?.city]);
   const [pick, setPick] = useState(0);
+  const products = useStore((s) => s.products);
+  const addToCart = useStore((s) => s.addToCart);
+  const extras = useMemo(() => (p?.services ?? []).map((x) => ({ ...x, item: products.find((it) => it.id === x.itemId && it.status !== 'unlisted') })).filter((x) => x.item), [p, products]);
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const [eventIn, setEventIn] = useState(0);
 
   if (!p) {
     return (
@@ -93,6 +111,60 @@ export default function PackagePage() {
             </Row>
           </FadeIn>
         ))}
+
+        {extras.length ? (
+          <>
+            <Txt v="h3" style={{ marginTop: space.lg }}>
+              Rent what you need
+            </Txt>
+            <Txt v="small" muted style={{ marginBottom: space.md }}>
+              From Sleek Services, delivered and set up. Untick what you already have.
+            </Txt>
+            {extras.map(({ item, qty = 1 }) => {
+              const on = !off[item!.id];
+              return (
+                <Pressable key={item!.id} onPress={() => setOff((o) => ({ ...o, [item!.id]: on }))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.border }}>
+                  <TintIcon name={item!.icon} tint="sky" size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Txt v="bodyStrong" numberOfLines={1}>
+                      {qty > 1 ? `${qty} × ` : ''}
+                      {item!.name}
+                    </Txt>
+                    <Txt v="small" muted>
+                      {naira(item!.price * qty)}/{item!.unit}
+                      {item!.deposit ? ` · refundable deposit ${naira(item!.deposit * qty)}` : ''}
+                    </Txt>
+                  </View>
+                  <Icon name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? c.primary : c.textMuted} />
+                </Pressable>
+              );
+            })}
+            <Row wrap gap={8} style={{ marginTop: space.md }}>
+              {EVENT_DATES.map((d, i) => (
+                <Pressable key={d.label} onPress={() => setEventIn(i)} accessibilityRole="radio" accessibilityState={{ checked: eventIn === i }} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, borderWidth: 1, borderColor: eventIn === i ? c.primary : c.border, backgroundColor: eventIn === i ? c.primarySoft : c.card }}>
+                  <Txt v="small" color={eventIn === i ? c.primary : c.text}>
+                    {d.label}
+                  </Txt>
+                </Pressable>
+              ))}
+            </Row>
+            <Button
+              variant="secondary"
+              icon="bag-add-outline"
+              style={{ marginTop: space.md }}
+              title={(() => {
+                const picked = extras.filter((x) => !off[x.item!.id]);
+                return picked.length ? `Add ${picked.length} to cart · ${naira(picked.reduce((t, x) => t + x.item!.price * (x.qty ?? 1), 0))}/day` : 'Nothing ticked';
+              })()}
+              disabled={extras.every((x) => off[x.item!.id])}
+              onPress={() => {
+                const start = EVENT_DATES[eventIn].date().toISOString();
+                for (const x of extras) if (!off[x.item!.id]) addToCart({ itemId: x.item!.id, qty: x.qty ?? 1, rentalDays: 1, rentalStart: start });
+                router.push('/cart');
+              }}
+            />
+          </>
+        ) : null}
 
         <Txt v="h3" style={{ marginTop: space.lg, marginBottom: space.md }}>
           Led by

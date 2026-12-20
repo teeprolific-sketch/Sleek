@@ -2,8 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { PAY_OPTIONS, Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { AddressConfirm } from '../components/AddressConfirm';
 import { showMessage } from '../components/domain';
-import { Banner, Button, Card, Divider, EmptyState, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
+import { Banner, Button, Card, Chip, Divider, EmptyState, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
 import { isLocationDisclosed } from '../domain/escrow';
 import type { DeliveryTarget } from '../domain/types';
 import type { PaymentMethod } from '../services/payments';
@@ -25,6 +26,7 @@ export default function Cart() {
   const [address, setAddress] = useState(user?.role === 'customer' ? `${user.addresses[0]?.line1}, ${user.addresses[0]?.area}` : user?.role === 'artisan' ? `${user.area}, ${user.city}` : '');
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [loading, setLoading] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const products = useStore((s) => s.products);
   const sellers = useStore((s) => s.sellers);
   const serviceItem = (id: string) => products.find((p) => p.id === id);
@@ -51,9 +53,16 @@ export default function Cart() {
     );
   }
 
+  const dest = deliverTo === 'artisan' && linkedArtisan ? `${linkedArtisan.businessName ?? linkedArtisan.name} — work location, ${linkedArtisan.area}, ${linkedArtisan.city}` : address.trim();
+  /** Check the address, then ask "Deliver to this address?" before any money moves. */
+  const review = () => {
+    if (deliverTo === 'artisan' && !linkedArtisan) return showMessage('Choose a job', 'Pick the funded job these materials are for, or deliver to yourself.');
+    if (deliverTo !== 'artisan' && address.trim().length < 8) return showMessage('Add your address', 'Enter the full delivery address: house number, street and area.');
+    setConfirming(true);
+  };
   const order = async () => {
+    setConfirming(false);
     setLoading(true);
-    const dest = deliverTo === 'artisan' && linkedArtisan ? `${linkedArtisan.businessName ?? linkedArtisan.name} — work location, ${linkedArtisan.area}, ${linkedArtisan.city}` : address;
     const r = await placeOrder({ deliverTo, jobId, address: dest, method });
     setLoading(false);
     if (!r.ok) return showMessage('Order not placed', r.error);
@@ -61,7 +70,21 @@ export default function Cart() {
   };
 
   return (
-    <Screen title="Cart & checkout" footer={<Button title={`Pay ${naira(totals.total)}`} icon="lock-closed" loading={loading} onPress={order} />}>
+    <Screen title="Cart & checkout" footer={<Button title={`Pay ${naira(totals.total)}`} icon="lock-closed" loading={loading} onPress={review} />}>
+      <AddressConfirm
+        visible={confirming}
+        title="Deliver to this address?"
+        address={
+          deliverTo === 'artisan' && linkedArtisan
+            ? { who: `${linkedArtisan.businessName ?? linkedArtisan.name} (your artisan)`, label: linkedJob?.title, lines: [`Work location for “${linkedJob?.title}”`, `${linkedArtisan.area}, ${linkedArtisan.city}`] }
+            : { who: user?.role === 'customer' ? `You (${user.name.split(' ')[0]})` : 'You', lines: dest.split(/,\s*/).length > 1 ? [dest.split(/,\s*/)[0], dest.split(/,\s*/).slice(1).join(', ')] : [dest] }
+        }
+        note={`${deliverTo === 'artisan' ? 'The rider takes it to your artisan, not to you.' : 'The rider brings it to you, not to your artisan.'} Check it carefully before you pay.`}
+        confirmLabel={`Yes, deliver here · Pay ${naira(totals.total)}`}
+        onConfirm={order}
+        onChange={() => setConfirming(false)}
+        onClose={() => setConfirming(false)}
+      />
       {cart.map((l) => {
         const it = serviceItem(l.itemId)!;
         return (
@@ -101,6 +124,14 @@ export default function Cart() {
             </View>
           ) : (
             <View style={{ marginTop: space.md }}>
+              {user.addresses.length > 1 ? (
+                <Row wrap gap={8} style={{ marginBottom: space.sm }}>
+                  {user.addresses.map((a, i) => {
+                    const full = `${a.line1}, ${a.area}`;
+                    return <Chip key={`${a.label}${i}`} icon="location-outline" label={a.label} selected={address === full} onPress={() => setAddress(full)} />;
+                  })}
+                </Row>
+              ) : null}
               <Field label="Delivery address" value={address} onChangeText={setAddress} />
             </View>
           )}

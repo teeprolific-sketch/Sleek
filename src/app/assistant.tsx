@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { AddressConfirm } from '../components/AddressConfirm';
 import { showMessage } from '../components/domain';
 import { Banner, Button, Card, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
 import { isLocationDisclosed } from '../domain/escrow';
@@ -31,6 +32,7 @@ export default function LiveAgent() {
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [deliverTo, setDeliverTo] = useState<'customer' | 'artisan'>(job && isLocationDisclosed(job) ? 'artisan' : 'customer');
   const [loading, setLoading] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const live = useMemo(() => products.filter((p) => p.status !== 'unlisted' && p.kind === 'product' && !sellers.find((x) => x.id === p.sellerId)?.suspended), [products, sellers]);
   if (!me) return null;
 
@@ -45,6 +47,7 @@ export default function LiveAgent() {
   const canArtisan = !!job && isLocationDisclosed(job);
 
   const order = async () => {
+    setConfirming(false);
     if (!cart.length) return;
     useStore.setState({ cart });
     setLoading(true);
@@ -56,7 +59,21 @@ export default function LiveAgent() {
   };
 
   return (
-    <Screen title="Sleek live agent" subtitle="I’ll find everything on Sleek Services" footer={matches ? <Button title={cart.length ? `Order & pay ${naira(totals.total)}` : 'Nothing matched yet'} icon="bag-check-outline" loading={loading} disabled={!cart.length} onPress={order} /> : <Button title="Find these items" icon="sparkles" onPress={find} />}>
+    <Screen title="Sleek live agent" subtitle="I’ll find everything on Sleek Services" footer={matches ? <Button title={cart.length ? `Order & pay ${naira(totals.total)}` : 'Nothing matched yet'} icon="bag-check-outline" loading={loading} disabled={!cart.length} onPress={() => setConfirming(true)} /> : <Button title="Find these items" icon="sparkles" onPress={find} />}>
+      <AddressConfirm
+        visible={confirming}
+        title="Deliver to this address?"
+        address={
+          deliverTo === 'artisan' && job
+            ? { who: 'Your artisan, at the job', label: job.title, lines: [job.address.line1, `${job.address.area}, ${job.address.city}`] }
+            : { who: 'You', label: me.addresses[0]?.label, lines: [me.addresses[0]?.line1 ?? '', `${me.addresses[0]?.area ?? me.area}${me.addresses[0]?.city ? `, ${me.addresses[0].city}` : ''}`] }
+        }
+        note={`${deliverTo === 'artisan' ? 'The rider takes it to your artisan, not to you.' : 'The rider brings it to you, not to your artisan.'} Check it carefully before you pay.`}
+        confirmLabel={`Yes, deliver here · Pay ${naira(totals.total)}`}
+        onConfirm={order}
+        onChange={() => setConfirming(false)}
+        onClose={() => setConfirming(false)}
+      />
       <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
         <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="sparkles" size={18} color={c.primaryText} />

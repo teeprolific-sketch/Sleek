@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { AddressConfirm } from '../../components/AddressConfirm';
 import { showMessage } from '../../components/domain';
-import { Banner, Button, Card, Divider, Icon, KeyValue, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { Banner, Button, Card, Chip, Divider, Icon, KeyValue, Row, Screen, Section, Steps, Txt } from '../../components/ui';
 import { AUTO_RELEASE_HOURS, canFund } from '../../domain/escrow';
 import { FEE_LABEL } from '../../domain/fees';
 import { amountToFund, canPayNextPart, creditFor, heldPart, nextDuePart, type PartCount, partLabel, planOptions, splitParts } from '../../domain/payPlan';
@@ -24,9 +25,12 @@ export default function EscrowPayment() {
   const artisan = useStore((s) => s.artisans.find((a) => a.id === job?.artisanId));
   const fundEscrow = useStore((s) => s.fundEscrow);
   const payNextPart = useStore((s) => s.payNextPart);
+  const setJobAddress = useStore((s) => s.setJobAddress);
+  const customer = useStore((s) => s.customers.find((x) => x.id === job?.customerId));
   const [parts, setParts] = useState<PartCount>(1);
   const [method, setMethod] = useState<PaymentMethod>('card');
   const [loading, setLoading] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   if (!job || !artisan) return <Screen title="Sleek Protect Pay">{<Txt>Not found.</Txt>}</Screen>;
   const va = virtualAccountFor(job.id);
@@ -42,6 +46,7 @@ export default function EscrowPayment() {
   const count = job.payPlan?.parts.length ?? parts;
 
   const pay = async () => {
+    setConfirming(false);
     setLoading(true);
     const r = nextMode ? await payNextPart(job.id, method) : await fundEscrow(job.id, method, parts);
     setLoading(false);
@@ -56,7 +61,7 @@ export default function EscrowPayment() {
         nextMode ? (
           <Button title={`Approve stage ${heldPart(job)!.n} & pay ${naira(amount)}`} icon="lock-closed" loading={loading} onPress={pay} />
         ) : canFund(job) ? (
-          <Button title={`Pay ${naira(amount)} into Sleek Protect Pay`} icon="lock-closed" loading={loading} onPress={pay} />
+          <Button title={`Pay ${naira(amount)} into Sleek Protect Pay`} icon="lock-closed" loading={loading} onPress={() => setConfirming(true)} />
         ) : job.escrow.state === 'held' || job.escrow.state === 'frozen' ? (
           <Banner tone="success" body="This job is already funded." />
         ) : (
@@ -64,6 +69,16 @@ export default function EscrowPayment() {
         )
       }
     >
+      <AddressConfirm
+        visible={confirming}
+        title="Is this where the work is?"
+        address={{ who: `Shared with ${artisan.businessName ?? artisan.name.split(' ')[0]} when you pay`, label: job.address.label, lines: [job.address.line1, `${job.address.area}, ${job.address.city}`, job.address.landmark ? `Landmark: ${job.address.landmark}` : ''] }}
+        note={`Paying shares this address and your number with the artisan.${(customer?.addresses.length ?? 0) > 1 ? ' Wrong one? Pick another under “Where” before you pay.' : ''}`}
+        confirmLabel={`Yes, pay ${naira(amount)}`}
+        onConfirm={pay}
+        onChange={() => setConfirming(false)}
+        onClose={() => setConfirming(false)}
+      />
       <Card tone="soft">
         <Txt v="small" muted>
           {nextMode ? `Part ${due!.n} of ${count}` : parts > 1 ? `Pay now: part 1 of ${parts}` : 'Amount to pay into Sleek Protect Pay'}
@@ -83,9 +98,15 @@ export default function EscrowPayment() {
         {!nextMode ? (
           <>
             <KeyValue k="When" v={windowLabel(job.window)} />
+            <KeyValue k="Where" v={`${job.address.line1}, ${job.address.area}`} />
             {job.days && job.days > 1 ? <KeyValue k="Working days" v={String(job.days)} /> : null}
             <KeyValue k="Job price" v={naira(price)} />
-            {credit ? <KeyValue k={`${creditFee ? FEE_LABEL[creditFee.type] : 'Fee'} already paid`} v={`−${naira(credit)}`} /> : null}
+            {credit ? <KeyValue k={`${creditFee ? FEE_LABEL[creditFee.type] : 'Fee'} you already paid`} v={`−${naira(credit)}`} /> : null}
+            {credit ? (
+              <Txt v="tiny" muted style={{ marginBottom: 4 }}>
+                {artisan.businessName ?? artisan.name.split(' ')[0]} counts it towards the job, so you only pay the rest: {naira(price)} − {naira(credit)} = {naira(total)}.
+              </Txt>
+            ) : null}
             <KeyValue k="Sleek fee to you" v="₦0" />
             {parts > 1 ? split.map((v, i) => <KeyValue key={i} k={`Part ${i + 1} · ${partLabel({ n: i + 1 }, parts).toLowerCase()}`} v={naira(v)} strong={i === 0} />) : <KeyValue k="You pay" v={naira(amount)} strong />}
           </>
@@ -93,6 +114,17 @@ export default function EscrowPayment() {
           job.payPlan!.parts.map((p) => <KeyValue key={p.id} k={`Part ${p.n} · ${partLabel(p, count).toLowerCase()}`} v={`${naira(p.amount)} · ${p.status === 'released' ? 'paid to artisan' : p.status === 'held' ? 'protected' : p.id === due!.id ? 'paying now' : 'later'}`} strong={p.id === due!.id} />)
         )}
       </Card>
+
+      {!nextMode && canFund(job) && (customer?.addresses.length ?? 0) > 1 ? (
+        <Section title="Where">
+          <Row wrap gap={8}>
+            {customer!.addresses.map((a, i) => {
+              const on = a.line1 === job.address.line1 && a.label === job.address.label;
+              return <Chip key={`${a.label}${i}`} icon="location-outline" label={a.label} selected={on} onPress={() => { const r = setJobAddress(job.id, i); if (!r.ok) showMessage('Not changed', r.error); }} />;
+            })}
+          </Row>
+        </Section>
+      ) : null}
 
       {!nextMode && canFund(job) && options.length > 1 ? (
         <Section title="How do you want to pay?">
@@ -106,7 +138,7 @@ export default function EscrowPayment() {
                   <View style={{ flex: 1 }}>
                     <Txt v="bodyStrong">{n === 1 ? 'Pay in full' : `Pay in ${n} parts`}</Txt>
                     <Txt v="small" muted>
-                      {n === 1 ? `${naira(total)} now` : `${naira(sp[0])} now, the rest as each stage is done`}
+                      {n === 1 ? `${naira(total)} now` : `${naira(sp[0])} to start, then bit by bit as you approve each stage`}
                     </Txt>
                   </View>
                   <Icon name={on ? 'radio-button-on' : 'ellipse-outline'} color={on ? c.primary : c.textMuted} />
@@ -115,7 +147,7 @@ export default function EscrowPayment() {
             );
           })}
           <Txt v="tiny" muted>
-            No interest and no extra charge. Each part is protected before its stage starts, so you only pay for work as it happens.
+            You pay small small, and release small small. No interest, no extra charge. Works for any job, even one day.
           </Txt>
         </Section>
       ) : null}
@@ -125,10 +157,11 @@ export default function EscrowPayment() {
           current={nextMode ? 3 : 1}
           steps={parts > 1 || nextMode ? [
             'Price agreed in chat',
-            'You pay part 1: it’s protected, not paid to the artisan yet',
-            'The artisan finishes a stage and asks for the next part',
-            'You check the stage and pay the next part: the finished stage is then paid to the artisan',
-            `Final stage: review the proof and approve. No reply in ${AUTO_RELEASE_HOURS[job.size]}h = auto-release`,
+            'You pay part 1 into Sleek Protect Pay. The artisan can see it’s there, but can’t take it',
+            'The artisan does that stage. You check it',
+            'You approve the stage: its part goes to the artisan. Then you pay the next part',
+            'Work pauses until the next part is protected',
+            `Last stage: review the proof and approve. No reply in ${AUTO_RELEASE_HOURS[job.size]}h = auto-release`,
           ] : [
             'Price agreed in chat',
             'You pay into Sleek Protect Pay: the money is protected and doesn’t go to the artisan yet',
@@ -138,6 +171,25 @@ export default function EscrowPayment() {
           ]}
         />
       </Section>
+
+      {parts > 1 || nextMode ? (
+        <Card style={{ marginTop: space.md }}>
+          <Txt v="bodyStrong">Nobody runs away with the money</Txt>
+          {[
+            ['lock-closed-outline', 'The artisan only gets a part once you approve that stage.'],
+            ['pause-circle-outline', 'No next stage until its part is protected, so they never work unpaid.'],
+            ['notifications-outline', 'Unpaid part? Reminders, new bookings wait, then Sleek follows up.'],
+            ['shield-checkmark-outline', 'Work stopped? Open a dispute and the protected part comes back to you.'],
+          ].map(([icon, text]) => (
+            <Row key={icon} gap={space.sm} style={{ marginTop: space.sm, alignItems: 'flex-start' }}>
+              <Icon name={icon} size={18} color={c.primary} />
+              <Txt v="small" style={{ flex: 1 }}>
+                {text}
+              </Txt>
+            </Row>
+          ))}
+        </Card>
+      ) : null}
 
       <Section title="Payment method">
         {METHODS.map((m) => (
@@ -177,3 +229,4 @@ export default function EscrowPayment() {
     </Screen>
   );
 }
+

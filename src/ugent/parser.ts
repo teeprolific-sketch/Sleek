@@ -6,6 +6,7 @@
  * end-to-end without a network.
  */
 import { CATEGORIES, CITIES } from '../data/categories';
+import { bestTrade } from '../domain/tradeSearch';
 import type { UgentActionName } from './types';
 
 const SYNONYMS: Record<string, string[]> = {
@@ -31,7 +32,7 @@ export interface ParsedIntent {
 
 function findCategory(text: string): string | undefined {
   for (const [id, words] of Object.entries(SYNONYMS)) if (words.some((w) => new RegExp(`\\b${w}`, 'i').test(text))) return id;
-  return CATEGORIES.find((c) => text.toLowerCase().includes(c.name.toLowerCase().split(/[ /]/)[0]))?.id;
+  return CATEGORIES.find((c) => text.toLowerCase().includes(c.name.toLowerCase().split(/[ /]/)[0]))?.id ?? bestTrade(text);
 }
 
 function findWindow(text: string, now = new Date()): { start: string; end: string } | undefined {

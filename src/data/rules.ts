@@ -65,7 +65,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
   bookingFee: {
     title: 'Why some artisans charge a booking fee',
     rule: 'An artisan can set a booking fee for a trade (₦0 means none). It’s paid after they accept, and becomes theirs once they reply.',
-    why: 'It shows the request is serious and pays for the artisan’s time looking at it. If they don’t reply within 3 hours, or you change your mind within 3 hours of paying, you get it all back.',
+    why: 'It shows the request is serious and pays for the artisan’s time looking at it. If they don’t reply within 3 hours, or you cancel before they reply, you get it all back. Once they’ve replied, cancelling gets you half back.',
     forCustomers: 'You only pay after the artisan accepts, and it’s refunded if they don’t reply.',
     forPros: 'It filters out time-wasters. You choose the amount, or none.',
   },

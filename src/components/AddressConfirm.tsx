@@ -1,0 +1,76 @@
+import React from 'react';
+import { Modal, Pressable, View } from 'react-native';
+import { radius, space, useTheme } from '../theme';
+import { Button, Icon, Row, Txt } from './ui';
+
+export interface ConfirmAddress {
+  /** Who receives it / where the work happens: "You", "Femi Ogunleye (your artisan)". */
+  who: string;
+  /** Short label, e.g. "Home". */
+  label?: string;
+  /** Full address, one line per part. */
+  lines: string[];
+}
+
+/**
+ * "Is this the right address?" Shown before every payment or request that uses an
+ * address, so nothing goes to the wrong place: deliveries, and the address shared
+ * with the artisan for a job. The customer confirms, or goes back to change it.
+ */
+export function AddressConfirm({
+  visible,
+  title,
+  address,
+  note,
+  confirmLabel,
+  onConfirm,
+  onChange,
+  onClose,
+}: {
+  visible: boolean;
+  title: string;
+  address: ConfirmAddress | null;
+  note?: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  /** Go back and change the address. */
+  onChange: () => void;
+  onClose: () => void;
+}) {
+  const { c } = useTheme();
+  return (
+    <Modal visible={visible && !!address} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(5,18,45,0.55)', justifyContent: 'flex-end' }}>
+        <Pressable onPress={() => undefined} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg, paddingBottom: space.xl, gap: space.md }}>
+          <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border }} />
+          <Txt v="h2">{title}</Txt>
+          {address ? (
+            <Row gap={space.md} style={{ alignItems: 'flex-start', padding: space.md, borderRadius: radius.lg, borderWidth: 1.5, borderColor: c.primary, backgroundColor: c.primarySoft }}>
+              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="location" size={20} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt v="small" muted>
+                  {address.who}
+                  {address.label ? ` · ${address.label}` : ''}
+                </Txt>
+                {address.lines.filter(Boolean).map((l, i) => (
+                  <Txt key={i} v={i === 0 ? 'bodyStrong' : 'body'}>
+                    {l}
+                  </Txt>
+                ))}
+              </View>
+            </Row>
+          ) : null}
+          {note ? (
+            <Txt v="small" muted>
+              {note}
+            </Txt>
+          ) : null}
+          <Button title={confirmLabel} icon="checkmark-circle" onPress={onConfirm} />
+          <Button variant="secondary" title="No, change address" icon="create-outline" onPress={onChange} />
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}

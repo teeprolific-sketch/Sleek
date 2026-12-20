@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { categoryName } from '../data/categories';
-import { photoUrl } from '../data/photos';
+import { photoSource } from '../data/photoSource';
 import { displayRating } from '../domain/trust';
 import type { Artisan } from '../domain/types';
 import { radius, space, useTheme } from '../theme';
@@ -28,12 +28,12 @@ export function mainTrade(a: Artisan, categoryId?: string) {
 
 /** The provider's photo (them at work), or their colour with initials. */
 export function ProviderPhoto({ a, style, textSize = 28 }: { a: Artisan; style?: object; textSize?: number }) {
-  const uri = photoUrl(`pro.${a.id}`);
+  const src = photoSource(`pro.${a.id}`);
   const [failed, setFailed] = useState(false);
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: a.avatarColor }, style]}>
-      {uri && !failed ? (
-        <Image source={{ uri }} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} />
+      {src && !failed ? (
+        <Image source={src} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} />
       ) : (
         <>
           <Gradient colors={[a.avatarColor, mix('#0B3D91', 0.9)]} angle={160} />

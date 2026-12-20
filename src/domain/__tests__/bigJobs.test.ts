@@ -2,7 +2,7 @@ import { seedCustomers, seedJobs } from '../../data/seed';
 import { canSubmitProof } from '../escrow';
 import { detectKind, feeCancelNote, feeOnClose, feeReleasable, newUpfrontFee, requestExpired, ruleError, upfrontRule } from '../fees';
 import { canPostUpdate, dayOf, firstDay, missedUpdates, validDays, windowForDays } from '../longJob';
-import { amountToFund, canAskNextPart, canPayNextPart, creditFor, heldPart, makePlan, nextDuePart, planOptions, splitParts } from '../payPlan';
+import { amountToFund, canAskNextPart, canPayNextPart, creditFor, heldPart, makePlan, nextDuePart, owedPart, partFollowUp, planOptions, splitParts } from '../payPlan';
 import { emptyPool } from '../pricePool';
 import type { Job, JobFee } from '../types';
 
@@ -43,23 +43,26 @@ describe('Fees before work, set by the artisan per kind of request', () => {
     expect(feeReleasable(f, 'done')).toBe(true);
   });
 
-  it('fee refunds: all back if the artisan doesn’t reply, declines, or the customer changes their mind within 3 hours; half back after that', () => {
+  it('fee refunds: all back if the artisan doesn’t reply, declines, or the customer cancels before a reply; half back once the artisan replied', () => {
     const paidAt = new Date(0).toISOString();
-    const later = 3 * 3_600_000 + 1;
     const f = { ...newUpfrontFee({ type: 'booking', amount: 3001 }, 'f1')!, status: 'held' as const, paidAt };
-    expect(feeOnClose(f, 'no_reply', later)).toEqual({ refund: 3001, kept: 0 });
-    expect(feeOnClose(f, 'artisan', later)).toEqual({ refund: 3001, kept: 0 });
-    expect(feeOnClose(f, 'customer', 2 * 3_600_000)).toEqual({ refund: 3001, kept: 0 });
-    expect(feeOnClose(f, 'customer', 3 * 3_600_000)).toEqual({ refund: 3001, kept: 0 });
-    expect(feeCancelNote({ fees: [f] }, 'Tunde', 60_000)).toMatch(/all ₦3,001/);
-    const half = feeOnClose(f, 'customer', later);
+    expect(feeOnClose(f, 'no_reply')).toEqual({ refund: 3001, kept: 0 });
+    expect(feeOnClose(f, 'artisan')).toEqual({ refund: 3001, kept: 0 });
+    expect(feeOnClose(f, 'customer')).toEqual({ refund: 3001, kept: 0 });
+    expect(feeCancelNote({ fees: [f] }, 'Tunde')).toMatch(/hasn’t replied yet, so all ₦3,001/);
+    const replied = { ...f, engagedAt: paidAt };
+    const half = feeOnClose(replied, 'customer');
     expect(half.refund + half.kept).toBe(3001);
     expect(Math.abs(half.refund - half.kept)).toBeLessThanOrEqual(1);
+    expect(feeOnClose(replied, 'artisan')).toEqual({ refund: 3001, kept: 0 });
     expect(feeOnClose({ ...f, status: 'released' }, 'customer')).toEqual({ refund: 0, kept: 0 });
-    const note = feeCancelNote({ fees: [f] }, 'Tunde', later)!;
-    expect(note).toMatch(/comes back to you/);
+    const note = feeCancelNote({ fees: [replied] }, 'Tunde')!;
+    expect(note).toMatch(/half comes back/);
     expect(note).toMatch(/Tunde/);
     expect(note).not.toMatch(/commission|20%/);
+    // An inspection fee agreed in the chat comes after a reply: half back.
+    const inChat = { id: 'f2', type: 'inspection' as const, amount: 5000, status: 'held' as const };
+    expect(feeOnClose(inChat, 'customer')).toEqual({ refund: 2500, kept: 2500 });
   });
 
   it('3 hours with no reply after paying closes the request; a reply stops the clock', () => {
@@ -86,11 +89,26 @@ describe('Fees before work, set by the artisan per kind of request', () => {
 });
 
 describe('Pay in parts (big jobs)', () => {
-  it('offers 2 or 3 parts only on jobs over more than a day, whatever the amount', () => {
-    expect(planOptions({})).toEqual([1]);
-    expect(planOptions({ days: 1 })).toEqual([1]);
+  it('offers full, 2 or 3 parts on every job, even a one-day job', () => {
+    expect(planOptions({})).toEqual([1, 2, 3]);
+    expect(planOptions({ days: 1 })).toEqual([1, 2, 3]);
     expect(planOptions({ days: 2 })).toEqual([1, 2, 3]);
     expect(planOptions({ days: 6 })).toEqual([1, 2, 3]);
+  });
+
+  it('an unpaid next part: reminders on day 1 and 3, new bookings wait from day 3, Sleek follows up on day 7', () => {
+    const askedAt = new Date(0).toISOString();
+    const base = { status: 'in_progress', customerId: 'c1', escrow: { state: 'held' }, payPlan: { chosenAt: askedAt, parts: [{ id: 'a', n: 1, amount: 10, status: 'held', askedAt }, { id: 'b', n: 2, amount: 10, status: 'due' }] } } as never as Job;
+    expect(partFollowUp(base, DAY - 1)).toBeNull();
+    expect(partFollowUp(base, DAY)).toEqual({ step: 'remind', n: 1, days: 1 });
+    const once = { ...base, payPlan: { ...base.payPlan!, parts: [{ ...base.payPlan!.parts[0], reminders: 1 }, base.payPlan!.parts[1]] } } as Job;
+    expect(partFollowUp(once, 2 * DAY)).toBeNull();
+    expect(partFollowUp(once, 3 * DAY)).toEqual({ step: 'remind', n: 2, days: 3 });
+    const twice = { ...once, payPlan: { ...once.payPlan!, parts: [{ ...once.payPlan!.parts[0], reminders: 2 }, once.payPlan!.parts[1]] } } as Job;
+    expect(partFollowUp(twice, 7 * DAY)).toEqual({ step: 'followup', n: 3, days: 7 });
+    expect(owedPart([base], 'c1', 2 * DAY)).toBeNull();
+    expect(owedPart([base], 'c1', 3 * DAY)).toBe(base);
+    expect(owedPart([base], 'someone_else', 9 * DAY)).toBeNull();
   });
 
   it('splits to the naira with nothing lost', () => {

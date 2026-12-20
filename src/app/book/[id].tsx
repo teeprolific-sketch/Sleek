@@ -3,8 +3,10 @@ import { WhyRule } from '../../components/WhyRule';
 import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
 import { PhotoTile } from '../../components/kit';
+import { tradeInfo } from '../../data/tradeInfo';
 import { tradePhotoKey } from '../../data/photos';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { AddressConfirm } from '../../components/AddressConfirm';
 import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
 import { Avatar, Banner, Button, Chip, Icon, Row, Screen, Txt } from '../../components/ui';
@@ -60,6 +62,8 @@ export default function Book() {
   const [kindPick, setKindPick] = useState<RequestKind | null>(null);
   const [days, setDays] = useState(1);
   const [error, setError] = useState<string | null>(null);
+  const [addrIdx, setAddrIdx] = useState(0);
+  const [confirming, setConfirming] = useState(false);
   const cat = category(categoryId);
   const slot = useMemo(() => (artisan ? earliest(jobs, artisan, categoryId, when) : undefined), [artisan, jobs, categoryId, when]);
 
@@ -81,8 +85,15 @@ export default function Book() {
       if (!mod.allowed) return setError(mod.warning!);
     }
     if (!slot) return setError(`${name} has no free time then. Try a later option.`);
+    if (!me?.addresses[addrIdx]) return setError('Add your address in Settings first.');
+    // Make sure the work happens at the right place before anything is sent.
+    setConfirming(true);
+  };
+  const send = () => {
+    setConfirming(false);
+    if (!slot) return;
     const description = desc.trim() || 'Voice note: see the recording.';
-    const res = createJob({ artisanId: artisan.id, categoryId, title: description.split(/[.!?\n]/)[0].slice(0, 48) || cat.name, description, window: slot, addressIndex: 0, issuePhotos: photos, voiceNote: voice ?? undefined, requestKind: kind, days });
+    const res = createJob({ artisanId: artisan.id, categoryId, title: description.split(/[.!?\n]/)[0].slice(0, 48) || cat.name, description, window: slot, addressIndex: addrIdx, issuePhotos: photos, voiceNote: voice ?? undefined, requestKind: kind, days });
     if (!res.ok) return showMessage('Could not send', res.error);
     router.replace({ pathname: '/chat/[id]', params: { id: res.value } });
   };
@@ -99,7 +110,22 @@ export default function Book() {
         </View>
       }
     >
-      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle="Verified on Sleek · protected by Sleek Protect Pay" height={120} style={{ marginBottom: space.lg }} />
+      <AddressConfirm
+        visible={confirming}
+        title="Is this where the work is?"
+        address={me?.addresses[addrIdx] ? { who: `For ${name}`, label: me.addresses[addrIdx].label, lines: [me.addresses[addrIdx].line1, [me.addresses[addrIdx].area, me.addresses[addrIdx].city].filter(Boolean).join(', '), me.addresses[addrIdx].landmark ? `Landmark: ${me.addresses[addrIdx].landmark}` : ''] } : null}
+        note={`${name} only sees it after your payment is protected in Sleek Protect Pay.`}
+        confirmLabel="Yes, send request"
+        onConfirm={send}
+        onChange={() => setConfirming(false)}
+        onClose={() => setConfirming(false)}
+      />
+      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle="Verified on Sleek · protected by Sleek Protect Pay" height={120} style={{ marginBottom: tradeInfo(categoryId) ? 6 : space.lg }} />
+      {tradeInfo(categoryId) ? (
+        <Txt v="small" muted style={{ marginBottom: space.lg }}>
+          {tradeInfo(categoryId)!.description}
+        </Txt>
+      ) : null}
       <Row gap={space.md} style={{ alignItems: 'center' }}>
         <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} />
         <View style={{ flex: 1 }}>
@@ -177,6 +203,22 @@ export default function Book() {
         <Txt v="tiny" muted style={{ marginTop: 6 }}>
           {name} confirms the exact days before you pay. You get an update every day.
         </Txt>
+      ) : null}
+
+      {me?.addresses.length ? (
+        <>
+          <Txt v="h2" style={{ marginTop: space.xl }}>
+            Where?
+          </Txt>
+          <Row wrap gap={8} style={{ marginTop: space.sm }}>
+            {me.addresses.map((a, i) => (
+              <Chip key={`${a.label}${i}`} icon="location-outline" label={a.label} selected={addrIdx === i} onPress={() => setAddrIdx(i)} />
+            ))}
+          </Row>
+          <Txt v="small" muted style={{ marginTop: 6 }}>
+            {me.addresses[addrIdx]?.line1}, {me.addresses[addrIdx]?.area}, {me.addresses[addrIdx]?.city}
+          </Txt>
+        </>
       ) : null}
 
       <Txt v="h2" style={{ marginTop: space.xl }}>

@@ -3,6 +3,7 @@ import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useRef, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AddressConfirm } from '../../components/AddressConfirm';
 import { confirmAction, JobStatusPill, showMessage } from '../../components/domain';
 import { AutoReleaseCountdown, EscrowBadge, NetworkBanner } from '../../components/feedback';
 import { SafetyButton } from '../../components/jobParts';
@@ -633,8 +634,10 @@ function MaterialsBubble({ m, mine, job }: { m: ChatMessage; mine: boolean; job:
   const [state, setState] = useState<'ask' | 'busy' | 'done' | 'dismissed'>('ask');
   const [orderId, setOrderId] = useState<string | null>(null);
   const toArtisan = isLocationDisclosed(job);
+  const [confirming, setConfirming] = useState(false);
 
   const book = async () => {
+    setConfirming(false);
     if (!found.length) return;
     setState('busy');
     // Order exactly these items, without touching anything already in the cart.
@@ -719,7 +722,27 @@ function MaterialsBubble({ m, mine, job }: { m: ChatMessage; mine: boolean; job:
                 </Row>
                 <Row gap={space.sm} style={{ marginTop: 4 }}>
                   <Button small variant="ghost" title="Not now" full={false} style={{ flex: 1 }} onPress={() => setState('dismissed')} />
-                  <Button small title="Yes, book" icon="flash" full={false} style={{ flex: 1.4 }} loading={state === 'busy'} onPress={book} />
+                  <Button small title="Yes, book" icon="flash" full={false} style={{ flex: 1.4 }} loading={state === 'busy'} onPress={() => setConfirming(true)} />
+                  <AddressConfirm
+                    visible={confirming}
+                    title="Deliver to this address?"
+                    address={
+                      toArtisan
+                        ? { who: 'Your artisan, at the job', label: job.title, lines: [job.address.line1, `${job.address.area}, ${job.address.city}`] }
+                        : { who: 'You', label: customer?.addresses[0]?.label, lines: [customer?.addresses[0]?.line1 ?? '', `${customer?.addresses[0]?.area ?? customer?.area ?? ''}${customer?.addresses[0]?.city ? `, ${customer.addresses[0].city}` : ''}`] }
+                    }
+                    note={`${toArtisan ? 'The rider brings it to the job, for your artisan.' : 'The rider brings it to you, not to your artisan.'} You pay ${naira(total)} by card.`}
+                    confirmLabel={`Yes, deliver here · Pay ${naira(total)}`}
+                    onConfirm={book}
+                    onChange={() => {
+                      // Change it at checkout: the items go into the cart, with nothing else lost.
+                      setConfirming(false);
+                      const cart = useStore.getState().cart;
+                      useStore.setState({ cart: [...cart.filter((l) => !found.some((x) => x.item!.id === l.itemId)), ...found.map((x) => ({ itemId: x.item!.id, qty: x.qty }))] });
+                      router.push({ pathname: '/cart', params: toArtisan ? { jobId: job.id } : {} });
+                    }}
+                    onClose={() => setConfirming(false)}
+                  />
                 </Row>
               </>
             )}

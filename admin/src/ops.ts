@@ -77,6 +77,15 @@ export const OPS: Record<string, OpDef> = {
       );
     },
   },
+  'trade.decide': {
+    perm: 'verify.decide',
+    run: (a) => {
+      if (a.decision !== 'approved' && (!a.reason || a.reason.trim().length < 10)) return { ok: false, error: 'Tell the artisan why, in a sentence.' };
+      const r = S().reviewTradeRequest({ requestId: a.requestId, decision: a.decision, name: a.name, description: a.description, group: a.group, risk: a.risk, keywords: a.keywords, note: a.reason ?? '' });
+      if (!r.ok) return { ok: false, error: r.error };
+      return { ok: true, summary: `${a.decision === 'approved' ? 'Approved new trade' : 'Rejected new trade'} “${a.name}” for ${nameOf(a.artisanId)}`, target: a.artisanId };
+    },
+  },
   'skill.decide': {
     perm: 'verify.decide',
     run: (a) => {

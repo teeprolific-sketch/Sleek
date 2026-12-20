@@ -3,12 +3,19 @@
  *
  * - Credit: an upfront fee the artisan marked "counts towards the job" is taken
  *   off what the customer pays for the work.
- * - Pay in parts: on a job the artisan set to more than one day, the customer
- *   chooses to pay in full or in 2 or 3 parts. Sleek sets no amount for this. Each
- *   part goes into Sleek Protect Pay BEFORE its stage of work starts, so the
- *   artisan never works unpaid and the customer never pays for work not done.
- *   When the artisan finishes a stage they ask for the next part; the customer
- *   approves the stage and pays the next part, and the stage's part is released.
+ * - Pay in parts: on any job, even one that takes a day, the CUSTOMER chooses to
+ *   pay in full or bit by bit, in 2 or 3 parts. Sleek sets no amount for this.
+ *   The artisan never pays anything. Nobody can run away with the money:
+ *     · each part goes into Sleek Protect Pay BEFORE its stage of work starts,
+ *       so the artisan never works unpaid;
+ *     · a part only reaches the artisan when the customer approves that stage,
+ *       so the customer never pays for work not done;
+ *     · work pauses until the next part is protected; the artisan keeps every
+ *       part already released for finished stages;
+ *     · a customer who leaves a part unpaid gets reminders, can't book anything
+ *       new until it's settled, and Sleek follows up (see partFollowUp);
+ *     · an artisan who stops working can be reported: the protected part comes
+ *       back to the customer through a dispute.
  *   No interest and no credit check: Sleek is not lending anything.
  */
 import type { Job, PayPart, PayPlan } from './types';
@@ -28,9 +35,9 @@ export function amountToFund(job: Pick<Job, 'fees' | 'pricePool'>): number {
   return Math.max(0, price - creditFor(job));
 }
 
-/** Ways to pay: in full always; in 2 or 3 parts when the job runs over more than one day. */
-export function planOptions(job: Pick<Job, 'days'>): PartCount[] {
-  return (job.days ?? 1) > 1 ? [1, 2, 3] : [1];
+/** Ways to pay: in full, or in 2 or 3 parts, on any job. */
+export function planOptions(_job?: Pick<Job, 'days'>): PartCount[] {
+  return [1, 2, 3];
 }
 
 /** Split a total into parts (whole naira; the last part takes the remainder). */
@@ -45,6 +52,7 @@ export function makePlan(total: number, n: 2 | 3, ids: () => string, at: string)
   return { chosenAt: at, parts: splitParts(total, n).map((amount, i) => ({ id: ids(), n: i + 1, amount, status: 'due' as const })) };
 }
 
+/** Where a part sits in the work: "To start", "Midway", "To finish". */
 export function partLabel(p: Pick<PayPart, 'n'>, count: number): string {
   if (p.n === 1) return 'To start';
   if (p.n === count) return 'To finish';
@@ -73,3 +81,33 @@ export function canPayNextPart(job: Pick<Job, 'status' | 'payPlan' | 'escrow'>):
 
 /** Work is paused: the artisan asked for the next part and it isn't paid yet. */
 export const waitingForPart = (job: Pick<Job, 'status' | 'payPlan' | 'escrow'>) => canPayNextPart(job);
+
+/** Reminders for an unpaid next part (days after the stage was finished). */
+export const PART_REMIND_DAYS = [1, 3] as const;
+/** From this many days unpaid, the customer can't book anything new until it's settled. */
+export const PART_BLOCK_DAYS = 3;
+/** From this many days unpaid, Sleek follows up with the customer and the artisan. */
+export const PART_FOLLOWUP_DAYS = 7;
+
+/** Whole days the next part has been waiting since the artisan finished the stage (null when nothing is waiting). */
+export function partWaitingDays(job: Pick<Job, 'status' | 'payPlan' | 'escrow'>, now: number): number | null {
+  if (!waitingForPart(job)) return null;
+  const h = heldPart(job)!;
+  return Math.floor((now - new Date(h.askedAt!).getTime()) / 86_400_000);
+}
+
+/** What should happen now about an unpaid part: a reminder, Sleek following up, or nothing. */
+export function partFollowUp(job: Pick<Job, 'status' | 'payPlan' | 'escrow'>, now: number): { step: 'remind' | 'followup'; n: number; days: number } | null {
+  const d = partWaitingDays(job, now);
+  if (d === null) return null;
+  const h = heldPart(job)!;
+  const done = h.reminders ?? 0;
+  const steps = [...PART_REMIND_DAYS, PART_FOLLOWUP_DAYS];
+  if (done >= steps.length || d < steps[done]) return null;
+  return { step: done < PART_REMIND_DAYS.length ? 'remind' : 'followup', n: done + 1, days: d };
+}
+
+/** Does this customer owe a part long enough that new bookings wait? Returns the job, or null. */
+export function owedPart<J extends Pick<Job, 'status' | 'payPlan' | 'escrow' | 'customerId'>>(jobs: J[], customerId: string, now: number): J | null {
+  return jobs.find((j) => j.customerId === customerId && (partWaitingDays(j, now) ?? -1) >= PART_BLOCK_DAYS) ?? null;
+}

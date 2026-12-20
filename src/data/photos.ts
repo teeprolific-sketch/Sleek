@@ -8,8 +8,10 @@ import { TRADE_PHOTO_IDS } from './tradePhotos';
  * screen updates. Any key without a photo falls back to a branded gradient with
  * an icon, so nothing ever looks broken offline.
  *
- * EXPO_PUBLIC_PHOTO_BASE (optional) serves the same photos from Sleek's own
- * storage or a bundled folder instead of Unsplash: `${base}/${id}.jpg`.
+ * The phone apps ship every photo inside the app (assets/photos, see
+ * photoSource.ts), so they show with no network. EXPO_PUBLIC_PHOTO_BASE
+ * (optional) serves the same photos from Sleek's own storage instead of
+ * Unsplash for anything not bundled: `${base}/${id}.jpg`.
  */
 const BASE = process.env.EXPO_PUBLIC_PHOTO_BASE;
 
@@ -29,6 +31,7 @@ const IDS: Record<string, string> = {
   // Moments and packages
   'moment.moved': 'photo-1600566753086-00f18fb6b3ea',
   'moment.owambe': 'photo-1530103862676-de8c9debad1d',
+  'moment.event_setup': 'photo-1519167758481-83f550bb49b3',
   // Onboarding and sign-up
   'onb.artisan': 'photo-1621905252507-b35492cc74b4',
   'onb.protect': 'photo-1600880292089-90a7e086ee0c',
@@ -69,6 +72,9 @@ export const PHOTOS: Record<string, string | undefined> = Object.fromEntries(Obj
 
 /** Every distinct photo id (for bundling them into a build). */
 export const PHOTO_IDS = [...new Set(Object.values(IDS))];
+
+/** The photo id behind a key ('cat.dj' → 'photo-…'). */
+export const photoIdFor = (key?: string): string | undefined => (key ? IDS[key] : undefined);
 
 /** URL for a photo key; pass a width for smaller copies (thumbnails). */
 export function photoUrl(key?: string, w?: number): string | undefined {

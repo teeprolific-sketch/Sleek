@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { expireUnansweredFees } from '../src/services/bigJobs';
+import { expireUnansweredFees, remindUnpaidParts } from '../src/services/bigJobs';
 import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
 
 const DAY = 86_400_000;
@@ -87,12 +87,11 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal(h.gw.refunds.at(-1)!.amount, 2_000);
   });
 
-  it('the customer changes their mind within 3 hours of paying: all of the fee comes back, even after a reply', async () => {
+  it('the customer cancels before the artisan replies: all of the fee comes back', async () => {
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install a dashcam in my car.', window: weekdayAt(h.clock.t, 11, 3), requestKind: 'install' });
     const fee = j.body.fees.find((f: any) => f.upfront);
     await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
     await webhook(h, (await h.call('POST', `/v1/jobs/${j.body.id}/fees/${fee.id}/pay`, cust)).body.reference);
-    assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/messages`, tunde, { text: 'Yes, I can come.' })).status, 201);
     h.clock.t += 2 * 3_600_000;
     const refundsBefore = h.gw.refunds.length;
     assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/cancel`, cust, { reason: 'My brother fixed it' })).status, 200);
@@ -103,7 +102,7 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.equal(f2.keptByArtisan, undefined);
   });
 
-  it('a reply keeps the fee protected; if the customer cancels after 3 hours, half comes back', async () => {
+  it('once the artisan replied, a customer who cancels gets half back, even within 3 hours', async () => {
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Install a reverse camera on my car.', window: weekdayAt(h.clock.t, 15, 3), requestKind: 'install' });
     const fee = j.body.fees.find((f: any) => f.upfront);
     await h.call('POST', `/v1/jobs/${j.body.id}/accept`, tunde);
@@ -112,10 +111,10 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     const f1 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
     assert.equal(f1.status, 'held');
     assert.ok(f1.engagedAt, 'the 3-hour clock stops');
-    h.clock.t += 3 * 3_600_000 + 60_000;
+    h.clock.t += 30 * 60_000;
     const refundsBefore = h.gw.refunds.length;
     assert.equal((await h.call('POST', `/v1/jobs/${j.body.id}/cancel`, cust, { reason: 'Found my old camera' })).status, 200);
-    h.clock.t -= 3 * 3_600_000 + 60_000;
+    h.clock.t -= 30 * 60_000;
     assert.equal(h.gw.refunds.length, refundsBefore + 1);
     assert.equal(h.gw.refunds.at(-1)!.amount, 1_000, 'half back');
     const f2 = (await h.call('GET', `/v1/jobs/${j.body.id}`, tunde)).body.fees.find((x: any) => x.id === fee.id);
@@ -204,8 +203,24 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     const rel1 = job.payPlan.parts[0];
     assert.equal(rel1.toArtisan + rel1.commission, 240_000);
 
-    // Stage 2 → part 3.
+    // Stage 2 → part 3. Left unpaid: reminders on day 1 and 3, new bookings wait from day 3, Sleek follows up on day 7.
     await h.call('POST', `/v1/jobs/${jobId}/parts/ask`, tunde);
+    const askedAt = h.clock.t;
+    assert.deepEqual(await remindUnpaidParts(h.deps), [], 'no reminder on the same day');
+    h.clock.t = askedAt + DAY + 60_000;
+    assert.deepEqual(await remindUnpaidParts(h.deps), [jobId]);
+    assert.deepEqual(await remindUnpaidParts(h.deps), [], 'one reminder per step');
+    const okBooking = { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Check my brakes next month.', window: weekdayAt(h.clock.t + 40 * DAY, 10, 2) };
+    h.clock.t = askedAt + 3 * DAY + 60_000;
+    assert.deepEqual(await remindUnpaidParts(h.deps), [jobId]);
+    const blocked = await h.call('POST', '/v1/jobs', cust, okBooking);
+    assert.equal(blocked.body.error?.code, 'part_owed', JSON.stringify(blocked.body));
+    h.clock.t = askedAt + 7 * DAY + 60_000;
+    assert.deepEqual(await remindUnpaidParts(h.deps), [jobId]);
+    job = (await h.call('GET', `/v1/jobs/${jobId}`, cust)).body;
+    assert.equal(job.payPlan.parts[1].reminders, 3);
+    assert.equal(job.payPlan.parts[1].status, 'held', 'the finished stage stays protected');
+    assert.ok(job.timeline.some((t: any) => /Sleek following up/.test(t.label)));
     const p3 = await h.call('POST', `/v1/jobs/${jobId}/parts/pay`, cust);
     assert.equal(await webhook(h, p3.body.reference), 'part_paid');
     assert.equal(await webhook(h, p3.body.reference), 'already_success', 'idempotent');
@@ -229,14 +244,17 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
     assert.ok(!/Sleek holds/i.test(text));
   });
 
-  it('a one-day job is paid in full, whatever the price', async () => {
+  it('a one-day job can be paid in parts too', async () => {
     const window = weekdayAt(h.clock.t, 11, 2);
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Diagnose a strange noise from the engine bay.', window, requestKind: 'advice' });
     assert.equal(j.status, 201, JSON.stringify(j.body));
     assert.equal((j.body.fees ?? []).filter((f: any) => f.upfront).length, 0, '“advice” has no fee');
     await agree(h, j.body.id, cust, tunde, 3_000_000);
     const two = await h.call('POST', `/v1/jobs/${j.body.id}/escrow`, cust, { parts: 2 });
-    assert.equal(two.status, 422, 'parts are for jobs over more than a day');
-    assert.equal((await fund(h, j.body.id, cust)).webhook.body.outcome, 'funded');
+    assert.equal(two.status, 200, JSON.stringify(two.body));
+    assert.equal(two.body.amount, 1_500_000, 'half to start');
+    assert.equal(await webhook(h, two.body.reference), 'funded');
+    const job = (await h.call('GET', `/v1/jobs/${j.body.id}`, cust)).body;
+    assert.deepEqual(job.payPlan.parts.map((p: any) => [p.amount, p.status]), [[1_500_000, 'held'], [1_500_000, 'due']]);
   });
 });

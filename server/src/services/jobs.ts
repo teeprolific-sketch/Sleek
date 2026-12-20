@@ -17,7 +17,7 @@ import { creditTip, qualifyReferral } from './features';
 import * as Big from './bigJobs';
 import { detectKind, newUpfrontFee, upfrontRule } from '../../../src/domain/fees';
 import { validDays, windowForDays } from '../../../src/domain/longJob';
-import { amountToFund, makePlan, type PartCount, planOptions } from '../../../src/domain/payPlan';
+import { amountToFund, makePlan, owedPart, PART_BLOCK_DAYS, type PartCount, planOptions } from '../../../src/domain/payPlan';
 import { commissionRate, recordLine } from './money';
 import type { Artisan, CapturedMedia, Customer, Dispute, DisputeOutcome, DisputeReason, Job, RequestKind, Review, TimeWindow, UploadPurpose } from '../../../src/domain/types';
 import type { Deps } from '../context';
@@ -86,6 +86,9 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
   const desc = `${input.title} ${input.description}`;
   const mod = moderateMessage(desc);
   if (!mod.allowed) throw ruleViolation(mod.warning!, 'message_blocked', { violations: mod.violations });
+  const mine = await deps.db.query<{ data: Job }>("SELECT data FROM jobs WHERE customer_id = $1 AND status = 'in_progress' AND data ? 'payPlan'", [s.userId]);
+  const owed = owedPart(mine.map((r) => r.data), s.userId, deps.now());
+  if (owed) throw ruleViolation(`Pay the next part of “${owed.title}” first. Its last stage was finished over ${PART_BLOCK_DAYS} days ago, and new bookings wait until it’s settled.`, 'part_owed');
   return deps.db.tx(async (c) => {
     const artisan = await getArtisan(deps, input.artisanId, c, true); // lock: serialises bookings per artisan
     if ((artisan as Artisan & { suspended?: boolean }).suspended) throw ruleViolation('This artisan is not available.');
@@ -279,7 +282,7 @@ export async function initEscrowPayment(deps: Deps, s: Session, jobId: string, p
   // A fee that counts towards the job comes off; big jobs can be paid in 2 or 3 parts (Sleek's limits).
   const total = amountToFund(job);
   if (total <= 0) throw ruleViolation('There’s nothing left to pay for this job.', 'nothing_to_pay');
-  if (!planOptions(job).includes(parts)) throw ruleViolation('Paying in parts is for jobs that take more than a day.', 'parts_not_available');
+  if (!planOptions(job).includes(parts)) throw ruleViolation('Choose to pay in full, or in 2 or 3 parts.', 'parts_not_available');
   const plan = parts > 1 ? makePlan(total, parts as 2 | 3, () => newId('part'), iso(deps)) : undefined;
   const amount = plan ? plan.parts[0].amount : total;
   const reference = newId('esc');

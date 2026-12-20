@@ -655,6 +655,40 @@ export interface ProofOfWork {
   autoReleaseAt: ISODate;
 }
 
+/**
+ * An artisan's trade that isn't on Sleek's list ("Other"). Sleek reviews it, can
+ * edit the name, description and group, and approves it: the trade then goes
+ * live for everyone and the artisan is verified for it.
+ */
+export interface TradeRequest {
+  id: ID;
+  artisanId: ID;
+  workerId?: ID;
+  name: string;
+  description: string;
+  group: string;
+  photos: SkillPhoto[];
+  /** Certificate, licence or other accreditation (optional). */
+  certificate?: CapturedMedia;
+  status: 'in_review' | 'approved' | 'rejected';
+  submittedAt: ISODate;
+  decidedAt?: ISODate;
+  reviewedBy?: string;
+  reviewerNote?: string;
+  /** The live trade, once approved. */
+  categoryId?: ID;
+}
+
+/** A trade Sleek added from an approved request. */
+export interface CustomTrade {
+  category: Category;
+  description: string;
+  keywords: string[];
+  requestId?: ID;
+  approvedAt: ISODate;
+  approvedBy: string;
+}
+
 export interface CapturedMedia {
   id: ID;
   uri: string;
@@ -766,6 +800,8 @@ export interface PayPart {
   /** The artisan finished this stage and asked for the next part. */
   askedAt?: ISODate;
   askNote?: string;
+  /** Reminders sent while the next part is unpaid (the last one is Sleek following up). */
+  reminders?: number;
   releasedAt?: ISODate;
   toArtisan?: number;
   commission?: number;

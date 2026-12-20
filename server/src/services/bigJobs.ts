@@ -12,7 +12,7 @@ import * as Esc from '../../../src/domain/escrow';
 import { bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, ENGAGE_HOURS, FEE_LABEL, FEE_LINE, type FeeCloseBy, feeOnClose, feeReleasable, requestExpired, ruleError, STALE_DAYS } from '../../../src/domain/fees';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../../../src/domain/longJob';
 import { moderateMessage } from '../../../src/domain/moderation';
-import { canAskNextPart, canPayNextPart, heldPart, nextDuePart } from '../../../src/domain/payPlan';
+import { canAskNextPart, canPayNextPart, heldPart, nextDuePart, PART_BLOCK_DAYS, partFollowUp } from '../../../src/domain/payPlan';
 import { isTrusted } from '../../../src/domain/trust';
 import type { Artisan, CapturedMedia, DayUpdate, FeeRule, FeeType, Job, JobFee, PlatformConfig, RequestKind, TradeFees } from '../../../src/domain/types';
 import type { Session } from '../auth';
@@ -213,7 +213,7 @@ export async function closeFeesInTx(deps: Deps, c: PoolClient, job: Job, why: st
       fees.push(f);
       continue;
     }
-    const { refund, kept } = feeOnClose(f, by, deps.now());
+    const { refund, kept } = feeOnClose(f, by);
     if (refund > 0 && f.reference) out.push({ chargeRef: f.reference, amount: refund, targetId: job.id, reason: why });
     let money: Partial<JobFee> = {};
     if (kept > 0) {
@@ -367,6 +367,38 @@ export async function onPartPaid(deps: Deps, c: PoolClient, reference: string, j
   await notify(deps, artisan.id, `Part ${h.n} released`, `${naira(payout)} for “${job.title}” is in your earnings. Part ${next.n} is protected: carry on.`, '/earnings', c);
   await audit(deps, job.customerId, 'part.paid', jobId, { reference, part: next.n, released: h.n }, c);
   return 'part_paid';
+}
+
+/**
+ * Scheduler: the next part is unpaid after a finished stage. Reminders on day 1 and 3 (from day 3 new bookings
+ * wait), then Sleek follows up on day 7. The finished stage's money stays protected; the artisan doesn't start
+ * the next stage until its part is in Sleek Protect Pay.
+ */
+export async function remindUnpaidParts(deps: Deps): Promise<string[]> {
+  const rows = await deps.db.query<{ id: string }>("SELECT id FROM jobs WHERE status = 'in_progress' AND data ? 'payPlan'");
+  const done: string[] = [];
+  for (const { id } of rows) {
+    await deps.db.tx(async (c) => {
+      const job = await getJob(deps, id, c, true);
+      const f = partFollowUp(job, deps.now());
+      if (!f) return;
+      const h = heldPart(job)!;
+      const next = nextDuePart(job)!;
+      job.payPlan = { ...job.payPlan!, parts: job.payPlan!.parts.map((p) => (p.id === h.id ? { ...p, reminders: f.n } : p)) };
+      if (f.step === 'remind') {
+        await notify(deps, job.customerId, `Part ${next.n} is waiting`, `Stage ${h.n} of “${job.title}” is done. Check it and pay part ${next.n} (${naira(next.amount)}) so the work can carry on.${f.days >= PART_BLOCK_DAYS ? ' New bookings wait until it’s paid.' : ''}`, `/job/${id}`, c);
+      } else {
+        addTimeline(deps, job, `Sleek following up: part ${next.n} unpaid for ${f.days} days`, 'system');
+        await systemMessage(deps, id, `Part ${next.n} has been unpaid for ${f.days} days. Sleek is following up with you both. ${naira(h.amount)} for stage ${h.n} stays protected until this is sorted.`, c);
+        await notify(deps, job.customerId, 'Sleek is following up', `Part ${next.n} of “${job.title}” is still unpaid. Pay it, or open a dispute if something is wrong with the work.`, `/job/${id}`, c);
+        await notify(deps, job.artisanId, 'Sleek is following up', `The customer hasn’t paid part ${next.n} of “${job.title}”. Don’t start the next stage until it’s protected. Stage ${h.n}’s money is safe.`, `/job/${id}`, c);
+        await audit(deps, null, 'part.followup', id, { part: next.n, days: f.days }, c);
+      }
+      await saveJob(deps, job, c);
+      done.push(id);
+    });
+  }
+  return done;
 }
 
 /** Mark the part currently protected as released, refunded or split (final approval, cancellation, dispute). */

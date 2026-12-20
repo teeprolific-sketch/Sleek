@@ -8,7 +8,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { category } from '../data/categories';
-import { photoUrl, tradePhotoKey } from '../data/photos';
+import { tradePhotoKey } from '../data/photos';
+import { photoSource } from '../data/photoSource';
 import { radius, space, useTheme, type TintName } from '../theme';
 import { Icon, Row, Txt } from './ui';
 
@@ -98,13 +99,13 @@ export function Pulse({ children, style }: { children?: React.ReactNode; style?:
 /** A photo by key from data/photos, falling back to a tinted brand gradient with an icon. */
 export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number }) {
   const { c } = useTheme();
-  const uri = photoUrl(k, w);
+  const src = photoSource(k, w);
   const [failed, setFailed] = useState(false);
   const t = c.tints[tint];
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: t.bg }, style]}>
-      {uri && !failed ? (
-        <Image source={{ uri }} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+      {src && !failed ? (
+        <Image source={src} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
       ) : (
         <>
           <Gradient colors={[t.bg, mix(t.fg, 0.28)]} angle={150} />

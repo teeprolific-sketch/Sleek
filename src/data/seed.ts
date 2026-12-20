@@ -235,7 +235,7 @@ export function seedArtisans(): Artisan[] {
         worker('wk_hc_4', 'Tayo Ade', [skill('plumber'), skill('handyman')], '#0B3D91'),
       ],
     }),
-    artisan('art_eventhub', 'Kemi Lawson', 'Victoria Island', 'Lagos', [skill('dj', 'approved', 4.7), skill('caterer', 'approved', 4.8), skill('decorator', 'approved', 4.7), skill('mc', 'approved', 4.6), skill('ushers', 'approved', 4.5)], { dj: 110000, caterer: 150000, decorator: 120000, mc: 90000, ushers: 40000 }, stats(220, 4.8), {
+    artisan('art_eventhub', 'Kemi Lawson', 'Victoria Island', 'Lagos', [skill('event_planner', 'approved', 4.8), skill('stage_lighting', 'approved', 4.6), skill('dj', 'approved', 4.7), skill('caterer', 'approved', 4.8), skill('decorator', 'approved', 4.7), skill('mc', 'approved', 4.6), skill('ushers', 'approved', 4.5)], { event_planner: 250000, stage_lighting: 180000, dj: 110000, caterer: 150000, decorator: 120000, mc: 90000, ushers: 40000 }, stats(220, 4.8), {
       accountType: 'agency',
       businessName: 'EventHub',
       bio: 'Owambe to corporate: DJ, MC, catering, décor and ushers from one verified agency.',

@@ -10,6 +10,8 @@ import { CoachTip } from '../components/feedback';
 import { NearbyMap } from '../components/NearbyMap';
 import { Banner, Chip, EmptyState, Field, IconButton, Row, Screen, Segmented, Spacer, Txt } from '../components/ui';
 import { CATEGORIES, category, categoryName } from '../data/categories';
+import { tradeInfo } from '../data/tradeInfo';
+import { bestTrade } from '../domain/tradeSearch';
 import { activePreferenceCount, applyPreferences, DEFAULT_PREFS } from '../domain/matching';
 import { searchAvailable } from '../domain/ranking';
 import type { MatchingPrefs, TimeWindow } from '../domain/types';
@@ -44,7 +46,11 @@ export default function Search() {
   const textCat = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return undefined;
-    return CATEGORIES.find((x) => x.name.toLowerCase().includes(t) || x.id.includes(t.replace(/\s+/g, '_')));
+    const byName = CATEGORIES.find((x) => x.name.toLowerCase().includes(t) || x.id.includes(t.replace(/\s+/g, '_')));
+    if (byName) return byName;
+    // Plain descriptions: "someone that does repairing of TVs" → TV & Electronics Repair.
+    const best = t.length >= 3 ? bestTrade(t) : undefined;
+    return best ? category(best) : undefined;
   }, [q]);
   const effectiveCat = categoryId ?? textCat?.id;
 
@@ -83,7 +89,7 @@ export default function Search() {
       subtitle={`${results.length} available · ranked best first`}
       right={<IconButton icon="options-outline" label="Filters and preferences" badge={nPrefs} onPress={() => router.push('/preferences')} />}
     >
-      <Field placeholder="Search by trade, name or area" value={q} onChangeText={(t) => { setQ(t); if (categoryId) setCategoryId(undefined); }} />
+      <Field placeholder="Trade, name, or what you need done" value={q} onChangeText={(t) => { setQ(t); if (categoryId) setCategoryId(undefined); }} />
       <Row gap={space.sm} style={{ alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <Select label="Trade" title="Choose a trade" placeholder="All trades" options={TRADE_OPTIONS} value={effectiveCat ?? 'all'} searchable onChange={(id) => { setCategoryId(id === 'all' ? undefined : id); setQ(''); }} />
@@ -134,7 +140,12 @@ export default function Search() {
       <CoachTip id="tip_search" title="Tip: set your preferences once" body="Tap the sliders icon to set distance, minimum rating, price range and more. We’ll remember them for every search." icon="options-outline" />
       <Spacer h={space.sm} />
       {effectiveCat ? (
-        <PhotoTile k={tradePhotoKey(effectiveCat)} icon={category(effectiveCat).icon} title={category(effectiveCat).name} subtitle={`${results.length} verified ${results.length === 1 ? 'pro' : 'pros'} ready`} height={116} style={{ marginBottom: space.md }} />
+        <PhotoTile k={tradePhotoKey(effectiveCat)} icon={category(effectiveCat).icon} title={category(effectiveCat).name} subtitle={`${results.length} verified ${results.length === 1 ? 'pro' : 'pros'} ready`} height={116} style={{ marginBottom: 6 }} />
+      ) : null}
+      {effectiveCat && tradeInfo(effectiveCat) ? (
+        <Txt v="small" muted style={{ marginBottom: space.md }}>
+          {tradeInfo(effectiveCat)!.description}
+        </Txt>
       ) : null}
       {effectiveCat && category(effectiveCat).risk === 'high' ? (
         <View style={{ marginBottom: space.md }}>

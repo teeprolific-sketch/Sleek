@@ -3,7 +3,8 @@ import { Select, TRADE_LIST } from '../components/Select';
 import { readyForWork } from '../domain/activation';
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Avatar, Banner, Button, Card, Field, Icon, Pill, Row, Screen, Section, Spacer, Steps, Txt } from '../components/ui';
+import { AddressConfirm } from '../components/AddressConfirm';
+import { Avatar, Banner, Button, Card, Chip, Field, Icon, Pill, Row, Screen, Section, Spacer, Steps, Txt } from '../components/ui';
 import { CATEGORIES, category, POPULAR_CATEGORY_IDS } from '../data/categories';
 import { suggestSlots } from '../domain/availability';
 import { areaDistanceKm } from '../domain/geo';
@@ -33,6 +34,8 @@ type Phase = 'form' | 'offering' | 'matched' | 'none';
  */
 export default function Match() {
   const { c } = useTheme();
+  const [addrIdx, setAddrIdx] = useState(0);
+  const [confirming, setConfirming] = useState(false);
   const me = useMyCustomer();
   const artisans = useStore((s) => s.artisans);
   const jobs = useStore((s) => s.jobs);
@@ -59,7 +62,7 @@ export default function Match() {
   useEffect(() => {
     if (params.auto === '1' && !autoStarted.current && me) {
       autoStarted.current = true;
-      start();
+      review();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
@@ -91,7 +94,7 @@ export default function Match() {
 
   const accept = (cand: Candidate) => {
     if (timer.current) clearInterval(timer.current);
-    const r = createJob({ artisanId: cand.artisan.id, categoryId: catId, title: cat.name, description: desc.trim(), window: cand.slot, addressIndex: 0, issuePhotos: [], origin: 'match' });
+    const r = createJob({ artisanId: cand.artisan.id, categoryId: catId, title: cat.name, description: desc.trim(), window: cand.slot, addressIndex: addrIdx, issuePhotos: [], origin: 'match' });
     if (!r.ok) {
       setError(r.error);
       setPhase('form');
@@ -125,11 +128,16 @@ export default function Match() {
     }, 1000);
   };
 
-  const start = () => {
+  /** Check the request, then confirm where the work is before asking anyone. */
+  const review = () => {
     if (desc.trim().length < (params.via === 'live' ? 4 : 10)) return setError('Describe the problem in a sentence or two.');
     const m = moderateMessage(desc);
     if (!m.allowed) return setError(m.warning!);
     setError(null);
+    setConfirming(true);
+  };
+  const start = () => {
+    setConfirming(false);
     const cands = rank();
     setList(cands);
     setLog([]);
@@ -177,7 +185,17 @@ export default function Match() {
   }
 
   return (
-    <Screen title="Find me someone" subtitle="We pick the best available verified artisan for you" footer={<Button title="Find me someone" icon="flash-outline" onPress={start} />}>
+    <Screen title="Find me someone" subtitle="We pick the best available verified artisan for you" footer={<Button title="Find me someone" icon="flash-outline" onPress={review} />}>
+      <AddressConfirm
+        visible={confirming}
+        title="Is this where the work is?"
+        address={me.addresses[addrIdx] ? { who: 'Where the artisan comes', label: me.addresses[addrIdx].label, lines: [me.addresses[addrIdx].line1, [me.addresses[addrIdx].area, me.addresses[addrIdx].city].filter(Boolean).join(', '), me.addresses[addrIdx].landmark ? `Landmark: ${me.addresses[addrIdx].landmark}` : ''] } : null}
+        note="The artisan only sees it after your payment is protected in Sleek Protect Pay."
+        confirmLabel="Yes, find someone"
+        onConfirm={start}
+        onChange={() => setConfirming(false)}
+        onClose={() => setConfirming(false)}
+      />
       {phase === 'none' ? <Banner tone="warning" icon="time-outline" title="Nobody free yet" body={`No verified ${cat.name.toLowerCase()} is free in the next 7 days. Try another trade, or browse artisans yourself.`} action="Browse artisans" onAction={() => router.push({ pathname: '/search', params: { categoryId: catId } })} /> : null}
       <Section title="What do you need?" style={{ marginTop: 0 }}>
         <Select title="Choose a trade" placeholder={`Choose from ${CATEGORIES.length} trades`} options={TRADE_LIST} value={catId} searchable onChange={setCatId} />
@@ -185,6 +203,15 @@ export default function Match() {
       <Section title="Describe the problem">
         <Field multiline value={desc} onChangeText={setDesc} placeholder={`e.g. ${catId === 'mechanic' ? 'Car won’t start, clicking noise from the engine' : catId === 'cleaner' ? '3-bedroom flat, deep clean of kitchen and bathrooms' : 'What needs doing, and where'}`} error={error} />
       </Section>
+      {me.addresses.length > 1 ? (
+        <Section title="Where?">
+          <Row wrap gap={8}>
+            {me.addresses.map((a, i) => (
+              <Chip key={`${a.label}${i}`} icon="location-outline" label={a.label} selected={addrIdx === i} onPress={() => setAddrIdx(i)} />
+            ))}
+          </Row>
+        </Section>
+      ) : null}
       <Section title="When do you need it?">
         <Select options={WHEN.map((w) => ({ value: String(w.value), label: w.label }))} value={String(when)} onChange={(v) => setWhen(Number(v) as typeof when)} />
       </Section>

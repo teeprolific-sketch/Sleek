@@ -11,6 +11,7 @@ import { People } from './pages/People';
 import { Safety, Screening } from './pages/Safety';
 import { Services } from './pages/Services';
 import { Support } from './pages/Support';
+import { Trades } from './pages/Trades';
 import { Audit, Integrations, Settings, Team, TradeFees } from './pages/System';
 import { Verification } from './pages/Verification';
 import { can, IDLE_MINUTES, type Perm, ROLES, SESSION_HOURS } from './rbac';
@@ -38,6 +39,7 @@ const PAGES: Page[] = [
     hot: true,
     count: () => S().artisans.reduce((t, a) => t + (a.identity.postReview === 'pending' ? 1 : 0) + [...a.skills, ...a.workers.flatMap((w) => [w.identity as { postReview?: string }, ...w.skills])].filter((k) => k.postReview === 'pending').length, 0) + S().sellers.filter((x) => x.identity.postReview === 'pending').length,
   },
+  { key: 'trades', label: 'New trades', perm: 'verify.view', el: () => <Trades />, hot: true, count: () => S().tradeRequests.filter((r) => r.status === 'in_review').length },
   { key: 'services', label: 'Sleek Services', perm: 'services.view', el: () => <Services />, count: () => S().orders.filter((o) => o.status === 'placed' || o.status === 'confirmed' || o.status === 'dispatched').length },
   { key: 'disputes', label: 'Disputes & claims', perm: 'disputes.view', el: () => <Disputes />, hot: true, count: () => S().disputes.filter((d) => d.status !== 'resolved').length + S().guaranteeClaims.filter((c) => c.status === 'submitted').length },
   { key: 'support', label: 'Support inbox', perm: 'support.view', el: () => <Support />, hot: true, count: () => S().tickets.filter((t) => t.status === 'open').length },
@@ -56,6 +58,7 @@ const SUBTITLE: Record<string, string> = {
   jobs: 'Every booking, its Sleek Protect Pay and its chat',
   people: 'Customers, artisans, teams, agencies and sellers',
   verification: 'Skill videos and guarantor live checks to decide within 24 hours, plus the identity audit',
+  trades: 'Trades artisans added with “Other”: edit, approve and make live',
   services: 'Orders, Sleek riders and seller listings',
   disputes: 'Decide disputes and Sleek Protection claims',
   support: 'Conversations from the in-app help desk',

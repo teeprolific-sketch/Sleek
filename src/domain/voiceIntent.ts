@@ -3,8 +3,10 @@
  * into a trade, how soon they need it, and whether it's a night job. Runs on the
  * phone with no network. In production the transcript is also sent to Claude
  * (via the Sleek server) for harder cases; this matcher is the fast, offline path
- * and the fallback.
+ * and the fallback. Plain descriptions ("someone that repairs TVs") are matched
+ * against every trade's description and everyday words (tradeSearch).
  */
+import { findTrades } from './tradeSearch';
 
 export type Urgency = 'now' | 'today' | 'tomorrow' | 'this_week' | 'next_week';
 
@@ -87,6 +89,14 @@ export function detectNeed(text: string): DetectedNeed {
     scores.set(cat, (scores.get(cat) ?? 0) + w);
     heardBy.set(cat, [...(heardBy.get(cat) ?? []), phrase]);
   }
+  // Every trade's name, description and everyday words, so plain descriptions find the right trade too.
+  const found = findTrades(text, 4);
+  found.forEach((m, i) => {
+    // A clear winner on the words gets a little extra, so the customer isn't asked to pick.
+    const clear = i === 0 && m.score >= 1.3 * (found[1]?.score ?? 0);
+    scores.set(m.categoryId, (scores.get(m.categoryId) ?? 0) + Math.min(6, m.score / 4) + (clear ? 2 : 0));
+    if (!heardBy.has(m.categoryId)) heardBy.set(m.categoryId, m.matched.slice(0, 3));
+  });
   // A more specific trade beats its general parent when both match (car ac > ac, car battery > battery).
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
   const emergency = EMERGENCY.some((w) => has(t, w));

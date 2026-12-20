@@ -2,7 +2,7 @@ import type { Deps } from './context';
 import { autoSuspendRepeatOffenders } from './services/admin';
 import { expireRequests } from './services/agent';
 import { runScheduledPayouts } from './services/features';
-import { expireUnansweredFees } from './services/bigJobs';
+import { expireUnansweredFees, remindUnpaidParts } from './services/bigJobs';
 import { expireUnpaid, issueRefund, runAutoRelease } from './services/jobs';
 
 const LOCK_KEY = 7_331_001; // pg advisory lock: only one instance runs the sweep at a time
@@ -20,9 +20,11 @@ export async function sweep(deps: Deps) {
       // A paid booking fee with no reply from the artisan in 3 hours is refunded.
       const unanswered = await expireUnansweredFees(deps);
       for (const r of unanswered.refunds) await issueRefund(deps, r.chargeRef, r.amount, r.targetId, r.reason);
+      // Paying in parts: reminders for an unpaid next part, then Sleek follows up.
+      const partReminders = await remindUnpaidParts(deps);
       const suspended = await autoSuspendRepeatOffenders(deps);
       const payouts = await runScheduledPayouts(deps);
-      return { released, expired, feeRefunds: unanswered.ids, suspended, payouts };
+      return { released, expired, feeRefunds: unanswered.ids, partReminders, suspended, payouts };
     } finally {
       await c.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
     }

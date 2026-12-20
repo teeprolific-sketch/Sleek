@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Select } from '../../components/Select';
 import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
 import { guarantorStage, hoursLeft, linkExpired } from '../../domain/guarantor';
@@ -17,6 +17,8 @@ import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
 import { allDone, artisanSteps, courierSteps, readyForWork, sellerSteps, workBlockers, type Step } from '../../domain/activation';
 import { showMessage } from '../../components/domain';
 import { space, useTheme } from '../../theme';
+
+const OTHER = '__other';
 
 const TONE: Record<SkillVerification['status'], 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = {
   approved: 'success',
@@ -39,7 +41,17 @@ export default function VerifyHub() {
   const identity = worker?.identity ?? me?.identity;
   const skills = worker?.skills ?? me?.skills ?? [];
   const minor = !worker && isMinor(me);
-  const tradeOptions = useMemo(() => CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id) && !(minor && x.risk === 'high')).map((x) => ({ value: x.id, label: x.name, group: x.group, icon: x.icon, hint: x.risk === 'high' ? 'High-risk: certificate may be needed' : undefined })).sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)), [skills, minor]);
+  const tradeOptions = useMemo(
+    () => [
+      ...CATEGORIES.filter((x) => !skills.some((s) => s.categoryId === x.id) && !(minor && x.risk === 'high'))
+        .map((x) => ({ value: x.id, label: x.name, group: x.group, icon: x.icon, hint: x.risk === 'high' ? 'High-risk: certificate may be needed' : undefined }))
+        .sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label)),
+      // Not on the list: the artisan describes it, Sleek reviews and approves it, then it goes live.
+      { value: OTHER, label: 'Other: my trade isn’t listed', group: 'Other', icon: 'add-circle-outline', hint: 'Tell us your trade. Sleek reviews it.', always: true },
+    ],
+    [skills, minor],
+  );
+  const requests = useStore((s) => s.tradeRequests).filter((r) => r.artisanId === me?.id && r.workerId === workerId && r.status !== 'approved');
   if (seller) return <SellerVerify />;
   if (courier) return <RiderVerify />;
   if (!me || !identity) return null;
@@ -107,16 +119,33 @@ export default function VerifyHub() {
         <Txt v="small" muted style={{ marginBottom: space.sm }}>
           3–6 photos per skill, taken in the app, with {worker ? 'their' : 'your'} face visible. The Sleek team reviews within 24 hours.
         </Txt>
+        {requests.map((r) => (
+          <Card key={r.id} style={{ marginBottom: space.sm }}>
+            <Row gap={space.md}>
+              <Icon name="add-circle-outline" color={c.primary} />
+              <View style={{ flex: 1 }}>
+                <Txt v="bodyStrong">{r.name}</Txt>
+                <Txt v="small" muted>
+                  {r.status === 'rejected' ? r.reviewerNote ?? 'Not added.' : 'New trade · Sleek is checking it. Once approved, it goes live and you’re verified for it.'}
+                </Txt>
+              </View>
+              <Pill label={r.status === 'rejected' ? 'Not added' : 'In review'} tone={r.status === 'rejected' ? 'danger' : 'warning'} />
+            </Row>
+          </Card>
+        ))}
         {skills.length ? (
           skills.map((s) => {
             const cat = category(s.categoryId);
             const redo = s.status === 'rejected' || s.status === 'needs_more';
             return (
               <Card key={s.categoryId} style={{ marginBottom: space.sm }}>
-                <Row gap={space.md}>
+                <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
                   <Icon name={cat.icon} color={c.primary} />
                   <View style={{ flex: 1 }}>
                     <Txt v="bodyStrong">{cat.name}</Txt>
+                    <View style={{ alignSelf: 'flex-start', marginVertical: 4 }}>
+                      <Pill label={SKILL_STATUS_LABEL[s.status]} tone={TONE[s.status]} />
+                    </View>
                     {s.reviewerNote ? (
                       <Txt v="small" muted>
                         {s.reviewerNote}
@@ -131,7 +160,6 @@ export default function VerifyHub() {
                       </Txt>
                     ) : null}
                   </View>
-                  <Pill label={SKILL_STATUS_LABEL[s.status]} tone={TONE[s.status]} />
                 </Row>
                 {redo ? <Button small variant="secondary" title="See what to fix & re-submit" style={{ marginTop: space.md }} onPress={() => router.push({ pathname: '/verify/resubmit', params: { categoryId: s.categoryId, ...wq } })} /> : null}
                 {cat.risk === 'high' && s.status === 'in_review' && !s.certificate ? <Button small variant="ghost" title="Add certificate photo" style={{ marginTop: space.sm }} onPress={() => router.push({ pathname: '/verify/resubmit', params: { categoryId: s.categoryId, ...wq } })} /> : null}
@@ -146,7 +174,12 @@ export default function VerifyHub() {
         {verified ? (
           <View style={{ marginTop: space.sm }}>
             {minor ? <Banner tone="info" icon="information-circle-outline" body="You’re under 18, so high-risk trades (for example electrical, gas, roofing, security and driving) aren’t available yet. You can work between 7am and 7pm." /> : null}
-            <Select label="Add a skill" placeholder={`Choose a trade (${tradeOptions.length} available)`} title="Choose a trade" options={tradeOptions} value="" searchable onChange={(id) => router.push({ pathname: '/verify/skill', params: { categoryId: id, ...wq } })} />
+            <Select label="Add a skill" placeholder={`Choose a trade (${tradeOptions.length - 1} available)`} title="Choose a trade" options={tradeOptions} value="" searchable onChange={(id) => (id === OTHER ? router.push({ pathname: '/verify/other', params: wq }) : router.push({ pathname: '/verify/skill', params: { categoryId: id, ...wq } }))} />
+            <Pressable onPress={() => router.push({ pathname: '/verify/other', params: wq })} accessibilityRole="button" hitSlop={6} style={{ marginTop: 6 }}>
+              <Txt v="small" color={c.primary} style={{ fontWeight: '600' }}>
+                Can’t find your trade? Tap Other
+              </Txt>
+            </Pressable>
           </View>
         ) : (
           <Banner tone="neutral" body="Finish identity verification to add skills." />

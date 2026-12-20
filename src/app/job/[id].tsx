@@ -12,7 +12,7 @@ import { category } from '../../data/categories';
 import { freeWorkersFor } from '../../domain/availability';
 import { customerBadge, customerScore } from '../../domain/customerRating';
 import { canStart, canSubmitProof, isLocationDisclosed, quoteCancellation } from '../../domain/escrow';
-import { amountToFund } from '../../domain/payPlan';
+import { amountToFund, creditFor } from '../../domain/payPlan';
 import { PayPartsCard, WorkDaysCard } from '../../components/bigJobs';
 import { ContactCard } from '../../components/ContactCard';
 import { FEE_LABEL, feeCancelNote } from '../../domain/fees';
@@ -106,6 +106,11 @@ export default function JobDetail() {
       <View style={{ marginTop: space.lg, gap: space.sm }}>
         {job.status === 'proof_submitted' ? <AutoReleaseCountdown job={job} /> : null}
         {party === 'customer' && job.status === 'price_agreed' ? <Button title={`Pay ${naira(amountToFund(job))} into Sleek Protect Pay`} icon="lock-closed" onPress={() => router.push({ pathname: '/escrow/[id]', params: { id: job.id } })} /> : null}
+        {party === 'customer' && job.status === 'price_agreed' && creditFor(job) > 0 ? (
+          <Txt v="tiny" muted center>
+            Job price {naira(job.pricePool.locked?.amount ?? 0)} − fee you already paid {naira(creditFor(job))} = {naira(amountToFund(job))}. Pay in full or in parts.
+          </Txt>
+        ) : null}
         {party === 'customer' && job.status === 'proof_submitted' ? <Button title="Review proof of work" icon="images-outline" onPress={() => router.push({ pathname: '/proof/[id]', params: { id: job.id } })} /> : null}
         {party === 'customer' && closed && job.status !== 'declined' && !job.reviewId && job.status !== 'cancelled' ? <Button title="Rate this job" icon="star-outline" onPress={() => router.push({ pathname: '/review/[id]', params: { id: job.id } })} /> : null}
         {job.status === 'funded' && job.escrow.state === 'held' ? <Button variant={job.enRouteAt ? 'primary' : 'secondary'} title={job.enRouteAt ? 'Track live on the map' : 'Open live map'} icon="map-outline" onPress={() => router.push({ pathname: '/track/[id]', params: { id: job.id } })} /> : null}

@@ -72,6 +72,7 @@ export const HERO_SLIDES: Slide[] = [
   { id: 'v_emeka', kind: 'video', title: 'Emeka at work', subtitle: 'Electrician · Gwarinpa, Abuja · 4.7★', photo: 'proof.example1', icon: 'flash-outline', tint: 'sky', to: '/artisan/art_emeka' },
   { id: 'm_moved', kind: 'photo', title: 'Just moved in?', subtitle: 'Movers, cleaning and checks in one tap', photo: 'moment.moved', icon: 'home-outline', tint: 'gold', badge: 'PACKAGE', to: '/package/moving_in' },
   { id: 'v_grace', kind: 'video', title: 'Grace’s deep clean', subtitle: 'Cleaner · Port Harcourt · 4.7★', photo: 'svc.cleaning', icon: 'sparkles-outline', tint: 'teal', to: '/artisan/art_grace' },
+  { id: 'm_event', kind: 'photo', title: 'Planning an event?', subtitle: 'Stage, sound, décor and logistics in one booking', photo: 'moment.event_setup', icon: 'easel-outline', tint: 'deep', badge: 'PACKAGE', to: '/package/event_setup' },
   { id: 'm_owambe', kind: 'photo', title: 'Owambe this weekend?', subtitle: 'Glam, gele, DJ and small chops', photo: 'moment.owambe', icon: 'sparkles-outline', tint: 'rose', badge: 'PACKAGE', to: '/package/owambe' },
   { id: 'v_swift', kind: 'video', title: 'SwiftMove Crew on a move', subtitle: 'Team of 5 · Ikeja, Lagos · 4.8★', photo: 'svc.movers', icon: 'cube-outline', tint: 'gold', to: '/artisan/art_swiftmove' },
 ];
@@ -86,12 +87,35 @@ export interface ServicePackage {
   tint: TintName;
   /** What's included. The first line's trade picks the team or agency that leads the job. */
   items: { categoryId: string; label: string }[];
+  /** Things to rent or buy for it on Sleek Services, added to the cart in one tap. */
+  services?: { itemId: string; qty?: number }[];
   /** Guide price for the bundle (final price agreed in chat, paid into Sleek Protect Pay). */
   fromPrice: number;
   duration: string;
 }
 
 export const PACKAGES: ServicePackage[] = [
+  {
+    id: 'event_setup',
+    title: 'Event setup & management',
+    tagline: 'Stage, sound, lights, décor and logistics, handled',
+    photo: 'moment.event_setup',
+    icon: 'easel-outline',
+    tint: 'deep',
+    items: [
+      { categoryId: 'event_planner', label: 'Planning and on-the-day management' },
+      { categoryId: 'stage_lighting', label: 'Stage build and event lighting' },
+      { categoryId: 'sound_engineer', label: 'Sound engineer and PA' },
+      { categoryId: 'decorator', label: 'Hall décor and table setting' },
+      { categoryId: 'event_rentals', label: 'Chairs, tables and canopies set up' },
+      { categoryId: 'movers', label: 'Movers: load-in and load-out' },
+      { categoryId: 'ushers', label: 'Ushers and event staff' },
+      { categoryId: 'cleaner', label: 'Clean-up after the event' },
+    ],
+    services: [{ itemId: 'r_stage' }, { itemId: 'r_speakers' }, { itemId: 'r_chairs', qty: 2 }, { itemId: 'r_tables', qty: 2 }, { itemId: 'r_canopy' }, { itemId: 'r_generator' }, { itemId: 'r_led' }],
+    fromPrice: 450000,
+    duration: '1 event',
+  },
   {
     id: 'moving_in',
     title: 'Moving in',
@@ -123,6 +147,7 @@ export const PACKAGES: ServicePackage[] = [
       { categoryId: 'caterer', label: 'Small chops for 50' },
       { categoryId: 'decorator', label: 'Simple décor' },
     ],
+    services: [{ itemId: 'r_chairs' }, { itemId: 'r_canopy' }, { itemId: 'r_speakers' }, { itemId: 'r_chafing' }],
     fromPrice: 260000,
     duration: '1 event',
   },

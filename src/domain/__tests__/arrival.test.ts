@@ -1,4 +1,4 @@
-import { addressPoint, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, makeDoorCode, newArrival, noShowSplit, validContact, weakCode } from '../arrival';
+import { addressPoint, artisanArrivalView, codeInMessage, noShowReadyAt, arrivalStage, mustPayInFull, noShowCounts, canAppealNoShow, canCloseNoShow, checkDistance, makeDoorCode, newArrival, noShowSplit, validContact, weakCode } from '../arrival';
 import type { Job } from '../types';
 
 const HOUR = 3_600_000;
@@ -47,9 +47,15 @@ describe('arrival check', () => {
   it('only closes a no-show after the 30-minute wait', () => {
     const at = new Date(now).toISOString();
     const sel = { uri: 'x', score: 0.93, passed: true, at, tries: 1 };
-    const j = base({ arrival: { ...newArrival('me'), arrivedAt: at, selfie: sel, nobodyAt: at } });
+    // The booked time started 10 minutes ago, so the 30-minute wait runs from the report.
+    const started = { start: new Date(now - 10 * 60_000).toISOString(), end: new Date(now + 2 * HOUR).toISOString() };
+    const j = base({ window: started, arrival: { ...newArrival('me'), arrivedAt: at, selfie: sel, nobodyAt: at } });
     expect(canCloseNoShow(j, now + 29 * 60_000)).toBe(false);
     expect(canCloseNoShow(j, now + 30 * 60_000)).toBe(true);
+    // Arrived early (the booked time is 30 minutes away): the wait counts from the booked time.
+    const early = base({ arrival: { ...newArrival('me'), arrivedAt: at, selfie: sel, nobodyAt: at } });
+    expect(canCloseNoShow(early, now + 30 * 60_000)).toBe(false);
+    expect(canCloseNoShow(early, now + 60 * 60_000)).toBe(true);
     expect(canCloseNoShow(base({ arrival: { ...newArrival('me'), arrivedAt: at, nobodyAt: at } }), now + HOUR)).toBe(false); // no selfie = no proof
   });
 
@@ -60,5 +66,43 @@ describe('arrival check', () => {
     expect(canAppealNoShow({ noShow: n }, now + 13 * 24 * HOUR)).toBe(true);
     expect(canAppealNoShow({ noShow: n }, now + 15 * 24 * HOUR)).toBe(false);
     expect(canAppealNoShow({ noShow: { ...n, appeal: { text: 'x', evidence: [], at: n.at, status: 'open' } } }, now)).toBe(false);
+  });
+
+  it('3 no-shows within 90 days: pay in full for the next 60 days; an upheld appeal doesn’t count', () => {
+    const d = (days: number) => new Date(now - days * 24 * HOUR).toISOString();
+    expect(mustPayInFull([d(10), d(40), d(80)], now)).toBe(true);
+    expect(mustPayInFull([d(10), d(40)], now)).toBe(false);
+    expect(mustPayInFull([d(10), d(60), d(120)], now)).toBe(false); // 110 days apart
+    expect(mustPayInFull([d(70), d(100), d(130)], now)).toBe(false); // third one over 60 days ago
+    const n = { at: d(1), waitedFrom: d(1), feeToArtisan: 0, tripToArtisan: 0, artisanNet: 0, refunded: 0 };
+    expect(noShowCounts({ noShow: n })).toBe(true);
+    expect(noShowCounts({ noShow: { ...n, appeal: { text: 'x', evidence: [], at: n.at, status: 'reversed' } } })).toBe(false);
+    expect(noShowCounts({})).toBe(false);
+  });
+
+  it('the artisan’s copy never has the door code or the full phone number', () => {
+    const a = { ...newArrival('someone', { name: 'Mama Ngozi', phone: '08031234567' }), code: '4829' };
+    const v = artisanArrivalView(a);
+    expect(v.code).toBe('');
+    expect(v.contact).toEqual({ name: 'Mama Ngozi', phone: '•••• 4567' });
+    expect(JSON.stringify(v)).not.toContain('4829');
+    expect(a.code).toBe('4829'); // the original is untouched
+  });
+
+  it('an early artisan’s wait counts from the booked start time', () => {
+    const window = { start: new Date(now).toISOString(), end: new Date(now + 2 * HOUR).toISOString() };
+    const early = new Date(now - 50 * 60_000).toISOString();
+    expect(noShowReadyAt({ window, arrival: { ...newArrival('me'), nobodyAt: early } })).toBe(now + 30 * 60_000);
+    const late = new Date(now + 10 * 60_000).toISOString();
+    expect(noShowReadyAt({ window, arrival: { ...newArrival('me'), nobodyAt: late } })).toBe(now + 40 * 60_000);
+    expect(noShowReadyAt({ window, arrival: newArrival('me') })).toBeNull();
+  });
+
+  it('spots the live door code in a chat message, even spaced out', () => {
+    const j = { status: 'funded' as const, arrival: { ...newArrival('me'), code: '4829' } };
+    for (const t of ['code is 4829', '4 8 2 9', '48-29', 'it’s 4.8.2.9']) expect(codeInMessage(j, t)).toBe(true);
+    for (const t of ['₦14,829 is fine', 'price 148290', 'see you at 4pm', '1234']) expect(codeInMessage(j, t)).toBe(false);
+    expect(codeInMessage({ ...j, arrival: { ...j.arrival, clearedAt: 'x' } }, '4829')).toBe(false);
+    expect(codeInMessage({ ...j, status: 'in_progress' as const }, '4829')).toBe(false);
   });
 });

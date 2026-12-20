@@ -15,6 +15,8 @@ import * as Pool from '../../../src/domain/pricePool';
 import { isTrusted } from '../../../src/domain/trust';
 import { creditTip, qualifyReferral } from './features';
 import * as Big from './bigJobs';
+import * as Arr from './arrival';
+import { arrivalCleared, artisanArrivalView, codeInMessage, DOOR_CODE_IN_CHAT } from '../../../src/domain/arrival';
 import { detectKind, newUpfrontFee, upfrontRule } from '../../../src/domain/fees';
 import { validDays, windowForDays } from '../../../src/domain/longJob';
 import { amountToFund, makePlan, owedPart, PART_BLOCK_DAYS, type PartCount, planOptions } from '../../../src/domain/payPlan';
@@ -40,11 +42,18 @@ function addTimeline(deps: Deps, j: Job, label: string, by: Job['timeline'][numb
   j.timeline = [...j.timeline, { at: iso(deps), label, by }];
 }
 
-/** What a viewer may see. The exact address is hidden from the artisan until escrow is funded. */
+/**
+ * What a viewer may see. The exact address is hidden from the artisan until escrow is funded,
+ * and the artisan never sees the door code or the full phone of the person meeting them.
+ */
 export function jobView(job: Job, viewer: Session): Job {
-  if (viewer.role === 'admin' || viewer.userId === job.customerId || Esc.isLocationDisclosed(job)) return job;
-  const a = job.address;
-  return { ...job, address: { label: '', line1: '', area: a.area, city: a.city, state: a.state } };
+  if (viewer.role === 'admin' || viewer.userId === job.customerId) return job;
+  let v = job.arrival ? { ...job, arrival: artisanArrivalView(job.arrival) } : job;
+  if (!Esc.isLocationDisclosed(job)) {
+    const a = job.address;
+    v = { ...v, address: { label: '', line1: '', area: a.area, city: a.city, state: a.state } };
+  }
+  return v;
 }
 
 export async function getJobFor(deps: Deps, s: Session, id: string) {
@@ -160,6 +169,7 @@ export async function sendMessage(deps: Deps, s: Session, jobId: string, text: s
       [jobId, party, new Date(deps.now() - 15 * 60_000)],
     )
   ).map((r) => r.text).reverse();
+  if (party === 'customer' && codeInMessage(job, trimmed)) throw ruleViolation(DOOR_CODE_IN_CHAT, 'door_code_in_chat');
   const res = moderateMessage(trimmed, { recent });
   if (!res.allowed) {
     await recordViolation(deps, s.userId, party, jobId, res.violations, res.redacted);
@@ -283,6 +293,7 @@ export async function initEscrowPayment(deps: Deps, s: Session, jobId: string, p
   const total = amountToFund(job);
   if (total <= 0) throw ruleViolation('There’s nothing left to pay for this job.', 'nothing_to_pay');
   if (!planOptions(job).includes(parts)) throw ruleViolation('Choose to pay in full, or in 2 or 3 parts.', 'parts_not_available');
+  if (parts > 1 && (await Arr.customerMustPayInFull(deps, job.customerId))) throw ruleViolation('After 3 missed visits in 90 days, pay the full price into Sleek Protect Pay for the next 60 days.', 'pay_in_full');
   const plan = parts > 1 ? makePlan(total, parts as 2 | 3, () => newId('part'), iso(deps)) : undefined;
   const amount = plan ? plan.parts[0].amount : total;
   const reference = newId('esc');
@@ -367,6 +378,8 @@ export async function handleChargeSuccess(deps: Deps, reference: string, paidAmo
     if (artisan.accountType !== 'individual' && artisan.workers.length) job.workerId = worker;
     const what = plan ? `Part 1 of ${plan.parts.length} (${naira(expected)})` : naira(job.escrow.amount);
     addTimeline(deps, job, `${what} paid into Sleek Protect Pay`, 'customer');
+    // The door code (and an SMS to whoever meets the artisan).
+    await Arr.onFunded(deps, c, job, artisan, effects);
     await saveJob(deps, job, c);
     await systemMessage(deps, job.id, plan ? `${what} is protected in Sleek Protect Pay. The job address is now shared with the artisan. The next part is paid when this stage is done.` : `Paid into Sleek Protect Pay: ${naira(job.escrow.amount)} is protected. The job address is now shared with the artisan.`, c);
     await notify(deps, artisan.id, 'Paid into Sleek Protect Pay — job confirmed', plan ? `${what} is protected for “${job.title}”. Ask for the next part when this stage is done.` : `${naira(job.escrow.amount)} is protected for “${job.title}”. Address unlocked.`, `/job/${job.id}`, c);
@@ -421,6 +434,7 @@ export async function startJob(deps: Deps, s: Session, jobId: string) {
   return withJob(deps, jobId, async (job, c) => {
     if (partyOf(job, s) !== 'artisan') throw forbidden('Only the artisan can start the job.');
     if (!Esc.canStart(job, deps.now())) throw ruleViolation('You can start from 1 hour before the agreed time, once Sleek Protect Pay is funded.', 'cannot_start');
+    if (!arrivalCleared(job)) throw ruleViolation(job.arrival?.lockedAt ? 'Sleek support is checking this arrival. Don’t start work until they call you.' : 'Check in at the door first: your location, a selfie and the customer’s door code.', 'arrival_required');
     job.status = 'in_progress';
     job.startedAt = iso(deps);
     addTimeline(deps, job, 'Artisan started work', 'artisan');
@@ -434,7 +448,7 @@ export async function startJob(deps: Deps, s: Session, jobId: string) {
 }
 
 /** Turn uploaded media IDs into job evidence. Only the uploader's own media with an allowed purpose can be used, once. */
-async function claimMedia(deps: Deps, c: PoolClient, userId: string, ids: string[], purposes: UploadPurpose[]): Promise<CapturedMedia[]> {
+export async function claimMedia(deps: Deps, c: PoolClient, userId: string, ids: string[], purposes: UploadPurpose[]): Promise<CapturedMedia[]> {
   if (!ids.length) return [];
   const rows = await deps.db.query<{ id: string; purpose: UploadPurpose; data: CapturedMedia & { claimed?: boolean } }>('SELECT id, purpose, data FROM media WHERE id = ANY($1) AND user_id = $2 FOR UPDATE', [ids, userId], c);
   if (rows.length !== ids.length) throw badRequest('Some photos were not found. Take them again.');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { sweep } from '../src/scheduler';
-import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
 
 const H = 3_600_000;
 
@@ -91,6 +91,7 @@ describe('trust rules on the server', () => {
     const id = await lockedJob(h, c1, musa, 'art_musa', 'plumber', w, 40000);
     await fund(h, id, c1);
     h.clock.t = new Date(w.start).getTime();
+    await checkIn(h, id, musa);
     await h.call('POST', `/v1/jobs/${id}/start`, musa);
     const proof = await upload(h, musa, 'proof_of_work', id);
     await h.call('POST', `/v1/jobs/${id}/proof`, musa, { mediaIds: [proof], note: 'Fixed the leak' });
@@ -115,6 +116,7 @@ describe('trust rules on the server', () => {
     const id = await lockedJob(h, c2, musa, 'art_musa', 'plumber', w, 12000);
     await fund(h, id, c2);
     h.clock.t = new Date(w.start).getTime();
+    await checkIn(h, id, musa);
     await h.call('POST', `/v1/jobs/${id}/start`, musa);
     const proof = await upload(h, musa, 'proof_of_work', id);
     const sub = await h.call('POST', `/v1/jobs/${id}/proof`, musa, { mediaIds: [proof] });

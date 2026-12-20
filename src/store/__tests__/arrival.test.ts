@@ -115,7 +115,10 @@ describe('arrival check: door code, selfie, support alerts, no-show and appeal',
     await S().arrivalSelfie(j.id, 'file:///me.jpg');
     expect(S().reportNobodyHere(j.id).ok).toBe(true);
     expect(S().closeNoShow(j.id).ok).toBe(false); // must wait 30 minutes
+    // 31 minutes pass; the artisan came early, so the wait still runs from the booked time.
     patch(j.id, { arrival: { ...job(j.id).arrival!, nobodyAt: new Date(Date.now() - 31 * 60_000).toISOString() } });
+    expect(S().closeNoShow(j.id).ok).toBe(false);
+    patch(j.id, { window: { start: new Date(Date.now() - 31 * 60_000).toISOString(), end: new Date(Date.now() + 2 * 3_600_000).toISOString() } });
     S().tick();
     expect(S().notifications.some((n) => n.userId === j.artisanId && n.title === 'You can close it as a no-show')).toBe(true);
     expect(S().closeNoShow(j.id).ok).toBe(true);

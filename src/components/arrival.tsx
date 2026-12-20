@@ -166,7 +166,7 @@ export function DoorCodeCard({ job, artisan }: { job: Job; artisan: Artisan }) {
   }
 
   const atDoor = !!a.arrivedAt;
-  const readyAt = noShowReadyAt(a);
+  const readyAt = noShowReadyAt(job);
   return (
     <Card style={{ gap: space.md }}>
       <Row style={{ justifyContent: 'space-between' }}>

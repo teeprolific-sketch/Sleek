@@ -9,6 +9,7 @@ import { MockGateway } from './providers/payments';
 import * as admin from './services/admin';
 import * as big from './services/bigJobs';
 import * as agent from './services/agent';
+import * as arrival from './services/arrival';
 import * as artisans from './services/artisans';
 import * as guarantor from './services/guarantor';
 import * as feat from './services/features';
@@ -298,6 +299,23 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.post('/v1/jobs/:id/parts/pay', { preHandler: auth(['customer']) }, async (req) => big.initNextPart(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/assign', { preHandler: auth(['artisan']) }, async (req) => jobs.assignWorker(deps, sess(req), params(req).id, P(z.object({ workerId: id }), req.body).workerId));
   app.post('/v1/jobs/:id/start', { preHandler: auth(['artisan']) }, async (req) => jobs.startJob(deps, sess(req), params(req).id));
+  // Arrival check: who meets the artisan, check-in at the door, selfie, door code, no-shows and appeals.
+  const phone = z.string().min(7).max(20);
+  app.put('/v1/jobs/:id/arrival/meet', { preHandler: auth(['customer']) }, async (req) => {
+    const b = P(z.object({ meet: z.enum(['me', 'someone', 'remote']), contact: z.object({ name: z.string().max(80), phone, familyMemberId: id.optional() }).optional() }), req.body);
+    return arrival.setMeetPlan(deps, sess(req), params(req).id, b.meet, b.contact);
+  });
+  app.post('/v1/jobs/:id/arrival/resend-code', { preHandler: auth(['customer']) }, async (req) => arrival.resendDoorCode(deps, sess(req), params(req).id));
+  app.post('/v1/jobs/:id/arrival/check-in', { preHandler: auth(['artisan']) }, async (req) => arrival.arriveAtJob(deps, sess(req), params(req).id, P(z.object({ lat: z.number(), lng: z.number(), mocked: z.boolean().optional() }), req.body)));
+  app.post('/v1/jobs/:id/arrival/selfie', { preHandler: auth(['artisan']) }, async (req) => arrival.arrivalSelfie(deps, sess(req), params(req).id, P(z.object({ mediaId: id }), req.body).mediaId));
+  app.post('/v1/jobs/:id/arrival/code', { preHandler: auth(['artisan']) }, async (req) => arrival.enterDoorCode(deps, sess(req), params(req).id, P(z.object({ code: z.string().max(10) }), req.body).code));
+  app.post('/v1/jobs/:id/arrival/confirm', { preHandler: auth(['customer']) }, async (req) => arrival.confirmArrival(deps, sess(req), params(req).id, P(z.object({ itsThem: z.boolean() }), req.body).itsThem));
+  app.post('/v1/jobs/:id/arrival/nobody-here', { preHandler: auth(['artisan']) }, async (req) => arrival.reportNobodyHere(deps, sess(req), params(req).id));
+  app.post('/v1/jobs/:id/no-show', { preHandler: auth(['artisan']) }, async (req) => arrival.closeNoShow(deps, sess(req), params(req).id));
+  app.post('/v1/jobs/:id/no-show/appeal', { preHandler: auth(['customer']) }, async (req) => {
+    const b = P(z.object({ text: z.string().max(2000), evidenceMediaIds: z.array(id).max(6).default([]) }), req.body);
+    return arrival.appealNoShow(deps, sess(req), params(req).id, b.text, b.evidenceMediaIds);
+  });
   app.post('/v1/jobs/:id/proof', { preHandler: auth(['artisan']) }, async (req) => {
     const b = P(z.object({ mediaIds: z.array(id).min(1).max(10), note: z.string().max(1000).default('') }), req.body);
     return jobs.submitProof(deps, sess(req), params(req).id, b.mediaIds, b.note);
@@ -396,6 +414,15 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.post('/v1/admin/guarantors/decision', ADM, async (req) => guarantor.reviewGuarantor(deps, sess(req), P(z.object({ userId: id, decision: z.enum(['verified', 'rejected']), note: z.string().max(500).default('') }), req.body)));
   app.get('/v1/admin/disputes', ADM, async (req) => admin.disputes(deps, sess(req)));
   app.get('/v1/admin/safety', ADM, async (req) => feat.listSafety(deps, sess(req)));
+  app.post('/v1/admin/jobs/:id/arrival', ADM, async (req) => {
+    const b = P(z.object({ action: z.enum(['let_start', 'new_code']), note: z.string().max(1000) }), req.body);
+    return arrival.adminArrival(deps, sess(req), params(req).id, b.action, b.note);
+  });
+  app.get('/v1/admin/no-show-appeals', ADM, async (req) => arrival.noShowAppeals(deps, sess(req)));
+  app.post('/v1/admin/jobs/:id/no-show-appeal', ADM, async (req) => {
+    const b = P(z.object({ decision: z.enum(['upheld', 'reversed']), note: z.string().max(1000) }), req.body);
+    return arrival.decideNoShowAppeal(deps, sess(req), params(req).id, b.decision, b.note);
+  });
   app.post('/v1/admin/safety/:id', ADM, async (req) => {
     await feat.updateSafety(deps, sess(req), params(req).id, P(z.object({ status: z.enum(['acknowledged', 'resolved']) }), req.body).status);
     return { ok: true };

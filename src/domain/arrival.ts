@@ -94,14 +94,19 @@ export function codeTriesLeft(a: Pick<ArrivalCheck, 'wrongCodes'>): number {
   return Math.max(0, DOOR_CODE_TRIES - a.wrongCodes);
 }
 
-/** When the artisan may close the job as a no-show (30 minutes after reporting nobody at the door). */
-export function noShowReadyAt(a: Pick<ArrivalCheck, 'nobodyAt'> | undefined): number | null {
-  return a?.nobodyAt ? new Date(a.nobodyAt).getTime() + NO_SHOW_WAIT_MIN * MIN : null;
+/**
+ * When the artisan may close the job as a no-show: 30 minutes after reporting nobody at the door,
+ * counted from the booked start time if they arrived early (the customer isn't late before the time they booked).
+ */
+export function noShowReadyAt(job: Pick<Job, 'arrival' | 'window'>): number | null {
+  const a = job.arrival;
+  if (!a?.nobodyAt) return null;
+  return Math.max(new Date(a.nobodyAt).getTime(), new Date(job.window.start).getTime()) + NO_SHOW_WAIT_MIN * MIN;
 }
 
-export function canCloseNoShow(job: Pick<Job, 'status' | 'arrival'>, now: number): boolean {
+export function canCloseNoShow(job: Pick<Job, 'status' | 'arrival' | 'window'>, now: number): boolean {
   const a = job.arrival;
-  const at = noShowReadyAt(a);
+  const at = noShowReadyAt(job);
   return job.status === 'funded' && !!a?.selfie?.passed && !a.clearedAt && !a.lockedAt && at != null && now >= at;
 }
 
@@ -119,4 +124,41 @@ export function canAppealNoShow(job: Pick<Job, 'noShow'>, now: number): boolean 
 /** "08012345678" → "•••• 5678" */
 export function maskPhone(phone: string): string {
   return `•••• ${phone.replace(/\D/g, '').slice(-4)}`;
+}
+
+/** 3 customer no-shows within 90 days: for 60 days after the third, the full job price must be paid before an artisan travels. */
+export const REPEAT_NO_SHOWS = 3;
+export const REPEAT_WINDOW_DAYS = 90;
+export const PAY_IN_FULL_DAYS = 60;
+
+/** `noShowAts`: when each of the customer's no-shows happened (appeals upheld don't count). */
+export function mustPayInFull(noShowAts: string[], now: number): boolean {
+  const t = noShowAts.map((x) => new Date(x).getTime()).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  for (let i = REPEAT_NO_SHOWS - 1; i < t.length; i++) {
+    if (t[i] - t[i - REPEAT_NO_SHOWS + 1] <= REPEAT_WINDOW_DAYS * 86_400_000 && now - t[i] <= PAY_IN_FULL_DAYS * 86_400_000) return true;
+  }
+  return false;
+}
+
+/** A no-show that still counts against the customer. */
+export function noShowCounts(job: Pick<Job, 'noShow'>): boolean {
+  return !!job.noShow && job.noShow.appeal?.status !== 'reversed';
+}
+
+/** What the artisan's app may see of the arrival check: never the door code, and only a masked phone. */
+export function artisanArrivalView(a: ArrivalCheck): ArrivalCheck {
+  return { ...a, code: '', contact: a.contact ? { name: a.contact.name, phone: maskPhone(a.contact.phone) } : undefined };
+}
+
+/** A selfie older than this can't be used at the door (stops an old photo being replayed). */
+export const SELFIE_MAX_AGE_MIN = 10;
+
+export const DOOR_CODE_IN_CHAT = 'Don’t send the door code in chat. Give it at the door, once their face matches the photo in the app.';
+
+/** The live door code written in a message ("4829", "4 8 2 9", "48-29"), which must only be given at the door. */
+export function codeInMessage(job: Pick<Job, 'status' | 'arrival'>, text: string): boolean {
+  const a = job.arrival;
+  if (!a?.code || a.clearedAt || !['requested', 'price_agreed', 'funded'].includes(job.status)) return false;
+  const joined = text.replace(/(\d)[\s.\-•_/]+(?=\d)/g, '$1');
+  return new RegExp(`(?<!\\d)${a.code}(?!\\d)`).test(joined);
 }

@@ -118,7 +118,7 @@ import { ACCEPT_HOURS, bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE
 import { amountToFund, canAskNextPart, canPayNextPart, heldPart, makePlan, nextDuePart, owedPart, PART_BLOCK_DAYS, partFollowUp, type PartCount, planOptions } from '../domain/payPlan';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../domain/longJob';
 import { liveView, sharingActive, validPosition } from '../domain/tracking';
-import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowReadyAt, noShowSplit, validContact } from '../domain/arrival';
+import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, codeInMessage, DOOR_CODE_IN_CHAT, mustPayInFull, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowCounts, noShowReadyAt, noShowSplit, validContact } from '../domain/arrival';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
@@ -336,7 +336,7 @@ export interface Actions {
   /** Customer: text the door code to the person meeting the artisan again. */
   resendDoorCode(jobId: ID): Result;
   /** Artisan at the door: check in at the address with their phone's position. */
-  arriveAtJob(jobId: ID, pos: { lat: number; lng: number } | null): Result;
+  arriveAtJob(jobId: ID, pos: { lat: number; lng: number; mocked?: boolean } | null): Result;
   /** Artisan: live selfie matched to their verified ID. */
   arrivalSelfie(jobId: ID, uri: string): Promise<Result<{ passed: boolean; score: number }>>;
   /** Artisan: the customer's 4-digit door code. */
@@ -1511,6 +1511,7 @@ export const useStore = create<State>()(
           if (isSuspended(me().userId)) return { ...res, allowed: false, warning: SUSPENDED };
           const locked = chatLocked(j, party);
           if (locked) return { ...res, allowed: false, warning: locked };
+          if (party === 'customer' && codeInMessage(j, text)) return { ...res, allowed: false, warning: DOOR_CODE_IN_CHAT };
           if (!res.allowed) {
             const userId = me().userId!;
             const strikes = get().violations.filter((v) => v.userId === userId && Date.now() - new Date(v.at).getTime() < 30 * 86_400_000).length + 1;
@@ -1635,6 +1636,7 @@ export const useStore = create<State>()(
           const total = amountToFund(j);
           if (total <= 0) return fail('There’s nothing left to pay for this job.');
           if (!planOptions(j).includes(parts)) return fail('Choose to pay in full, or in 2 or 3 parts.');
+          if (parts > 1 && mustPayInFull(get().jobs.filter((x) => x.customerId === j.customerId && noShowCounts(x)).map((x) => x.noShow!.at), Date.now())) return fail('After 3 missed visits in 90 days, pay the full price into Sleek Protect Pay for the next 60 days.');
           const plan = parts > 1 ? makePlan(total, parts as 2 | 3, () => uid('part'), nowIso()) : undefined;
           const charge = plan ? plan.parts[0].amount : total;
           const res = await payments.fundEscrow({ jobId, amount: charge, method });
@@ -1791,6 +1793,7 @@ export const useStore = create<State>()(
           if (stage !== 'arrive') return ok(undefined);
           const p = pos;
           if (!p) return fail('Turn on location so Sleek can confirm you’re at the address.');
+          if (p.mocked) return fail('Turn off any app that changes your location, then check in again.');
           if (!validPosition(p)) return fail('Sleek couldn’t read your location. Step outside and try again.');
           const d = checkDistance(j.address, p);
           if (!d.ok) return fail(`You’re ${d.km} km from the job address. Tap “I’ve arrived” when you’re at the door.`);
@@ -1873,7 +1876,7 @@ export const useStore = create<State>()(
           if (stage !== 'code' && stage !== 'waiting_customer') return fail('Check in and take your selfie first, so Sleek has proof you were here.');
           if (j.arrival!.nobodyAt) return ok(undefined);
           const at = nowIso();
-          const until = time(new Date(new Date(at).getTime() + NO_SHOW_WAIT_MIN * 60_000).toISOString());
+          const until = time(new Date(noShowReadyAt({ window: j.window, arrival: { ...j.arrival!, nobodyAt: at } })!).toISOString());
           patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, nobodyAt: at }, timeline: timeline(x, 'Artisan reported nobody at the door; 30-minute wait started', 'artisan') }));
           const who = arrivalName(j);
           sys(jobId, `${who} is at the door and nobody has answered. They’ll wait until ${until}. If nobody comes, it counts as a no-show: the booking fee goes to them, plus 10% of the job price for the trip.`);
@@ -1887,8 +1890,8 @@ export const useStore = create<State>()(
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
           if (!canCloseNoShow(j, Date.now())) {
-            const at = noShowReadyAt(j.arrival);
-            return fail(at ? `Wait until ${time(new Date(at).toISOString())}: 30 minutes after you reported nobody at the door.` : 'Tell Sleek nobody is at the door first.');
+            const at = noShowReadyAt(j);
+            return fail(at ? `Wait until ${time(new Date(at).toISOString())}: 30 minutes after you reported nobody at the door (counted from the booked time if you came early).` : 'Tell Sleek nobody is at the door first.');
           }
           const price = j.pricePool.locked?.amount ?? 0;
           const held = j.escrow.state === 'held' ? j.escrow.amount : 0;

@@ -13,7 +13,7 @@
 
 import { TERMS_SECTIONS } from './terms';
 
-export const POLICY_VERSION = '2026-12-20a';
+export const POLICY_VERSION = '2026-12-20b';
 
 export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -253,7 +253,7 @@ function cancellations(who: Who): PolicySection {
       'Job price in Sleek Protect Pay, customer cancels less than 24 hours before the start: 90% is refunded and 10% goes to the artisan for the time they reserved.',
       'Artisan cancels a job that is already paid: the customer gets a full refund of the job price and any unused inspection or consultancy fee, and the artisan gets 1 strike.',
       'After the work has started, a job can only be stopped by agreement (a split) or through a dispute.',
-      'Customer no-show: the artisan arrives in the window, checks in at the door in the app (location and a selfie matched to their verified ID), reports that nobody is there, and waits 30 minutes. If nobody comes, it counts as a customer no-show: the whole booking or inspection fee goes to the artisan, 10% of the job price goes to the artisan for the trip, and the rest is refunded. The customer can appeal within 14 days; Sleek decides on the proof: the check-in time, location and selfie, the chat and the job’s timeline. If the appeal is upheld, the fee and trip payment are returned to the customer.',
+      'Customer no-show: the artisan arrives in the window, checks in at the door in the app (location and a selfie matched to their verified ID), reports that nobody is there, and waits 30 minutes (counted from the booked start time if they arrived early). If nobody comes, it counts as a customer no-show: the whole booking or inspection fee goes to the artisan, 10% of the job price goes to the artisan for the trip, and the rest is refunded. The customer can appeal within 14 days; Sleek decides on the proof: the check-in time, location and selfie, the chat and the job’s timeline. If the appeal is upheld, the fee and trip payment are returned to the customer.',
       'Artisan no-show (more than 60 minutes late without agreement, or not arriving): the customer is refunded in full, including all fees, the artisan pays a ₦2,000 no-show penalty from their earnings, and gets 1 strike.',
       you
         ? 'Cancellations are free for both sides when the cause is outside anyone’s control (see “Other situations”), as long as you tell the other side in the app as early as you can.'
@@ -308,7 +308,7 @@ function refundsAndSplits(who: Who): PolicySection[] {
     {
       heading: 'Other situations and what happens',
       body: [
-        `The customer is not home at the agreed time: the customer no-show rule applies after the artisan has checked in at the door, reported nobody there in the app and waited 30 minutes.`,
+        `The customer is not home at the agreed time: the customer no-show rule applies after the artisan has checked in at the door, reported nobody there in the app and waited 30 minutes (from the booked start time at the earliest).`,
         'The customer won’t be at the address: before paying, they choose who meets the artisan. Someone else gets the door code by SMS with the artisan’s photo. If nobody will be there, the customer sees the artisan’s selfie and location and lets them start from their phone.',
         'The person at the door is not the artisan in the app, the door code is wrong 4 times, or the selfie doesn’t match twice: the job can’t start and Sleek support is alerted at once to call both sides. If the wrong person came, the customer is refunded in full.',
         'The artisan is running late: they must tap “On my way” and tell the customer in the app before the window starts. 15–30 minutes late without notice: a warning. 30–60 minutes: the customer can cancel free with a full refund including fees, and the artisan gets 1 strike; if the customer goes ahead, 10% of the job price is returned to the customer from the artisan’s payment. More than 60 minutes: an artisan no-show.',

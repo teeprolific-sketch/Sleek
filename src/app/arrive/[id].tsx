@@ -39,8 +39,9 @@ export default function Arrive() {
   const meeter = a?.meet === 'someone' && a.contact ? a.contact.name.split(' ')[0] : first;
   const price = job.pricePool.locked?.amount ?? 0;
   const fee = (job.fees ?? []).filter((f) => f.status === 'held' || f.status === 'released').reduce((t, f) => t + f.amount, 0);
-  const readyAt = noShowReadyAt(a);
-  const minsLeft = readyAt ? Math.min(NO_SHOW_WAIT_MIN, Math.max(0, Math.ceil((readyAt - Math.max(now, Date.now())) / 60_000))) : 0;
+  const readyAt = noShowReadyAt(job);
+  const waitMins = readyAt && a?.nobodyAt ? Math.round((readyAt - new Date(a.nobodyAt).getTime()) / 60_000) : NO_SHOW_WAIT_MIN;
+  const minsLeft = readyAt ? Math.min(waitMins, Math.max(0, Math.ceil((readyAt - Math.max(now, Date.now())) / 60_000))) : 0;
 
   const arrive = async () => {
     setBusy(true);
@@ -68,7 +69,7 @@ export default function Arrive() {
     setCode('');
     if (!r.ok) showMessage('Code not accepted', r.error);
   };
-  const nobody = () => confirmAction('Nobody at the door?', `Sleek tells ${first} you’re waiting. After ${NO_SHOW_WAIT_MIN} minutes you can close it as a no-show.`, 'Start the wait', () => {
+  const nobody = () => confirmAction('Nobody at the door?', `Sleek tells ${first} you’re waiting. After ${NO_SHOW_WAIT_MIN} minutes (from the booked time if you’re early) you can close it as a no-show.`, 'Start the wait', () => {
     const r = st.reportNobodyHere(job.id);
     if (!r.ok) showMessage('Not done', r.error);
   });
@@ -78,10 +79,11 @@ export default function Arrive() {
       if (!r.ok) return showMessage('Not closed', r.error);
       router.replace({ pathname: '/job/[id]', params: { id: job.id } });
     }, true);
-  // Preview only: move the check-in back 30 minutes so the no-show can be tried without waiting.
+  // Preview only: move the check-in (and the booked time) back so the no-show can be tried without waiting.
   const skipWait = () => {
-    const back = (iso?: string) => (iso ? new Date(new Date(iso).getTime() - NO_SHOW_WAIT_MIN * 60_000).toISOString() : iso);
-    useStore.setState((s) => ({ jobs: s.jobs.map((x) => (x.id === job.id && x.arrival ? { ...x, arrival: { ...x.arrival, arrivedAt: back(x.arrival.arrivedAt), nobodyAt: back(x.arrival.nobodyAt), selfie: x.arrival.selfie && { ...x.arrival.selfie, at: back(x.arrival.selfie.at)! }, location: x.arrival.location && { ...x.arrival.location, at: back(x.arrival.location.at)! } } } : x)) }));
+    const delta = Math.max(0, (readyAt ?? 0) - Date.now()) + 1_000;
+    const back = (iso?: string) => (iso ? new Date(new Date(iso).getTime() - delta).toISOString() : iso);
+    useStore.setState((s) => ({ jobs: s.jobs.map((x) => (x.id === job.id && x.arrival ? { ...x, window: { ...x.window, start: back(x.window.start)!, end: back(x.window.end)! }, arrival: { ...x.arrival, arrivedAt: back(x.arrival.arrivedAt), nobodyAt: back(x.arrival.nobodyAt), selfie: x.arrival.selfie && { ...x.arrival.selfie, at: back(x.arrival.selfie.at)! }, location: x.arrival.location && { ...x.arrival.location, at: back(x.arrival.location.at)! } } } : x)) }));
     setNow(Date.now());
   };
   const start = () => {
@@ -170,7 +172,7 @@ export default function Arrive() {
           ) : (
             <>
               <Banner tone="warning" icon="hourglass-outline" body={`Waiting until ${time(new Date(readyAt!).toISOString())} (${minsLeft} min left). ${first} has been told.`} />
-              {DEMO_CAPTURE ? <Button variant="ghost" small title="Demo: skip the 30-minute wait (preview only)" onPress={skipWait} /> : null}
+              {DEMO_CAPTURE ? <Button variant="ghost" small title="Demo: skip the wait (preview only)" onPress={skipWait} /> : null}
             </>
           )}
         </View>

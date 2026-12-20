@@ -24,10 +24,22 @@ In development, `POST /v1/auth/otp` returns a `devCode`. `POST /v1/dev/payments/
 5. Cancellations and dispute outcomes refund the original charge through Paystack. If a refund fails, admins are alerted.
 6. A payout is a ledger debit plus a Paystack transfer to a recipient whose account name matched the verified identity. A failed transfer webhook credits the money back.
 
+## Arrival check (before any work starts)
+A secure 4-digit door code is made when the job is funded. The artisan's copy of the job **never contains the code** (or the full phone of the person meeting them), and the code is never put in chat or notifications.
+- `PUT /v1/jobs/:id/arrival/meet` (customer): who meets the artisan: `me`, `someone` (name and phone, who gets the code by SMS) or `remote` (the customer lets them start from their phone). `POST …/arrival/resend-code` sends it again (at most once a minute).
+- `POST /v1/jobs/:id/arrival/check-in` (artisan): `{ lat, lng, mocked? }` must be at the address (200 m from an exact map point, 2 km from an area centre). Mock locations are refused.
+- `POST …/arrival/selfie` (artisan): an `arrival_selfie` upload taken in the last 10 minutes, checked for a live person and matched to the verified ID (the assigned worker's on team jobs). 2 failures block the start and alert Sleek support.
+- `POST …/arrival/code` (artisan): 4 wrong codes block the start and alert support; wrong tries are saved before the error is returned. `POST …/arrival/confirm` (customer): `{ itsThem }` for a remote start, or "that's not them".
+- `POST /v1/jobs/:id/start` refuses with `arrival_required` until the check is cleared.
+- Nobody at the door: `POST …/arrival/nobody-here`, wait 30 minutes, then `POST /v1/jobs/:id/no-show`: every fee goes to the artisan, plus 10% of the job price for the trip; the rest is refunded. The customer can `POST …/no-show/appeal` within 14 days.
+- Support: `POST /v1/admin/jobs/:id/arrival` (`let_start` or `new_code`), `GET /v1/admin/no-show-appeals`, `POST /v1/admin/jobs/:id/no-show-appeal` (`upheld` keeps it; `reversed` returns the fee and trip to their own payments and takes the artisan's share back from their earnings).
+- 3 no-shows in 90 days: the customer must pay the full price (not in parts) for the next 60 days.
+
 ## Scheduler (every minute, one instance at a time via a Postgres advisory lock)
 - Auto-release proof-of-work jobs whose window has passed
 - Cancel `price_agreed` jobs that weren't paid within 24h
 - Expire Ugent confirmation requests after 30 minutes
+- Tell the artisan when the 30-minute no-show wait at an unanswered door is over
 - Auto-suspend users with 5+ blocked off-app attempts in 30 days
 
 ## Providers

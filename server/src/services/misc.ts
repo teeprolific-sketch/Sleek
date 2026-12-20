@@ -14,7 +14,7 @@ const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 
 // ---- media ------------------------------------------------------------------
 /** Purposes that can be captured. There is no generic/free upload. */
-export const MEDIA_PURPOSES = ['issue_photo', 'site_before', 'proof_of_work', 'dispute_evidence', 'delivery_confirmation', 'liveness_frame', 'skill_video', 'certificate'] as const;
+export const MEDIA_PURPOSES = ['issue_photo', 'site_before', 'proof_of_work', 'dispute_evidence', 'delivery_confirmation', 'liveness_frame', 'skill_video', 'certificate', 'arrival_selfie'] as const;
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
 const VIDEO_PURPOSES: MediaPurpose[] = ['skill_video'];
 
@@ -26,7 +26,7 @@ export async function createUpload(deps: Deps, s: Session, purpose: MediaPurpose
     const job = await getJob(deps, jobId);
     if (job.customerId !== s.userId && job.artisanId !== s.userId) throw forbidden();
   }
-  if ((purpose === 'liveness_frame' || purpose === 'skill_video') && s.role !== 'artisan') throw forbidden();
+  if ((purpose === 'liveness_frame' || purpose === 'skill_video' || purpose === 'arrival_selfie') && s.role !== 'artisan') throw forbidden();
   const id = newId('med');
   const signed = await deps.storage.signUpload({ key: `${s.userId}/${purpose}/${id}`, contentType });
   const data = { id, uri: signed.objectUri, purpose, capturedAt: iso(deps), loggedBy: s.userId, jobId, contentType };

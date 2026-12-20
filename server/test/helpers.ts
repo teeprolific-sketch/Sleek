@@ -6,6 +6,8 @@ import { createDeps } from '../src/deps';
 import { sign } from '../src/jwt';
 import { MockGateway } from '../src/providers/payments';
 import { seed } from '../src/seed';
+import { addressPoint } from '../../src/domain/arrival';
+import { getJob } from '../src/repo';
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://sleek@localhost:5433/sleek_test?host=/tmp';
 
@@ -67,4 +69,18 @@ export async function upload(h: Harness, tok: string, purpose: string, jobId?: s
   const r = await h.call('POST', '/v1/media', tok, { purpose, contentType, jobId });
   if (r.status !== 200) throw new Error(`upload failed: ${JSON.stringify(r.body)}`);
   return r.body.mediaId as string;
+}
+
+/** The artisan passes the arrival check at the door: position at the address, a fresh selfie, the customer's door code. */
+export async function checkIn(h: Harness, jobId: string, artisanTok: string) {
+  const job = await getJob(h.deps, jobId);
+  const p = addressPoint(job.address)?.point ?? [6.5244, 3.3792];
+  const r1 = await h.call('POST', `/v1/jobs/${jobId}/arrival/check-in`, artisanTok, { lat: p[0], lng: p[1] });
+  if (r1.status !== 200) throw new Error(`check-in failed: ${JSON.stringify(r1.body)}`);
+  const selfie = await upload(h, artisanTok, 'arrival_selfie', jobId);
+  const r2 = await h.call('POST', `/v1/jobs/${jobId}/arrival/selfie`, artisanTok, { mediaId: selfie });
+  if (!r2.body.passed) throw new Error(`selfie failed: ${JSON.stringify(r2.body)}`);
+  const code = (await getJob(h.deps, jobId)).arrival!.code;
+  const r3 = await h.call('POST', `/v1/jobs/${jobId}/arrival/code`, artisanTok, { code });
+  if (r3.status !== 200) throw new Error(`door code failed: ${JSON.stringify(r3.body)}`);
 }

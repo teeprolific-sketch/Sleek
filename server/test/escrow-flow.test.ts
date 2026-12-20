@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { signWebhook } from '../src/providers/payments';
-import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
 
 describe('customer ↔ artisan escrow flow (HTTP)', () => {
   let h: Harness;
@@ -97,6 +97,9 @@ describe('customer ↔ artisan escrow flow (HTTP)', () => {
   it('starts only near the agreed time, then takes proof of work and approval', async () => {
     assert.equal((await h.call('POST', `/v1/jobs/${jobId}/start`, tunde)).status, 422);
     h.clock.t = new Date(window.start).getTime() - 30 * 60_000;
+    const notChecked = await h.call('POST', `/v1/jobs/${jobId}/start`, tunde);
+    assert.equal(notChecked.body.error.code, 'arrival_required', 'no start before the arrival check');
+    await checkIn(h, jobId, tunde);
     assert.equal((await h.call('POST', `/v1/jobs/${jobId}/start`, tunde)).body.status, 'in_progress');
     const wrongPurpose = await upload(h, tunde, 'site_before', jobId);
     assert.equal((await h.call('POST', `/v1/jobs/${jobId}/proof`, tunde, { mediaIds: [wrongPurpose] })).status, 422);

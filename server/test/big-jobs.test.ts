@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { expireUnansweredFees, remindUnpaidParts } from '../src/services/bigJobs';
-import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
 
 const DAY = 86_400_000;
 
@@ -176,6 +176,7 @@ describe('Fees before work, jobs over several days, paying in parts (server)', (
 
     // Day 1: start, post one update a day.
     h.clock.t = new Date(job.window.start).getTime();
+    await checkIn(h, jobId, tunde);
     assert.equal((await h.call('POST', `/v1/jobs/${jobId}/start`, tunde)).body.status, 'in_progress');
     const photo = await upload(h, tunde, 'proof_of_work', jobId);
     const u1 = await h.call('POST', `/v1/jobs/${jobId}/day-updates`, tunde, { note: 'Engine out and stripped down.', mediaId: photo });

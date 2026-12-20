@@ -1,6 +1,7 @@
 import type { Deps } from './context';
 import { autoSuspendRepeatOffenders } from './services/admin';
 import { expireRequests } from './services/agent';
+import { notifyNoShowReady } from './services/arrival';
 import { runScheduledPayouts } from './services/features';
 import { expireUnansweredFees, remindUnpaidParts } from './services/bigJobs';
 import { expireUnpaid, issueRefund, runAutoRelease } from './services/jobs';
@@ -22,9 +23,11 @@ export async function sweep(deps: Deps) {
       for (const r of unanswered.refunds) await issueRefund(deps, r.chargeRef, r.amount, r.targetId, r.reason);
       // Paying in parts: reminders for an unpaid next part, then Sleek follows up.
       const partReminders = await remindUnpaidParts(deps);
+      // Arrival check: the 30-minute wait at an unanswered door is over.
+      const noShowReady = await notifyNoShowReady(deps);
       const suspended = await autoSuspendRepeatOffenders(deps);
       const payouts = await runScheduledPayouts(deps);
-      return { released, expired, feeRefunds: unanswered.ids, partReminders, suspended, payouts };
+      return { released, expired, feeRefunds: unanswered.ids, partReminders, noShowReady, suspended, payouts };
     } finally {
       await c.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
     }

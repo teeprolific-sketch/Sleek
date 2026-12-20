@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { makeReferralCode } from '../../src/domain/referrals';
-import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
 
 const H = 3_600_000;
 
@@ -28,6 +28,7 @@ async function fundedJob(h: Harness, cust: string, window: { start: string; end:
 async function complete(h: Harness, cust: string, jobId: string, window: { start: string }) {
   const tunde = h.token('art_tunde', 'artisan');
   h.clock.t = new Date(window.start).getTime();
+  await checkIn(h, jobId, tunde);
   await h.call('POST', `/v1/jobs/${jobId}/start`, tunde);
   const p = await upload(h, tunde, 'proof_of_work', jobId);
   await h.call('POST', `/v1/jobs/${jobId}/proof`, tunde, { mediaIds: [p] });

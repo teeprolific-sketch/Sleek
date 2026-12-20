@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { GoogleMaps } from '../src/providers/maps';
-import { fund, setup, weekdayAt, type Harness } from './helpers';
+import { fund, setup, weekdayAt, type Harness, checkIn } from './helpers';
 
 describe('live location on the way to a job', () => {
   let h: Harness;
@@ -60,6 +60,7 @@ describe('live location on the way to a job', () => {
 
   it('deletes the position when work starts', async () => {
     h.clock.t = new Date(window.start).getTime();
+    await checkIn(h, jobId, tunde);
     const s = await h.call('POST', `/v1/jobs/${jobId}/start`, tunde);
     assert.equal(s.status, 200, JSON.stringify(s.body));
     const rows = await h.deps.db.query('SELECT 1 FROM job_live_location WHERE job_id = $1', [jobId]);

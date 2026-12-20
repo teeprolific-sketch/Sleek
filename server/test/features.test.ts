@@ -81,9 +81,17 @@ describe('v2 features on the server', () => {
     await complete(h, cust.token, id, w);
     const before = (await h.call('GET', '/v1/earnings', tunde)).body.balance;
     const t = await h.call('POST', `/v1/jobs/${id}/tip`, cust.token, { amount: 2000 });
+    // Two tabs: a second tip checkout opened before the first one is paid.
+    const t2 = await h.call('POST', `/v1/jobs/${id}/tip`, cust.token, { amount: 1500 });
+    assert.equal(t2.status, 200, JSON.stringify(t2.body));
     const wh = h.gw.completeCharge(t.body.reference);
     const r = await h.call('POST', '/v1/webhooks/paystack', undefined, wh.body, { 'x-paystack-signature': wh.signature });
     assert.equal(r.body.outcome, 'tip_credited');
+    const refundsBefore = h.gw.refunds.length;
+    const wh2 = h.gw.completeCharge(t2.body.reference);
+    const r2 = await h.call('POST', '/v1/webhooks/paystack', undefined, wh2.body, { 'x-paystack-signature': wh2.signature });
+    assert.equal(r2.body.outcome, 'already_tipped');
+    assert.deepEqual(h.gw.refunds.slice(refundsBefore).map((x) => x.amount), [1500], 'the second tip goes back to the customer');
     assert.equal((await h.call('GET', '/v1/earnings', tunde)).body.balance, before + 2000);
     assert.equal((await h.call('POST', `/v1/jobs/${id}/tip`, cust.token, { amount: 500 })).status, 422, 'one tip per job');
   });

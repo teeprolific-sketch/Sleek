@@ -156,7 +156,7 @@ export function feeReleasable(fee: JobFee, event: 'engaged' | 'done' | 'price_ag
 }
 
 /** Who ends a job before work decides what happens to a protected fee. */
-export type FeeCloseBy = 'customer' | 'artisan' | 'no_reply' | 'stale';
+export type FeeCloseBy = 'customer' | 'artisan' | 'no_reply' | 'stale' | 'admin';
 
 /**
  * The customer can still cancel for a full refund: it's the fee paid before the

@@ -48,6 +48,7 @@ import { MAX_FAMILY_MEMBERS } from '../domain/customerTrust';
 import * as Pool from '../domain/pricePool';
 import { isTrusted } from '../domain/trust';
 import type {
+  PayPart,
   CustomTrade,
   TradeRequest,
   DayUpdate,
@@ -130,6 +131,17 @@ import { splitNaira } from '../domain/money';
 export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
 const ok = <T,>(value: T): Result<T> => ({ ok: true, value });
 const fail = (error: string): Result<never> => ({ ok: false, error });
+/** Payment and camera actions run once at a time: a double tap can't charge twice or pay out twice. */
+const inFlight = new Set<string>();
+const single = async <T,>(key: string, fn: () => Promise<Result<T>>): Promise<Result<T>> => {
+  if (inFlight.has(key)) return fail('Already in progress. Wait a moment.');
+  inFlight.add(key);
+  try {
+    return await fn();
+  } finally {
+    inFlight.delete(key);
+  }
+};
 
 export interface Session {
   userId?: ID;
@@ -1201,7 +1213,7 @@ export const useStore = create<State>()(
           set((s) => ({ customers: s.customers.map((x) => (x.id === uidMe ? { ...x, trustedContact: c } : x)) }));
           return ok(undefined);
         },
-        addTip: async (jobId, amount, method) => {
+        addTip: (jobId, amount, method) => single(`tip:${jobId}`, async () => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'customer') return fail('Only the customer can tip.');
           const err = validateTip(j, amount);
@@ -1213,7 +1225,7 @@ export const useStore = create<State>()(
           set((s) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'tip', amount, at: nowIso(), note: `Tip: ${j.title}` }, ...s.ledger] }));
           notify(j.artisanId, 'You received a tip 🎉', `${naira(amount)} tip for “${j.title}”. Tips are 100% yours.`, '/earnings', 'payments');
           return ok(undefined);
-        },
+        }),
         decideExtension: (jobId, approve) => {
           if (isOffline()) return fail(OFFLINE_ACTION);
           const j = job(jobId);
@@ -1616,7 +1628,7 @@ export const useStore = create<State>()(
           return ok(undefined);
         },
 
-        fundEscrow: async (jobId, method, parts = 1) => {
+        fundEscrow: (jobId, method, parts = 1) => single(`pay:${jobId}`, async () => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'customer') return fail('Only the customer can pay into Sleek Protect Pay.');
           if (!Esc.canFund(j)) return fail('Agree a price in the Price Pool first.');
@@ -1653,7 +1665,7 @@ export const useStore = create<State>()(
           sendDoorCode(jobId);
           notify(a.id, 'Paid into Sleek Protect Pay — job confirmed', plan ? `Part 1 of ${parts} (${naira(charge)}) is protected for “${j.title}”. Ask for the next part when this stage is done.` : `${naira(escrow.amount)} is protected for “${j.title}”. Address unlocked.`, `/job/${jobId}`);
           return ok(res.reference!);
-        },
+        }),
 
         setJobDays: (jobId, days) => {
           const j = job(jobId);
@@ -1706,7 +1718,7 @@ export const useStore = create<State>()(
           return ok(undefined);
         },
 
-        payNextPart: async (jobId, method) => {
+        payNextPart: (jobId, method) => single(`pay:${jobId}`, async () => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'customer') return fail('Only the customer can pay.');
           if (!canPayNextPart(j)) return fail('There’s no part to pay right now.');
@@ -1730,7 +1742,7 @@ export const useStore = create<State>()(
           notify(j.customerId, `Part ${next.n} paid`, `${naira(next.amount)} for “${j.title}” is protected. Stage ${h.n} is paid to the artisan and work carries on.`, `/job/${jobId}`, 'escrow');
           notify(a.id, `Part ${h.n} released`, `${naira(payout)} for “${j.title}” is in your earnings. Part ${next.n} is protected: carry on.`, '/earnings', 'payments');
           return ok(undefined);
-        },
+        }),
 
         assignWorker: (jobId, workerId) => {
           const j = job(jobId);
@@ -1806,7 +1818,7 @@ export const useStore = create<State>()(
           return ok(undefined);
         },
 
-        arrivalSelfie: async (jobId, uri) => {
+        arrivalSelfie: (jobId, uri) => single(`selfie:${jobId}`, async () => {
           const j = job(jobId);
           if (!j || myParty(j) !== 'artisan') return fail('Only the artisan can do this.');
           if (arrivalStage(j, Date.now()) !== 'selfie') return fail(j.arrival?.lockedAt ? 'Sleek support is checking this arrival.' : 'Check in at the address first.');
@@ -1829,7 +1841,7 @@ export const useStore = create<State>()(
             lockArrival(jobId, 'face', `Arrival selfie didn’t match the verified ID twice (${Math.round(m.score * 100)}%).`);
           }
           return ok({ passed, score: m.score });
-        },
+        }),
 
         enterDoorCode: (jobId, code) => {
           const j = job(jobId);
@@ -2054,6 +2066,12 @@ export const useStore = create<State>()(
         },
 
         respondDispute: (disputeId, text) => {
+          const d = get().disputes.find((x) => x.id === disputeId);
+          const j = d && job(d.jobId);
+          if (!d || !j || myParty(j) !== 'artisan') return fail('Only the artisan can reply here.');
+          if (d.status === 'resolved') return fail('This dispute is closed.');
+          if (d.artisanResponse) return fail('You already replied. Add photos as evidence instead.');
+          if (text.trim().length < 10) return fail('Explain your side in a sentence or two.');
           const m = moderateMessage(text);
           if (!m.allowed) return fail(m.warning!);
           set((s) => ({ disputes: s.disputes.map((d) => (d.id === disputeId ? { ...d, artisanResponse: text.trim() } : d)) }));
@@ -2416,7 +2434,7 @@ export const useStore = create<State>()(
         },
         setWorkerActive: (workerId, active) => patchArtisan(me().userId!, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, active } : w)) })),
         setPayoutAccount: (acct) => patchArtisan(me().userId!, () => ({ payoutAccount: acct })),
-        requestPayout: async (amount) => {
+        requestPayout: (amount) => single(`payout:${me().userId}`, async () => {
           const id = me().userId!;
           const a = artisanById(id)!;
           if (!a.payoutAccount?.verified) return fail('Add and verify a payout bank account first.');
@@ -2432,7 +2450,7 @@ export const useStore = create<State>()(
           }));
           notify(id, 'Payout on the way', `${naira(amount)} is being sent to your bank. It usually arrives within minutes.`, '/earnings');
           return ok(undefined);
-        },
+        }),
 
         // ---- admin ---------------------------------------------------------
         reviewSkill: ({ artisanId, workerId, categoryId, decision, quality, note }) => {
@@ -2495,7 +2513,7 @@ export const useStore = create<State>()(
           notify(req.artisanId, `${cat.name} is live`, same ? `You’re verified for ${cat.name}.` : `Sleek added ${cat.name} to Sleek and verified you for it. Customers can now find and book you.`, '/verify', 'verification');
           return ok(cat.id);
         },
-        startDisputeReview: (disputeId) => set((s) => ({ disputes: s.disputes.map((d) => (d.id === disputeId && d.status === 'open' ? { ...d, status: 'under_review' } : d)) })),
+        startDisputeReview: (disputeId) => adminActor && set((s) => ({ disputes: s.disputes.map((d) => (d.id === disputeId && d.status === 'open' ? { ...d, status: 'under_review' } : d)) })),
         resolveDispute: (disputeId, outcome, artisanShare, note) => {
           if (!adminActor) return fail('Only Sleek staff can do this, from the admin console.');
           const d = get().disputes.find((x) => x.id === disputeId);
@@ -2504,10 +2522,12 @@ export const useStore = create<State>()(
           if (d.status === 'resolved') return fail('Already resolved.');
           if (note.trim().length < 10) return fail('Add a short explanation for both parties.');
           const a = artisanById(j.artisanId)!;
-          const share = outcome === 'release_to_artisan' ? 1 : outcome === 'refund_customer' ? 0 : artisanShare;
+          const share = outcome === 'release_to_artisan' ? 1 : outcome === 'refund_customer' ? 0 : Math.min(1, Math.max(0, artisanShare));
           const escrow = Esc.resolveDisputeEscrow(j.escrow, share, isTrusted(a, Date.now()), nowIso(), rate());
+          // Pay in parts: the part that was protected is now paid out or refunded (as on the server).
+          const settled = (p: PayPart): PayPart => (p.status === 'held' ? { ...p, status: share > 0 ? 'released' : 'refunded', releasedAt: nowIso(), toArtisan: escrow.releasedToArtisan, commission: escrow.commission } : p);
           set((s) => ({ disputes: s.disputes.map((x) => (x.id === disputeId ? { ...x, status: 'resolved', resolution: { outcome, artisanShare: share, note: note.trim(), by: adminActor!.name, at: nowIso() } } : x)) }));
-          patchJob(j.id, (x) => ({ status: 'resolved', escrow, timeline: timeline(x, 'Dispute resolved by Sleek', 'admin') }));
+          patchJob(j.id, (x) => ({ status: 'resolved', escrow, payPlan: x.payPlan ? { ...x.payPlan, parts: x.payPlan.parts.map(settled) } : undefined, timeline: timeline(x, 'Dispute resolved by Sleek', 'admin') }));
           if (escrow.releasedToArtisan) set((s) => ({ ledger: [{ id: uid('led'), artisanId: a.id, jobId: j.id, type: 'escrow_release', amount: escrow.releasedToArtisan!, at: nowIso(), note: `Dispute resolution: ${j.title}` }, ...s.ledger] }));
           if (share < 0.5) patchArtisan(a.id, (x) => ({ stats: { ...x.stats, disputesLost: x.stats.disputesLost + 1 } }));
           else patchArtisan(a.id, (x) => ({ stats: { ...x.stats, completedJobs: x.stats.completedJobs + 1 } }));
@@ -2516,7 +2536,7 @@ export const useStore = create<State>()(
           notify(a.id, 'Dispute resolved', `Decision on “${j.title}”: ${note.trim().slice(0, 80)}`, `/dispute/${j.id}`);
           return ok(undefined);
         },
-        markViolationReviewed: (id) => set((s) => ({ violations: s.violations.map((v) => (v.id === id ? { ...v, reviewed: true } : v)) })),
+        markViolationReviewed: (id) => adminActor && set((s) => ({ violations: s.violations.map((v) => (v.id === id ? { ...v, reviewed: true } : v)) })),
 
         // ---- services ------------------------------------------------------
         addToCart: (line) =>
@@ -2527,7 +2547,7 @@ export const useStore = create<State>()(
           }),
         updateCartLine: (itemId, p) => set((s) => ({ cart: s.cart.map((l) => (l.itemId === itemId ? { ...l, ...p } : l)) })),
         removeFromCart: (itemId) => set((s) => ({ cart: s.cart.filter((l) => l.itemId !== itemId) })),
-        placeOrder: async ({ deliverTo, jobId, address, method }) => {
+        placeOrder: ({ deliverTo, jobId, address, method }) => single(`order:${me().userId}`, async () => {
           const userId = me().userId;
           if (!userId) return fail('Sign in first.');
           const lines = get().cart;
@@ -2560,7 +2580,7 @@ export const useStore = create<State>()(
             sys(jobId, 'The customer ordered materials from Sleek Services for this job. Delivery goes to the artisan.');
           }
           return ok(id);
-        },
+        }),
 
         // ---- notifications ------------------------------------------------
         markRead: (id) => set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
@@ -2794,7 +2814,7 @@ export const useStore = create<State>()(
             return fail((e as Error).message);
           }
         },
-        payFee: async (jobId, feeId, method) => {
+        payFee: (jobId, feeId, method) => single(`fee:${feeId}`, async () => {
           const j = job(jobId);
           const f = j?.fees?.find((x) => x.id === feeId);
           if (!j || myParty(j) !== 'customer') return fail('Only the customer can pay this fee.');
@@ -2811,7 +2831,7 @@ export const useStore = create<State>()(
           notify(j.customerId, `${FEE_LABEL[f.type]} protected`, `${naira(f.amount)} is in Sleek Protect Pay.${f.upfront || f.type === 'booking' ? ' The chat is open.' : ''}`, `/chat/${jobId}`, 'escrow');
           notify(j.artisanId, `${FEE_LABEL[f.type]} paid`, f.type === 'booking' ? `The customer paid your booking fee for “${j.title}”. The chat is open.` : `${naira(f.amount)} for “${j.title}” is protected until you mark it done.${f.upfront ? ' The chat is open.' : ''}`, `/chat/${jobId}`, 'payments');
           return ok(undefined);
-        },
+        }),
         markFeeDone: (jobId, feeId) => {
           const j = job(jobId);
           const f = j?.fees?.find((x) => x.id === feeId);
@@ -3154,6 +3174,7 @@ export const useStore = create<State>()(
           if (!j) return fail('Job not found.');
           if (j.escrow.state !== 'held' && j.escrow.state !== 'frozen') return fail('Nothing is in Sleek Protect Pay for this job.');
           if (reason.trim().length < 5) return fail('Give a reason.');
+          settleFeesOnClose(jobId, 'refunded by Sleek', 'admin'); // a protected fee goes back in full too
           patchJob(jobId, (x) => ({ status: 'cancelled', live: undefined, payPlan: x.payPlan ? { ...x.payPlan, parts: x.payPlan.parts.map((pp) => (pp.status === 'held' ? { ...pp, status: 'refunded' as const } : pp)) } : undefined, escrow: { ...x.escrow, state: 'refunded', refundedToCustomer: x.escrow.amount, releasedToArtisan: 0, commission: 0, releasedAt: nowIso() }, cancellation: { by: 'admin', reason: reason.trim(), at: nowIso(), refundAmount: x.escrow.amount, artisanCompensation: 0 } as Job['cancellation'], timeline: timeline(x, `Refunded in full by Sleek: ${reason.trim()}`, 'admin') }));
           logProvider('payments', 'refund', `${providerInfo('payments').name}: refund of ${naira(j.escrow.amount)} sent to the customer`);
           sys(jobId, `Sleek refunded ${naira(j.escrow.amount)} to the customer. Reason: ${reason.trim()}`);

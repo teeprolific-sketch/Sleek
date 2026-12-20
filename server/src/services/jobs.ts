@@ -338,8 +338,15 @@ export async function handleChargeSuccess(deps: Deps, reference: string, paidAmo
       return 'amount_mismatch';
     }
     if (pay.kind === 'tip') {
+      const r = await creditTip(deps, c, reference, pay.target_id, paidAmount);
+      // A second tip paid for the same job (double tap, two tabs) goes straight back.
+      if (r === 'already_tipped') {
+        await deps.db.query("UPDATE payments SET status = 'refund_due', updated_at = now() WHERE reference = $1", [reference], c);
+        effects.push(() => issueRefund(deps, reference, paidAmount, pay.target_id, 'This job was already tipped'));
+        return r;
+      }
       await deps.db.query("UPDATE payments SET status = 'success', updated_at = now() WHERE reference = $1", [reference], c);
-      return creditTip(deps, c, reference, pay.target_id, paidAmount);
+      return r;
     }
     if (pay.kind === 'order') {
       await deps.db.query("UPDATE payments SET status = 'success', updated_at = now() WHERE reference = $1", [reference], c);

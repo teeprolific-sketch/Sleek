@@ -5,6 +5,7 @@ import { AddressConfirm } from '../../components/AddressConfirm';
 import { contactOf, MeetChooser, type MeetChoice, meetFrom, meetProblem } from '../../components/arrival';
 import { showMessage } from '../../components/domain';
 import { Banner, Button, Card, Chip, Divider, Icon, KeyValue, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { mustPayInFull, noShowCounts } from '../../domain/arrival';
 import { AUTO_RELEASE_HOURS, canFund } from '../../domain/escrow';
 import { FEE_LABEL } from '../../domain/fees';
 import { amountToFund, canPayNextPart, creditFor, heldPart, nextDuePart, type PartCount, partLabel, planOptions, splitParts } from '../../domain/payPlan';
@@ -34,6 +35,8 @@ export default function EscrowPayment() {
   const [confirming, setConfirming] = useState(false);
   const setMeetPlan = useStore((s) => s.setMeetPlan);
   const [meet, setMeet] = useState<MeetChoice | null>(null);
+  // 3 missed visits in 90 days: pay in full for the next 60 days.
+  const fullOnly = useStore((s) => !!job && mustPayInFull(s.jobs.filter((x) => x.customerId === job.customerId && noShowCounts(x)).map((x) => x.noShow!.at), Date.now()));
 
   if (!job || !artisan) return <Screen title="Sleek Protect Pay">{<Txt>Not found.</Txt>}</Screen>;
   const va = virtualAccountFor(job.id);
@@ -41,7 +44,8 @@ export default function EscrowPayment() {
   const credit = creditFor(job);
   const creditFee = (job.fees ?? []).find((f) => f.credit && (f.status === 'held' || f.status === 'released'));
   const total = amountToFund(job);
-  const options = planOptions(job);
+  const allOptions = planOptions(job);
+  const options = fullOnly ? allOptions.filter((n) => n === 1) : allOptions;
   const nextMode = next === '1' && canPayNextPart(job);
   const due = nextDuePart(job);
   const split = splitParts(total, parts);
@@ -135,6 +139,12 @@ export default function EscrowPayment() {
             })}
           </Row>
         </Section>
+      ) : null}
+
+      {!nextMode && canFund(job) && fullOnly && allOptions.length > 1 ? (
+        <View style={{ marginTop: space.md }}>
+          <Banner tone="info" icon="wallet-outline" title="Pay in full for now" body="After 3 missed visits in 90 days, paying in parts is paused for 60 days." />
+        </View>
       ) : null}
 
       {!nextMode && canFund(job) && options.length > 1 ? (

@@ -1,4 +1,4 @@
-import { addressPoint, artisanArrivalView, codeInMessage, noShowReadyAt, arrivalStage, mustPayInFull, noShowCounts, canAppealNoShow, canCloseNoShow, checkDistance, makeDoorCode, newArrival, noShowSplit, validContact, weakCode } from '../arrival';
+import { addressPoint, artisanArrivalView, codeInMessage, noShowReadyAt, arrivalStage, mustPayInFull, noShowCounts, canAppealNoShow, canCloseNoShow, checkDistance, makeDoorCode, newArrival, noShowSplit, validContact, weakCode, noShowReleaseAt, noShowReleaseDue, noShowReversalDebit } from '../arrival';
 import type { Job } from '../types';
 
 const HOUR = 3_600_000;
@@ -104,5 +104,25 @@ describe('arrival check', () => {
     for (const t of ['₦14,829 is fine', 'price 148290', 'see you at 4pm', '1234']) expect(codeInMessage(j, t)).toBe(false);
     expect(codeInMessage({ ...j, arrival: { ...j.arrival, clearedAt: 'x' } }, '4829')).toBe(false);
     expect(codeInMessage({ ...j, status: 'in_progress' as const }, '4829')).toBe(false);
+  });
+});
+
+describe('no-show money held for the appeal window', () => {
+  const base = { at: '2026-12-01T10:00:00.000Z', waitedFrom: '2026-12-01T09:30:00.000Z', feeToArtisan: 5000, tripToArtisan: 2000, artisanNet: 5600, refunded: 18000 };
+  const payout = (status: 'held' | 'paid' | 'returned') => ({ amount: 5600, status, releaseAt: noShowReleaseAt(base.at), feeIds: [] });
+  it('is released 14 days after the no-show, never while an appeal is open', () => {
+    expect(noShowReleaseAt(base.at)).toBe('2026-12-15T10:00:00.000Z');
+    const due = Date.parse('2026-12-15T10:00:00.000Z');
+    expect(noShowReleaseDue({ noShow: { ...base, payout: payout('held') } }, due - 1)).toBe(false);
+    expect(noShowReleaseDue({ noShow: { ...base, payout: payout('held') } }, due)).toBe(true);
+    expect(noShowReleaseDue({ noShow: { ...base, payout: payout('held'), appeal: { text: 'x', evidence: [], at: base.at, status: 'open' } } }, due)).toBe(false);
+    expect(noShowReleaseDue({ noShow: { ...base, payout: payout('paid') } }, due)).toBe(false);
+    expect(noShowReleaseDue({ noShow: base }, due)).toBe(false); // old records were paid at once
+  });
+  it('a reversed appeal only takes back what was already paid out', () => {
+    expect(noShowReversalDebit({ ...base, payout: payout('held') })).toBe(0);
+    expect(noShowReversalDebit({ ...base, payout: payout('paid') })).toBe(5600);
+    expect(noShowReversalDebit(base)).toBe(5600);
+    expect(noShowReversalDebit({ ...base, artisanNet: 9600, payout: payout('held') })).toBe(4000); // a fee paid earlier, at price agreed
   });
 });

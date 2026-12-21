@@ -201,9 +201,16 @@ describe('Arrival check, no-shows and appeals (server)', () => {
     assert.equal(closed.body.noShow.tripToArtisan, 2_000);
     assert.equal(closed.body.noShow.refunded, 18_000);
     assert.deepEqual(h.gw.refunds.slice(refundsBefore).map((r) => r.amount), [18_000]);
-    const ledger = await h.deps.db.query<{ type: string; amount: string }>('SELECT type, amount FROM ledger WHERE job_id = $1', [id]);
-    assert.equal(Number(ledger.find((l) => l.type === 'cancellation_fee')!.amount), 1_600, 'trip after Sleek’s 20%');
-    assert.equal(closed.body.noShow.artisanNet, 1_600 + 1_600);
+    assert.equal(closed.body.noShow.artisanNet, 1_600 + 1_600, 'fee and trip after Sleek’s 20%');
+    // Held for the 14-day appeal window: nothing new in the artisan's earnings or Sleek's revenue yet.
+    // (The booking fee was already paid to the artisan when the price was agreed: only the trip is held.)
+    const p = closed.body.noShow.payout;
+    assert.equal(p.status, 'held');
+    assert.equal(p.amount, 1_600);
+    assert.equal(new Date(p.releaseAt).getTime() - new Date(closed.body.noShow.at).getTime(), 14 * 86_400_000);
+    const types = (await h.deps.db.query<{ type: string }>('SELECT type FROM ledger WHERE job_id = $1', [id])).map((l) => l.type);
+    assert.deepEqual(types, ['fee_release'], 'no trip money in earnings yet');
+    assert.equal(await h.deps.db.one('SELECT 1 FROM ledger_lines WHERE source_id = $1', [`${id}:no_show`]), undefined, 'not in Sleek’s revenue yet');
 
     // Appeal: the customer only, once, with a real explanation.
     assert.equal((await h.call('POST', `/v1/jobs/${id}/no-show/appeal`, tunde, { text: 'I was home the whole time, honestly.' })).status, 403);
@@ -214,14 +221,51 @@ describe('Arrival check, no-shows and appeals (server)', () => {
     assert.equal(ap.body.noShow.appeal.status, 'open');
     assert.equal((await h.call('POST', `/v1/jobs/${id}/no-show/appeal`, cust, { text: 'Appealing again because I really want to.' })).body.error.code, 'already_appealed');
     assert.equal((await h.call('GET', '/v1/admin/no-show-appeals', admin)).body[0].id, id);
+    // 15 days later the appeal is still open: the money keeps waiting for Sleek's decision.
+    const t0 = h.clock.t;
+    h.clock.t = t0 + 15 * 86_400_000;
+    assert.ok(!((await sweep(h.deps)) as any).noShowPaid.includes(id));
+    h.clock.t = t0;
     const before = h.gw.refunds.length;
     const dec = await h.call('POST', `/v1/admin/jobs/${id}/no-show-appeal`, admin, { decision: 'reversed', note: 'Call log shows two calls from the artisan unanswered; bell broken.' });
     assert.equal(dec.status, 200, JSON.stringify(dec.body));
     assert.equal(dec.body.noShow.appeal.returned, 4_000);
     assert.deepEqual(h.gw.refunds.slice(before).map((r) => r.amount).sort(), [2_000, 2_000], 'trip and fee back to their own payments');
     const rev = await h.deps.db.one<{ amount: string }>("SELECT amount FROM ledger WHERE job_id = $1 AND type = 'no_show_reversal'", [id]);
-    assert.equal(Number(rev!.amount), -3_200);
+    assert.equal(Number(rev!.amount), -1_600, 'only the fee already paid out comes back from earnings; the held trip goes straight back');
+    const after = await h.call('GET', `/v1/jobs/${id}`, cust);
+    assert.equal(after.body.noShow.payout.status, 'returned');
     assert.equal((await h.call('POST', `/v1/admin/jobs/${id}/no-show-appeal`, admin, { decision: 'upheld', note: 'Trying to decide a second time here.' })).body.error.code, 'already_decided');
+  });
+
+  it('held no-show money is paid by the scheduler after 14 days, once, and at once when an appeal fails', async () => {
+    // Two closed no-show jobs for another customer (copies of an existing job).
+    const mine = (await h.call('GET', '/v1/me', cust)).body;
+    const other = await h.deps.db.one<{ id: string }>("SELECT id FROM users WHERE role = 'customer' AND id <> $1 LIMIT 1", [mine.id ?? mine.user?.id]);
+    const rows = [{ id: 'job_held_a' }, { id: 'job_held_b' }];
+    for (const r of rows) {
+      await h.deps.db.query(
+        "INSERT INTO jobs (id, customer_id, artisan_id, status, window_start, window_end, data) SELECT $1, $2, artisan_id, 'cancelled', window_start, window_end, data || jsonb_build_object('id', $1::text, 'customerId', $2::text, 'status', 'cancelled') FROM jobs WHERE NOT (data ? 'noShow') LIMIT 1",
+        [r.id, other!.id],
+      );
+    }
+    const at = new Date(h.clock.t - 15 * 86_400_000).toISOString();
+    const rec = (appeal?: object) => ({ at, waitedFrom: at, feeToArtisan: 0, tripToArtisan: 2_000, artisanNet: 1_600, refunded: 18_000, payout: { amount: 1_600, status: 'held', releaseAt: new Date(h.clock.t - 86_400_000).toISOString(), feeIds: [] }, ...(appeal ? { appeal } : {}) });
+    const [a, b] = rows;
+    await h.deps.db.query("UPDATE jobs SET data = jsonb_set(data, '{noShow}', $2::jsonb) WHERE id = $1", [a.id, JSON.stringify(rec())]);
+    await h.deps.db.query("UPDATE jobs SET data = jsonb_set(data, '{noShow}', $2::jsonb) WHERE id = $1", [b.id, JSON.stringify(rec({ text: 'I was home all day long.', evidence: [], at, status: 'open' }))]);
+    const paid = async (id: string) => (await h.deps.db.query<{ amount: string }>("SELECT amount FROM ledger WHERE job_id = $1 AND type = 'no_show_payout'", [id])).map((r) => Number(r.amount));
+    const sw = (await sweep(h.deps)) as any;
+    assert.deepEqual(sw.noShowPaid, [a.id]);
+    assert.deepEqual(await paid(a.id), [1_600]);
+    assert.ok(await h.deps.db.one('SELECT 1 FROM ledger_lines WHERE source_id = $1', [`${a.id}:no_show`]), 'now in Sleek’s revenue');
+    assert.deepEqual(((await sweep(h.deps)) as any).noShowPaid, [], 'only once');
+    assert.deepEqual(await paid(b.id), [], 'an open appeal waits');
+    const admin = h.token('adm_sleek', 'admin');
+    const dec = await h.call('POST', `/v1/admin/jobs/${b.id}/no-show-appeal`, admin, { decision: 'upheld', note: 'The check-in and selfie show the artisan waited at the gate.' });
+    assert.equal(dec.status, 200, JSON.stringify(dec.body));
+    assert.deepEqual(await paid(b.id), [1_600]);
+    assert.equal(dec.body.noShow.payout.status, 'paid');
   });
 
   it('3 no-shows in 90 days: the customer must pay in full for 60 days', async () => {

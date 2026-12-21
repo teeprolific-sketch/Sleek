@@ -36,8 +36,8 @@ export default function NoShow() {
     showMessage('Appeal sent', 'Sleek checks everything and tells you the decision in the app.');
   };
   const events: [string, string][] = [
-    a?.arrivedAt ? [`${first} checked in at your address`, `${day(a.arrivedAt)} ${time(a.arrivedAt)}${a.location?.distanceKm != null ? ` · ${Math.round(a.location.distanceKm * 1000)} m away` : ''}`] : null,
-    a?.selfie ? ['Selfie matched their verified ID', `${Math.round(a.selfie.score * 100)}% · ${time(a.selfie.at)}`] : null,
+    a?.arrivedAt ? [isCustomer ? `${first} checked in at your address` : 'You checked in at the address', `${day(a.arrivedAt)} ${time(a.arrivedAt)}${a.location?.distanceKm != null ? ` · ${Math.round(a.location.distanceKm * 1000)} m away` : ''}`] : null,
+    a?.selfie ? [isCustomer ? 'Selfie matched their verified ID' : 'Your selfie matched your verified ID', `${Math.round(a.selfie.score * 100)}% · ${time(a.selfie.at)}`] : null,
     ['Reported nobody at the door', time(n.waitedFrom)],
     [`Waited ${NO_SHOW_WAIT_MIN} minutes, then closed`, time(n.at)],
   ].filter(Boolean) as [string, string][];
@@ -67,6 +67,15 @@ export default function NoShow() {
           {n.feeToArtisan ? <KeyValue k={`Fee to ${first}`} v={naira(n.feeToArtisan)} /> : null}
           <KeyValue k="Trip (10% of the job price)" v={naira(n.tripToArtisan)} />
           <KeyValue k={isCustomer ? 'Refunded to you' : 'Refunded to the customer'} v={naira(n.refunded)} strong />
+          {n.payout ? (
+            <Txt v="small" muted style={{ marginTop: space.sm }}>
+              {n.payout.status === 'held'
+                ? `${isCustomer ? `${first}’s ` : 'Your '}${n.payout.feeIds.length ? 'fee and trip payment stay' : 'trip payment stays'} in Sleek Protect Pay until ${day(n.payout.releaseAt)}${isCustomer ? ', while you can appeal.' : `, while the customer can appeal. Then ${naira(n.payout.amount)} comes to your earnings.`}`
+                : n.payout.status === 'returned'
+                  ? 'The fee and trip went back to the customer after the appeal.'
+                  : `Paid to ${isCustomer ? first : 'you'} on ${day(n.payout.paidAt ?? n.payout.releaseAt)}.`}
+            </Txt>
+          ) : null}
         </Card>
       </Section>
 

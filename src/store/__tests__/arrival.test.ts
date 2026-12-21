@@ -128,6 +128,10 @@ describe('arrival check: door code, selfie, support alerts, no-show and appeal',
     expect(n.tripToArtisan).toBe(Math.min(held, Math.round(price * 0.1)));
     expect(n.refunded).toBe(held - n.tripToArtisan);
     expect(job(j.id).fees![0].status).toBe('released');
+    // The money is held for the 14-day appeal window: nothing in the artisan's earnings yet.
+    expect(n.payout).toMatchObject({ status: 'held', amount: n.artisanNet, feeIds: ['fee_t'] });
+    expect(new Date(n.payout!.releaseAt).getTime() - new Date(n.at).getTime()).toBe(14 * 86_400_000);
+    expect(S().ledger.filter((l) => l.jobId === j.id)).toHaveLength(0);
     // The customer appeals.
     as('customer', j.customerId);
     expect(S().appealNoShow(j.id, 'too short', []).ok).toBe(false);
@@ -138,7 +142,29 @@ describe('arrival check: door code, selfie, support alerts, no-show and appeal',
     expect(S().adminDecideNoShowAppeal(j.id, 'reversed', 'The gateman’s log shows nobody came to the gate.').ok).toBe(true);
     setAdminActor(null as never);
     expect(job(j.id).noShow!.appeal!.returned).toBe(n.feeToArtisan + n.tripToArtisan);
-    const rev = S().ledger.find((l) => l.jobId === j.id && l.type === 'no_show_reversal')!;
-    expect(rev.amount).toBe(-n.artisanNet);
+    // Nothing was paid out, so nothing comes out of the artisan's earnings: the held money goes back.
+    expect(S().ledger.filter((l) => l.jobId === j.id)).toHaveLength(0);
+    expect(job(j.id).noShow!.payout!.status).toBe('returned');
+    S().tick(Date.now() + 15 * 86_400_000);
+    expect(S().ledger.filter((l) => l.jobId === j.id)).toHaveLength(0);
+  });
+
+  it('held no-show money: paid after 14 days, waits while an appeal is open, paid at once when the appeal fails', () => {
+    const src = S().jobs.find((x) => x.status === 'cancelled')!;
+    const at = new Date(Date.now() - 15 * 86_400_000).toISOString();
+    const held = (id: string) => ({ ...src, id, noShow: { at, waitedFrom: at, feeToArtisan: 5_000, tripToArtisan: 2_000, artisanNet: 5_600, refunded: 18_000, payout: { amount: 5_600, status: 'held' as const, releaseAt: new Date(Date.now() - 86_400_000).toISOString(), feeIds: [] } } });
+    useStore.setState((s) => ({ jobs: [held('job_ns_a'), { ...held('job_ns_b'), noShow: { ...held('job_ns_b').noShow, appeal: { text: 'I was home all day.', evidence: [], at, status: 'open' as const } } }, ...s.jobs] }));
+    const paid = (id: string) => S().ledger.filter((l) => l.jobId === id && l.type === 'no_show_payout').reduce((t, l) => t + l.amount, 0);
+    S().tick();
+    expect(paid('job_ns_a')).toBe(5_600);
+    expect(job('job_ns_a').noShow!.payout!.status).toBe('paid');
+    S().tick();
+    expect(paid('job_ns_a')).toBe(5_600); // only once
+    expect(paid('job_ns_b')).toBe(0); // the appeal is still open
+    setAdminActor({ id: 'adm_test', name: 'Test Support' } as never);
+    expect(S().adminDecideNoShowAppeal('job_ns_b', 'upheld', 'The check-in and selfie show the artisan waited at the gate.').ok).toBe(true);
+    setAdminActor(null as never);
+    expect(paid('job_ns_b')).toBe(5_600);
+    expect(S().ledger.some((l) => l.jobId === 'job_ns_b' && l.type === 'no_show_reversal')).toBe(false);
   });
 });

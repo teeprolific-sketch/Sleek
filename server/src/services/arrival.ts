@@ -17,7 +17,8 @@ import { newId } from '../ids';
 import { adminIds, audit, getArtisan, getJob, notify, saveJob, systemMessage } from '../repo';
 import * as Big from './bigJobs';
 import { claimMedia, issueRefund, jobView } from './jobs';
-import { recordLine } from './money';
+import { FEE_LINE } from '../../../src/domain/fees';
+import { previewLine, recordLine } from './money';
 
 type Effect = () => Promise<void>;
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
@@ -296,30 +297,32 @@ export async function closeNoShow(deps: Deps, s: Session, jobId: string) {
     const at = iso(deps);
     const price = job.pricePool.locked?.amount ?? 0;
     const held = job.escrow.state === 'held' ? job.escrow.amount : 0;
-    // Every fee goes to the artisan in full (releaseFeeInTx saves the job and writes the ledger).
-    for (const f of [...(job.fees ?? [])]) if (f.status === 'held') await Big.releaseFeeInTx(deps, c, job, f.id, 'customer no-show');
+    // Every fee goes to the artisan in full, held with the trip payment for the 14-day appeal window:
+    // nothing reaches their earnings (or Sleek's revenue report) until releaseNoShowInTx.
+    const heldFeeIds = (job.fees ?? []).filter((f) => f.status === 'held').map((f) => f.id);
+    for (const id of heldFeeIds) await Big.releaseFeeInTx(deps, c, job, id, 'customer no-show', true);
     const released = (job.fees ?? []).filter((f) => f.status === 'released');
     const feeGross = released.reduce((t, f) => t + f.amount, 0);
     const feeNet = released.reduce((t, f) => t + (f.toArtisan ?? 0), 0);
+    const heldFeeNet = released.filter((f) => heldFeeIds.includes(f.id)).reduce((t, f) => t + (f.toArtisan ?? 0), 0);
     const sp = A.noShowSplit(price, held, feeGross);
-    const split = await recordLine(deps, c, { sourceType: 'job', sourceId: `${job.id}:no_show`, lineType: 'cancellation_fee', grossNaira: sp.trip, payeeId: job.artisanId });
+    const split = await previewLine(deps, c, 'cancellation_fee', sp.trip);
     const tripNet = split ? split.artisanShare / 100 : 0;
     const tripCommission = split ? split.sleekCommission / 100 : 0;
     if (job.escrow.state === 'held') job.escrow = { ...job.escrow, state: sp.trip > 0 ? 'partially_refunded' : 'refunded', refundedToCustomer: sp.refund, releasedToArtisan: tripNet, commission: tripCommission, releasedAt: at };
     Big.settleHeldPart(job, 'refunded', at);
     job.status = 'cancelled';
     job.cancellation = { by: 'customer', reason: 'Nobody at the door: customer no-show', at, refundAmount: sp.refund, artisanCompensation: sp.trip };
-    job.noShow = { at, waitedFrom: job.arrival!.nobodyAt!, feeToArtisan: feeGross, tripToArtisan: sp.trip, artisanNet: feeNet + tripNet, refunded: sp.refund };
+    job.noShow = { at, waitedFrom: job.arrival!.nobodyAt!, feeToArtisan: feeGross, tripToArtisan: sp.trip, artisanNet: feeNet + tripNet, refunded: sp.refund, payout: { amount: heldFeeNet + tripNet, status: 'held', releaseAt: A.noShowReleaseAt(at), feeIds: heldFeeIds } };
     tl(deps, job, `Closed as a customer no-show after a ${A.NO_SHOW_WAIT_MIN}-minute wait`, 'artisan');
     await saveJob(deps, job, c);
     await deps.db.query('DELETE FROM job_live_location WHERE job_id = $1', [jobId], c);
-    if (tripNet > 0) await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'cancellation_fee', $4, $5)", [newId('led'), job.artisanId, job.id, tripNet, `No-show trip payment: ${job.title}`], c);
     const chargeRef = job.escrow.paymentRef;
     if (chargeRef && sp.refund > 0) effects.push(() => issueRefund(deps, chargeRef, sp.refund, job.id, 'Customer no-show'));
     const who = whoComes(await getArtisan(deps, job.artisanId, c), job);
-    await systemMessage(deps, jobId, `Nobody came to the door, so this is a customer no-show. ${feeGross ? `The ${naira(feeGross)} fee goes to ${who}` : 'Nothing was paid in fees'}${sp.trip ? `, plus ${naira(sp.trip)} for the trip` : ''}.${sp.refund ? ` ${naira(sp.refund)} is refunded to the customer.` : ''} The customer can appeal within ${A.NO_SHOW_APPEAL_DAYS} days.`, c);
+    await systemMessage(deps, jobId, `Nobody came to the door, so this is a customer no-show. ${feeGross ? `The ${naira(feeGross)} fee goes to ${who}` : 'Nothing was paid in fees'}${sp.trip ? `, plus ${naira(sp.trip)} for the trip` : ''}.${sp.refund ? ` ${naira(sp.refund)} is refunded to the customer.` : ''} It stays in Sleek Protect Pay for ${A.NO_SHOW_HOLD_DAYS} days, while the customer can appeal, then it’s paid to ${who}.`, c);
     await notify(deps, job.customerId, 'Marked as a no-show', `${who} waited ${A.NO_SHOW_WAIT_MIN} minutes at your door.${sp.refund ? ` ${naira(sp.refund)} is on its way back to you.` : ''} Think this is wrong? Appeal within ${A.NO_SHOW_APPEAL_DAYS} days.`, `/no-show/${jobId}`, c, 'payments');
-    await notify(deps, job.artisanId, 'No-show closed', `${naira(feeNet + tripNet)} for “${job.title}” is in your earnings. The customer has ${A.NO_SHOW_APPEAL_DAYS} days to appeal.`, '/earnings', c, 'payments');
+    await notify(deps, job.artisanId, 'No-show closed', `${naira(heldFeeNet + tripNet)} for “${job.title}” is protected in Sleek Protect Pay and comes to your earnings on ${new Date(job.noShow.payout!.releaseAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' })}, once the customer’s ${A.NO_SHOW_APPEAL_DAYS} days to appeal are over.`, '/earnings', c, 'payments');
     await audit(deps, s.userId, 'job.no_show', job.id, { trip: sp.trip, refund: sp.refund, fees: feeGross }, c);
     return jobView(job, s);
   });
@@ -392,11 +395,14 @@ export async function decideNoShowAppeal(deps: Deps, s: Session, jobId: string, 
     if (!n || !ap) throw notFound('No appeal on this job.');
     if (ap.status !== 'open') throw ruleViolation('This appeal is already decided.', 'already_decided');
     const returned = decision === 'reversed' ? n.feeToArtisan + n.tripToArtisan : 0;
-    job.noShow = { ...n, appeal: { ...ap, status: decision, decidedAt: iso(deps), by: s.userId, note: note.trim(), returned } };
+    // Held money goes straight back; only what was already paid to the artisan comes out of their earnings.
+    const debit = decision === 'reversed' ? A.noShowReversalDebit(n) : 0;
+    const payout = n.payout && decision === 'reversed' && n.payout.status === 'held' ? { ...n.payout, status: 'returned' as const } : n.payout;
+    job.noShow = { ...n, payout, appeal: { ...ap, status: decision, decidedAt: iso(deps), by: s.userId, note: note.trim(), returned } };
     tl(deps, job, decision === 'reversed' ? `Sleek upheld the customer’s appeal: ${naira(returned)} returned` : 'Sleek kept the no-show decision', 'admin');
     await saveJob(deps, job, c);
     if (decision === 'reversed') {
-      if (n.artisanNet > 0) await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'no_show_reversal', $4, $5)", [newId('led'), job.artisanId, job.id, -n.artisanNet, `No-show appeal upheld: ${job.title}`], c);
+      if (debit > 0) await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'no_show_reversal', $4, $5)", [newId('led'), job.artisanId, job.id, -debit, `No-show appeal upheld: ${job.title}`], c);
       // Money back to where it came from: the trip from the job payment, each fee from its own payment.
       const chargeRef = job.escrow.paymentRef;
       if (chargeRef && n.tripToArtisan > 0) effects.push(() => issueRefund(deps, chargeRef, n.tripToArtisan, job.id, 'No-show appeal upheld'));
@@ -405,8 +411,9 @@ export async function decideNoShowAppeal(deps: Deps, s: Session, jobId: string, 
         effects.push(() => issueRefund(deps, ref, f.amount, job.id, 'No-show appeal upheld'));
       }
       await notify(deps, job.customerId, 'Appeal upheld', `${naira(returned)} is on its way back to you. ${note.trim()}`, `/no-show/${jobId}`, c, 'payments');
-      await notify(deps, job.artisanId, 'No-show reversed', `Sleek upheld the customer’s appeal on “${job.title}”, so ${naira(n.artisanNet)} comes back out of your earnings. ${note.trim()}`, `/job/${jobId}`, c, 'payments');
+      await notify(deps, job.artisanId, 'No-show reversed', `Sleek upheld the customer’s appeal on “${job.title}”. ${debit > 0 ? `${naira(debit)} comes back out of your earnings.` : 'The money that was on hold goes back to the customer.'} ${note.trim()}`, `/job/${jobId}`, c, 'payments');
     } else {
+      await releaseNoShowInTx(deps, c, job, 'appeal not upheld');
       await notify(deps, job.customerId, 'Appeal not upheld', `The no-show on “${job.title}” stands. ${note.trim()}`, `/no-show/${jobId}`, c);
       await notify(deps, job.artisanId, 'No-show confirmed', `Sleek checked the proof and the no-show on “${job.title}” stands.`, `/job/${jobId}`, c);
     }
@@ -432,6 +439,43 @@ export async function customerMustPayInFull(deps: Deps, customerId: string, c?: 
     c,
   );
   return A.mustPayInFull(rows.filter((r) => r.status !== 'reversed').map((r) => r.at), deps.now());
+}
+
+/**
+ * Held no-show money goes to the artisan: the revenue lines are written now (not at close), then one
+ * earnings entry. Saves the job.
+ */
+export async function releaseNoShowInTx(deps: Deps, c: PoolClient, job: Job, why: string) {
+  const n = job.noShow;
+  const p = n?.payout;
+  if (!n || !p || p.status !== 'held') return;
+  for (const f of job.fees ?? []) {
+    if (p.feeIds.includes(f.id)) await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: FEE_LINE[f.type], grossNaira: f.amount, payeeId: job.artisanId });
+  }
+  await recordLine(deps, c, { sourceType: 'job', sourceId: `${job.id}:no_show`, lineType: 'cancellation_fee', grossNaira: n.tripToArtisan, payeeId: job.artisanId });
+  if (p.amount > 0) await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'no_show_payout', $4, $5)", [newId('led'), job.artisanId, job.id, p.amount, `No-show payment: ${job.title}`], c);
+  job.noShow = { ...n, payout: { ...p, status: 'paid', paidAt: iso(deps) } };
+  tl(deps, job, `No-show payment released to the artisan (${why})`, 'system');
+  await saveJob(deps, job, c);
+  await notify(deps, job.artisanId, 'No-show payment released', `${naira(p.amount)} for “${job.title}” is in your earnings.`, '/earnings', c, 'payments');
+}
+
+/** Scheduler: pay out held no-show money once the 14-day appeal window is over (never while an appeal is open). */
+export async function releaseHeldNoShows(deps: Deps): Promise<string[]> {
+  const rows = await deps.db.query<{ id: string }>(
+    "SELECT id FROM jobs WHERE data->'noShow'->'payout'->>'status' = 'held' AND (data->'noShow'->'payout'->>'releaseAt')::timestamptz <= $1 AND COALESCE(data->'noShow'->'appeal'->>'status', '') <> 'open'",
+    [new Date(deps.now()).toISOString()],
+  );
+  const ids: string[] = [];
+  for (const r of rows) {
+    await deps.db.tx(async (c) => {
+      const job = await getJob(deps, r.id, c, true);
+      if (!A.noShowReleaseDue(job, deps.now())) return;
+      await releaseNoShowInTx(deps, c, job, `${A.NO_SHOW_HOLD_DAYS}-day appeal window over`);
+      ids.push(job.id);
+    });
+  }
+  return ids;
 }
 
 /** Scheduler: tell the artisan once the 30-minute wait is over. */

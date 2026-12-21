@@ -20,7 +20,7 @@ import type { Deps } from '../context';
 import { badRequest, forbidden, notFound, ruleViolation } from '../errors';
 import { newId } from '../ids';
 import { audit, capacityJobs, getArtisan, getJob, insertMessage, notify, saveJob, saveUser, systemMessage } from '../repo';
-import { commissionRate, recordLine } from './money';
+import { commissionRate, previewLine, recordLine } from './money';
 
 const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
@@ -157,15 +157,17 @@ export async function onFeePaid(deps: Deps, c: PoolClient, reference: string, jo
 }
 
 /** Release a held fee to the artisan (minus Sleek's commission). Mutates and saves the job. */
-export async function releaseFeeInTx(deps: Deps, c: PoolClient, job: Job, feeId: string, why: string) {
+/** `hold`: the fee goes to the artisan but stays protected (no-show appeal window): no ledger or revenue line yet. */
+export async function releaseFeeInTx(deps: Deps, c: PoolClient, job: Job, feeId: string, why: string, hold = false) {
   const f = job.fees?.find((x) => x.id === feeId);
   if (!f || f.status !== 'held') return;
-  const split = await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: FEE_LINE[f.type], grossNaira: f.amount, payeeId: job.artisanId });
+  const split = hold ? await previewLine(deps, c, FEE_LINE[f.type], f.amount) : await recordLine(deps, c, { sourceType: 'job', sourceId: job.id, lineType: FEE_LINE[f.type], grossNaira: f.amount, payeeId: job.artisanId });
   const toArtisan = split ? split.artisanShare / 100 : f.amount;
   const commission = split ? split.sleekCommission / 100 : 0;
   job.fees = job.fees!.map((x) => (x.id === feeId ? { ...x, status: 'released', releasedAt: iso(deps), toArtisan, commission } : x));
-  addTimeline(deps, job, `${FEE_LABEL[f.type]} released to the artisan (${why})`, 'system');
+  addTimeline(deps, job, `${FEE_LABEL[f.type]} ${hold ? 'kept for the artisan' : 'released to the artisan'} (${why})`, 'system');
   await saveJob(deps, job, c);
+  if (hold) return;
   await deps.db.query("INSERT INTO ledger (id, artisan_id, job_id, type, amount, note) VALUES ($1, $2, $3, 'fee_release', $4, $5) ON CONFLICT DO NOTHING", [newId('led'), job.artisanId, job.id, toArtisan, `${FEE_LABEL[f.type]}: ${job.title}`], c);
   await notify(deps, job.artisanId, `${FEE_LABEL[f.type]} released`, `${naira(toArtisan)} for “${job.title}” is in your earnings.`, '/earnings', c);
 }

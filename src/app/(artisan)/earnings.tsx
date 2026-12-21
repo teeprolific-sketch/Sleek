@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Stat, Txt } from '../../components/ui';
+import { heldNoShows } from '../../domain/arrival';
 import { COMMISSION_RATE, TRUSTED_COMMISSION_RATE } from '../../domain/escrow';
 import { describeSchedule } from '../../domain/payouts';
 import { isTrusted } from '../../domain/trust';
@@ -48,7 +49,8 @@ export default function Earnings() {
   const pending = held.reduce((s, j) => s + j.escrow.amount, 0);
   const awaitingApproval = mine.filter((j) => j.status === 'proof_submitted').reduce((s, j) => s + j.escrow.amount, 0);
   const totalEarned = ledger.filter((l) => l.amount > 0 && l.type !== 'payout_reversal').reduce((s, l) => s + l.amount, 0);
-  const commission = mine.reduce((s, j) => s + (j.escrow.commission ?? 0), 0);
+  // No commission on no-show money still on hold, or returned to the customer after an appeal.
+  const commission = mine.filter((j) => j.noShow?.payout?.status !== 'held' && j.noShow?.payout?.status !== 'returned').reduce((s, j) => s + (j.escrow.commission ?? 0), 0);
   const tips = ledger.filter((l) => l.type === 'tip').reduce((s, l) => s + l.amount, 0);
   const referral = ledger.filter((l) => l.type === 'referral_bonus').reduce((s, l) => s + l.amount, 0);
   const paidOut = payouts.filter((p) => p.status !== 'failed').reduce((s, p) => s + p.amount, 0);
@@ -59,6 +61,8 @@ export default function Earnings() {
     .filter((j) => j.status === 'proof_submitted' && j.proof?.autoReleaseAt)
     .sort((a, b) => a.proof!.autoReleaseAt.localeCompare(b.proof!.autoReleaseAt))[0];
   const lastPayout = payouts[0];
+  const noShowHeld = heldNoShows(jobs, me.id);
+  const noShowHeldTotal = noShowHeld.reduce((t, j) => t + j.noShow!.payout!.amount, 0);
   const shown = ledger.filter((l) => (filter === 'all' ? true : filter === 'in' ? l.amount > 0 : l.amount < 0));
 
   const withdraw = async () => {
@@ -89,16 +93,17 @@ export default function Earnings() {
           {(
             [
               ['lock-closed-outline', 'In Sleek Protect Pay', naira(net(pending)), held.length ? `${held.length} job${held.length === 1 ? '' : 's'}. Released when the customer approves${nextRelease ? `, or automatically by ${day(nextRelease.proof!.autoReleaseAt)} ${time(nextRelease.proof!.autoReleaseAt)} for “${nextRelease.title}”` : ''}.` : 'Nothing in Sleek Protect Pay right now.', c.warning],
+              ...(noShowHeld.length ? ([['time-outline', 'No-show money on hold', naira(noShowHeldTotal), `Yours on ${day(noShowHeld[0].noShow!.payout!.releaseAt)}${noShowHeld.length > 1 ? ` (first of ${noShowHeld.length})` : ''}, after the customer’s 14 days to appeal. Comes back only if they win.`, c.warning]] as const) : []),
               ['wallet-outline', 'Available to withdraw', naira(balance), 'Yours now. Withdraw any time, or let your payout schedule send it.', c.success],
               ['arrow-down-circle-outline', 'Paid to your bank', naira(paidOut), lastPayout ? `Last payout ${naira(lastPayout.amount)} on ${day(lastPayout.requestedAt)}: ${lastPayout.status === 'paid' ? 'arrived' : lastPayout.status === 'failed' ? 'failed, the money is back in your balance' : 'on its way'}.` : 'Payouts usually arrive within minutes. Some banks take up to a few hours.', c.primary],
             ] as const
-          ).map(([icon, title, value, note, color], i) => (
+          ).map(([icon, title, value, note, color], i, all) => (
             <Row key={title} gap={space.md} style={{ alignItems: 'flex-start' }}>
               <View style={{ alignItems: 'center' }}>
                 <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name={icon} size={18} color={color} />
                 </View>
-                {i < 2 ? <View style={{ width: 2, height: 22, backgroundColor: c.border, marginTop: 4 }} /> : null}
+                {i < all.length - 1 ? <View style={{ width: 2, height: 22, backgroundColor: c.border, marginTop: 4 }} /> : null}
               </View>
               <View style={{ flex: 1 }}>
                 <Row style={{ justifyContent: 'space-between' }}>

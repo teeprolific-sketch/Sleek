@@ -31,8 +31,8 @@ A secure 4-digit door code is made when the job is funded. The artisan's copy of
 - `POST …/arrival/selfie` (artisan): an `arrival_selfie` upload taken in the last 10 minutes, checked for a live person and matched to the verified ID (the assigned worker's on team jobs). 2 failures block the start and alert Sleek support.
 - `POST …/arrival/code` (artisan): 4 wrong codes block the start and alert support; wrong tries are saved before the error is returned. `POST …/arrival/confirm` (customer): `{ itsThem }` for a remote start, or "that's not them".
 - `POST /v1/jobs/:id/start` refuses with `arrival_required` until the check is cleared.
-- Nobody at the door: `POST …/arrival/nobody-here`, wait 30 minutes, then `POST /v1/jobs/:id/no-show`: every fee goes to the artisan, plus 10% of the job price for the trip; the rest is refunded. The customer can `POST …/no-show/appeal` within 14 days.
-- Support: `POST /v1/admin/jobs/:id/arrival` (`let_start` or `new_code`), `GET /v1/admin/no-show-appeals`, `POST /v1/admin/jobs/:id/no-show-appeal` (`upheld` keeps it; `reversed` returns the fee and trip to their own payments and takes the artisan's share back from their earnings).
+- Nobody at the door: `POST …/arrival/nobody-here`, wait 30 minutes, then `POST /v1/jobs/:id/no-show`: every fee goes to the artisan, plus 10% of the job price for the trip; the rest is refunded. That money stays held for the 14-day appeal window (`noShow.payout`), with no earnings entry or revenue line until the scheduler pays it out on day 14 (never while an appeal is open). The customer can `POST …/no-show/appeal` within 14 days.
+- Support: `POST /v1/admin/jobs/:id/arrival` (`let_start` or `new_code`), `GET /v1/admin/no-show-appeals`, `POST /v1/admin/jobs/:id/no-show-appeal` (`upheld` keeps it and pays the held money out at once; `reversed` returns the fee and trip to their own payments and only takes back from earnings what was already paid out).
 - 3 no-shows in 90 days: the customer must pay the full price (not in parts) for the next 60 days.
 
 ## Age rules (same as the app, from `src/domain/age.ts`)
@@ -51,6 +51,7 @@ A secure 4-digit door code is made when the job is funded. The artisan's copy of
 - Cancel `price_agreed` jobs that weren't paid within 24h
 - Expire Ugent confirmation requests after 30 minutes
 - Tell the artisan when the 30-minute no-show wait at an unanswered door is over
+- Pay held no-show money to the artisan once the 14-day appeal window is over (never while an appeal is open)
 - Auto-suspend users with 5+ blocked off-app attempts in 30 days
 
 ## Providers

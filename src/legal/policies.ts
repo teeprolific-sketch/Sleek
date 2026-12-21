@@ -13,7 +13,7 @@
 
 import { TERMS_SECTIONS } from './terms';
 
-export const POLICY_VERSION = '2026-12-20b';
+export const POLICY_VERSION = '2026-12-21';
 
 export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -253,7 +253,7 @@ function cancellations(who: Who): PolicySection {
       'Job price in Sleek Protect Pay, customer cancels less than 24 hours before the start: 90% is refunded and 10% goes to the artisan for the time they reserved.',
       'Artisan cancels a job that is already paid: the customer gets a full refund of the job price and any unused inspection or consultancy fee, and the artisan gets 1 strike.',
       'After the work has started, a job can only be stopped by agreement (a split) or through a dispute.',
-      'Customer no-show: the artisan arrives in the window, checks in at the door in the app (location and a selfie matched to their verified ID), reports that nobody is there, and waits 30 minutes (counted from the booked start time if they arrived early). If nobody comes, it counts as a customer no-show: the whole booking or inspection fee goes to the artisan, 10% of the job price goes to the artisan for the trip, and the rest is refunded. The customer can appeal within 14 days; Sleek decides on the proof: the check-in time, location and selfie, the chat and the job’s timeline. If the appeal is upheld, the fee and trip payment are returned to the customer.',
+      'Customer no-show: the artisan arrives in the window, checks in at the door in the app (location and a selfie matched to their verified ID), reports that nobody is there, and waits 30 minutes (counted from the booked start time if they arrived early). If nobody comes, it counts as a customer no-show: the whole booking or inspection fee goes to the artisan, 10% of the job price goes to the artisan for the trip, and the rest is refunded. The customer can appeal within 14 days; Sleek decides on the proof: the check-in time, location and selfie, the chat and the job’s timeline. The fee and trip payment stay in Sleek Protect Pay for those 14 days: they are paid to the artisan when the 14 days end with no appeal, or as soon as Sleek turns an appeal down. If the appeal is upheld, they are returned to the customer.',
       'Artisan no-show (more than 60 minutes late without agreement, or not arriving): the customer is refunded in full, including all fees, the artisan pays a ₦2,000 no-show penalty from their earnings, and gets 1 strike.',
       you
         ? 'Cancellations are free for both sides when the cause is outside anyone’s control (see “Other situations”), as long as you tell the other side in the app as early as you can.'

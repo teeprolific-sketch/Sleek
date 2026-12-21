@@ -30,6 +30,13 @@ export async function commissionRate(deps: Deps, c?: PoolClient): Promise<number
   return (await moneyConfig(deps, c)).commissionBps / 10_000;
 }
 
+/** The split a line would have, without writing it (for money that is still held). */
+export async function previewLine(deps: Deps, c: PoolClient, lineType: LineType, grossNaira: number): Promise<LineSplit | null> {
+  if (!(grossNaira > 0)) return null;
+  const cfg = await moneyConfig(deps, c);
+  return splitLine(lineType, toKobo(grossNaira), cfg.commissionBps, cfg.reserveBps);
+}
+
 /** Write one transaction line. Idempotent per (source, line type, payee). */
 export async function recordLine(
   deps: Deps,

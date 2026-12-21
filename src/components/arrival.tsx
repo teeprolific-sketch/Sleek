@@ -264,6 +264,8 @@ export function NoShowCard({ job, party }: { job: Job; party: 'customer' | 'arti
           : ap.status === 'reversed'
             ? `Sleek upheld the customer’s appeal. ${ap.note ?? ''}`
             : 'Sleek checked the proof: the no-show stands.'
-        : `${naira(n.artisanNet)} is in your earnings. The customer can appeal within ${NO_SHOW_APPEAL_DAYS} days.`;
+        : n.payout?.status === 'held'
+          ? `${naira(n.payout.amount)} is protected in Sleek Protect Pay. It comes to your earnings on ${day(n.payout.releaseAt)}, unless the customer wins an appeal.`
+          : `${naira(n.payout?.amount ?? n.artisanNet)} is in your earnings.`;
   return <Banner tone={ap?.status === 'reversed' ? 'success' : 'warning'} icon="hourglass-outline" title="Closed as a no-show" body={body} action="Details" onAction={() => router.push({ pathname: '/no-show/[id]', params: { id: job.id } })} />;
 }

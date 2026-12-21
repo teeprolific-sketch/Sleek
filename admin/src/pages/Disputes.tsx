@@ -247,6 +247,7 @@ function AppealDrawer({ job, name, onClose }: { job: Job; name: (id: string) => 
             ['Reported nobody', when(n.waitedFrom)],
             ['Closed', when(n.at)],
             ['Who was to meet them', a?.meet === 'someone' && a.contact ? `${a.contact.name} · ${a.contact.phone}` : a?.meet === 'remote' ? 'Nobody (customer approves remotely)' : 'The customer'],
+            ['Artisan’s money', n.payout ? (n.payout.status === 'held' ? `${naira(n.payout.amount)} on hold until ${when(n.payout.releaseAt)} (waits for this decision)` : n.payout.status === 'paid' ? `${naira(n.payout.amount)} paid out` : 'Returned to the customer') : `${naira(n.artisanNet)} paid out at close`],
           ]}
         />
       </div>

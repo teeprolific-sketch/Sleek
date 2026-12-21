@@ -119,13 +119,13 @@ import { ACCEPT_HOURS, bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE
 import { amountToFund, canAskNextPart, canPayNextPart, heldPart, makePlan, nextDuePart, owedPart, PART_BLOCK_DAYS, partFollowUp, type PartCount, planOptions } from '../domain/payPlan';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../domain/longJob';
 import { liveView, sharingActive, validPosition } from '../domain/tracking';
-import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, codeInMessage, DOOR_CODE_IN_CHAT, mustPayInFull, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowCounts, noShowReadyAt, noShowSplit, validContact } from '../domain/arrival';
+import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, codeInMessage, DOOR_CODE_IN_CHAT, mustPayInFull, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowCounts, noShowReadyAt, noShowReleaseAt, noShowReleaseDue, noShowReversalDebit, noShowSplit, NO_SHOW_HOLD_DAYS, validContact } from '../domain/arrival';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
 import { payments, type PaymentMethod } from '../services/payments';
 import type { UgentActionName, UgentRequest } from '../ugent/types';
-import { naira, time, uid } from '../utils/format';
+import { day, naira, time, uid } from '../utils/format';
 import { splitNaira } from '../domain/money';
 
 export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
@@ -1012,14 +1012,16 @@ export const useStore = create<State>()(
         if (by !== 'customer') notify(j.customerId, `${who} is checked in`, `Face matched and ${by === 'code' ? 'the door code was right' : 'Sleek support confirmed it'}. They can start work.`, `/job/${jobId}`, 'job_progress');
       };
       const patchFee = (jobId: ID, feeId: ID, fn: (f: JobFee) => Partial<JobFee>) => patchJob(jobId, (x) => ({ fees: (x.fees ?? []).map((f) => (f.id === feeId ? { ...f, ...fn(f) } : f)) }));
-      const releaseFee = (jobId: ID, feeId: ID, why: string) => {
+      /** `hold`: the fee goes to the artisan but stays protected (no-show appeal window); nothing reaches their earnings yet. */
+      const releaseFee = (jobId: ID, feeId: ID, why: string, hold = false) => {
         const j = job(jobId);
         const f = j?.fees?.find((x) => x.id === feeId);
         if (!j || !f || f.status !== 'held') return;
         const { commission, toArtisan } = feeSplit(f.amount, rate(), FEE_LINE[f.type]);
         const at = nowIso();
         patchFee(jobId, feeId, () => ({ status: 'released', releasedAt: at, commission, toArtisan }));
-        patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} released to the artisan (${why})`, 'system') }));
+        patchJob(jobId, (x) => ({ timeline: timeline(x, `${FEE_LABEL[f.type]} ${hold ? 'kept for the artisan' : 'released to the artisan'} (${why})`, 'system') }));
+        if (hold) return;
         set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'fee_release', amount: toArtisan, at, note: `${FEE_LABEL[f.type]}: ${j.title}` }, ...st.ledger] }));
         notify(j.artisanId, `${FEE_LABEL[f.type]} released`, `${naira(toArtisan)} for “${j.title}” is in your earnings (after ${Math.round(rate() * 100)}% Sleek commission).`, '/earnings', 'payments');
       };
@@ -1055,6 +1057,16 @@ export const useStore = create<State>()(
         );
       };
       /** Close a job's fees: settle what's held (unless already the artisan's), drop what was never paid. */
+      /** Held no-show money goes to the artisan's earnings (appeal window over, or the appeal was not upheld). */
+      const releaseNoShow = (jobId: ID, why: string) => {
+        const j = job(jobId);
+        const p = j?.noShow?.payout;
+        if (!j || !p || p.status !== 'held') return;
+        const at = nowIso();
+        patchJob(jobId, (x) => ({ noShow: { ...x.noShow!, payout: { ...p, status: 'paid', paidAt: at } }, timeline: timeline(x, `No-show payment released to the artisan (${why})`, 'system') }));
+        if (p.amount > 0) set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'no_show_payout', amount: p.amount, at, note: `No-show payment: ${j.title}` }, ...st.ledger] }));
+        notify(j.artisanId, 'No-show payment released', `${naira(p.amount)} for “${j.title}” is in your earnings.`, '/earnings', 'payments');
+      };
       const settleFeesOnClose = (jobId: ID, why: string, by: FeeCloseBy) => {
         const j = job(jobId);
         for (const f of j?.fees ?? []) if (f.status === 'held') refundFee(jobId, f.id, why, by);
@@ -1913,9 +1925,11 @@ export const useStore = create<State>()(
           }
           const price = j.pricePool.locked?.amount ?? 0;
           const held = j.escrow.state === 'held' ? j.escrow.amount : 0;
-          // Every fee goes to the artisan in full.
-          for (const f of j.fees ?? []) if (f.status === 'held') releaseFee(jobId, f.id, 'customer no-show');
+          // Every fee goes to the artisan in full, held with the trip payment for the appeal window.
+          const heldFeeIds = (j.fees ?? []).filter((f) => f.status === 'held').map((f) => f.id);
+          for (const id of heldFeeIds) releaseFee(jobId, id, 'customer no-show', true);
           const feesNow = (job(jobId)!.fees ?? []).filter((f) => f.status === 'released');
+          const heldFeeNet = feesNow.filter((f) => heldFeeIds.includes(f.id)).reduce((t, f) => t + (f.toArtisan ?? 0), 0);
           const feeGross = feesNow.reduce((t, f) => t + f.amount, 0);
           const feeNet = feesNow.reduce((t, f) => t + (f.toArtisan ?? 0), 0);
           const sp = noShowSplit(price, held, feeGross);
@@ -1928,14 +1942,13 @@ export const useStore = create<State>()(
             escrow: x.escrow.state === 'held' ? { ...x.escrow, state: sp.trip > 0 ? 'partially_refunded' : 'refunded', refundedToCustomer: sp.refund, releasedToArtisan: trip.toArtisan, commission: trip.commission, releasedAt: at } : x.escrow,
             payPlan: x.payPlan ? { ...x.payPlan, parts: x.payPlan.parts.map((pp) => (pp.status === 'held' ? { ...pp, status: 'refunded' as const } : pp)) } : undefined,
             cancellation: { by: 'customer', reason: 'Nobody at the door: customer no-show', at, refundAmount: sp.refund, artisanCompensation: sp.trip },
-            noShow: { at, waitedFrom: x.arrival!.nobodyAt!, feeToArtisan: feeGross, tripToArtisan: sp.trip, artisanNet: feeNet + trip.toArtisan, refunded: sp.refund },
+            noShow: { at, waitedFrom: x.arrival!.nobodyAt!, feeToArtisan: feeGross, tripToArtisan: sp.trip, artisanNet: feeNet + trip.toArtisan, refunded: sp.refund, payout: { amount: heldFeeNet + trip.toArtisan, status: 'held', releaseAt: noShowReleaseAt(at), feeIds: heldFeeIds } },
             timeline: timeline(x, `Closed as a customer no-show after a ${NO_SHOW_WAIT_MIN}-minute wait`, 'artisan'),
           }));
-          if (trip.toArtisan > 0) set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'cancellation_fee', amount: trip.toArtisan, at, note: `No-show trip payment: ${j.title}` }, ...st.ledger] }));
           if (sp.refund > 0) logProvider('payments', 'refund', `${providerInfo('payments').name}: ${naira(sp.refund)} refunded to the customer (no-show)`);
-          sys(jobId, `Nobody came to the door, so this is a customer no-show. ${feeGross ? `The ${naira(feeGross)} fee goes to ${who}` : `Nothing was paid in fees`}${sp.trip ? `, plus ${naira(sp.trip)} for the trip` : ''}.${sp.refund ? ` ${naira(sp.refund)} is refunded to the customer.` : ''} The customer can appeal within ${NO_SHOW_APPEAL_DAYS} days.`);
+          sys(jobId, `Nobody came to the door, so this is a customer no-show. ${feeGross ? `The ${naira(feeGross)} fee goes to ${who}` : `Nothing was paid in fees`}${sp.trip ? `, plus ${naira(sp.trip)} for the trip` : ''}.${sp.refund ? ` ${naira(sp.refund)} is refunded to the customer.` : ''} It stays in Sleek Protect Pay for ${NO_SHOW_HOLD_DAYS} days, while the customer can appeal, then it’s paid to ${who}.`);
           notify(j.customerId, 'Marked as a no-show', `${who} waited ${NO_SHOW_WAIT_MIN} minutes at your door.${sp.refund ? ` ${naira(sp.refund)} is on its way back to you.` : ''} Think this is wrong? Appeal within ${NO_SHOW_APPEAL_DAYS} days.`, `/no-show/${jobId}`, 'payments');
-          notify(j.artisanId, 'No-show closed', `${naira(feeNet + trip.toArtisan)} for “${j.title}” is in your earnings. The customer has ${NO_SHOW_APPEAL_DAYS} days to appeal.`, '/earnings', 'payments');
+          notify(j.artisanId, 'No-show closed', `${naira(heldFeeNet + trip.toArtisan)} for “${j.title}” is protected in Sleek Protect Pay and comes to your earnings on ${day(noShowReleaseAt(at))}, once the customer’s ${NO_SHOW_APPEAL_DAYS} days to appeal are over.`, '/earnings', 'payments');
           return ok(undefined);
         },
 
@@ -2086,6 +2099,8 @@ export const useStore = create<State>()(
 
         tick: (now = Date.now()) => {
           for (const j of get().jobs) if (Esc.dueForAutoRelease(j, now)) releaseToArtisan(j, 'auto_release');
+          // No-show money: paid to the artisan once the appeal window is over (and no appeal is waiting).
+          for (const j of get().jobs) if (noShowReleaseDue(j, now)) releaseNoShow(j.id, `${NO_SHOW_HOLD_DAYS}-day appeal window over`);
           // Nobody at the door: tell the artisan once the 30-minute wait is over.
           for (const j of get().jobs) {
             if (!j.arrival?.nobodyAt || j.arrival.noShowReadyNotified || !canCloseNoShow(j, now)) continue;
@@ -3219,13 +3234,17 @@ export const useStore = create<State>()(
           if (note.trim().length < 10) return fail('Explain the decision in a sentence: both sides see it.');
           const n = j.noShow!;
           const returned = decision === 'reversed' ? n.feeToArtisan + n.tripToArtisan : 0;
-          patchJob(jobId, (x) => ({ noShow: { ...x.noShow!, appeal: { ...ap, status: decision, decidedAt: nowIso(), by: r.value.name, note: note.trim(), returned } }, timeline: timeline(x, decision === 'reversed' ? `Sleek upheld the customer’s appeal: ${naira(returned)} returned` : 'Sleek kept the no-show decision', 'admin') }));
+          // Held money goes straight back; only what was already paid to the artisan comes out of their earnings.
+          const debit = decision === 'reversed' ? noShowReversalDebit(n) : 0;
+          const payout = n.payout && decision === 'reversed' && n.payout.status === 'held' ? { ...n.payout, status: 'returned' as const } : n.payout;
+          patchJob(jobId, (x) => ({ noShow: { ...x.noShow!, payout, appeal: { ...ap, status: decision, decidedAt: nowIso(), by: r.value.name, note: note.trim(), returned } }, timeline: timeline(x, decision === 'reversed' ? `Sleek upheld the customer’s appeal: ${naira(returned)} returned` : 'Sleek kept the no-show decision', 'admin') }));
           if (decision === 'reversed') {
-            if (n.artisanNet > 0) set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'no_show_reversal', amount: -n.artisanNet, at: nowIso(), note: `No-show appeal upheld: ${j.title}` }, ...st.ledger] }));
+            if (debit > 0) set((st) => ({ ledger: [{ id: uid('led'), artisanId: j.artisanId, jobId, type: 'no_show_reversal', amount: -debit, at: nowIso(), note: `No-show appeal upheld: ${j.title}` }, ...st.ledger] }));
             if (returned > 0) logProvider('payments', 'refund', `${providerInfo('payments').name}: ${naira(returned)} returned to the customer (no-show appeal)`);
             notify(j.customerId, 'Appeal upheld', `${naira(returned)} is on its way back to you. ${note.trim()}`, `/no-show/${jobId}`, 'payments');
-            notify(j.artisanId, 'No-show reversed', `Sleek upheld the customer’s appeal on “${j.title}”, so ${naira(n.artisanNet)} comes back out of your earnings. ${note.trim()}`, `/job/${jobId}`, 'payments');
+            notify(j.artisanId, 'No-show reversed', `Sleek upheld the customer’s appeal on “${j.title}”. ${debit > 0 ? `${naira(debit)} comes back out of your earnings.` : 'The money that was on hold goes back to the customer.'} ${note.trim()}`, `/job/${jobId}`, 'payments');
           } else {
+            releaseNoShow(jobId, 'appeal not upheld');
             notify(j.customerId, 'Appeal not upheld', `The no-show on “${j.title}” stands. ${note.trim()}`, `/no-show/${jobId}`, 'job_progress');
             notify(j.artisanId, 'No-show confirmed', `Sleek checked the proof and the no-show on “${j.title}” stands.`, `/job/${jobId}`, 'job_progress');
           }

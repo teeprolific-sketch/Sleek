@@ -8,7 +8,7 @@ const H = 3_600_000;
 async function register(h: Harness, phone: string, name: string, role: 'customer' | 'artisan', extra: Record<string, string> = {}) {
   const otp = await h.call('POST', '/v1/auth/otp', undefined, { phone });
   const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone, code: otp.body.devCode });
-  const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role, city: 'Lagos', area: 'Yaba', ...extra });
+  const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role, city: 'Lagos', area: 'Yaba', dateOfBirth: '1990-05-14', ...extra });
   assert.equal(reg.status, 200, JSON.stringify(reg.body));
   if (role === 'customer') await h.call('POST', '/v1/me/addresses', reg.body.token, { label: 'Home', line1: '2 Test Close', area: 'Yaba', city: 'Lagos', state: 'Lagos' });
   return { token: reg.body.token as string, id: reg.body.userId as string };

@@ -60,3 +60,16 @@ export function minorHoursProblem(start: Date, end: Date): string | null {
   if (!sameDay || s < MINOR_HOURS.start || e > MINOR_HOURS.end) return 'Professionals under 18 can only work between 7am and 7pm. Choose a time in that window.';
   return null;
 }
+
+/** Under-18s: more time can't take the working day past 7pm. */
+export function minorExtensionProblem(oldEnd: Date, newEnd: Date): string | null {
+  const e = newEnd.getHours() + newEnd.getMinutes() / 60;
+  if (newEnd.toDateString() !== oldEnd.toDateString() || e > MINOR_HOURS.end) return 'Professionals under 18 finish by 7pm. Ask for less time.';
+  return null;
+}
+
+/** Under-18s: working hours are kept inside 7am–7pm (at least one hour). */
+export function clampMinorHours(h: { start: number; end: number }): { start: number; end: number } {
+  const start = Math.min(Math.max(MINOR_HOURS.start, h.start), MINOR_HOURS.end - 1);
+  return { start, end: Math.min(MINOR_HOURS.end, Math.max(start + 1, h.end)) };
+}

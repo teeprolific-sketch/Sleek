@@ -8,7 +8,7 @@ const H = 3_600_000;
 async function newCustomer(h: Harness, phone: string, name = 'Test Customer') {
   const otp = await h.call('POST', '/v1/auth/otp', undefined, { phone });
   const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone, code: otp.body.devCode });
-  const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role: 'customer', city: 'Lagos', area: 'Surulere' });
+  const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role: 'customer', city: 'Lagos', area: 'Surulere', dateOfBirth: '1990-05-14' });
   await h.call('POST', '/v1/me/addresses', reg.body.token, { label: 'Home', line1: '1 Test Street', area: 'Surulere', city: 'Lagos', state: 'Lagos' });
   return reg.body.token as string;
 }
@@ -152,7 +152,7 @@ describe('trust rules on the server', () => {
   it('verifies a new artisan end to end and blocks NIN reuse', async () => {
     const otp = await h.call('POST', '/v1/auth/otp', undefined, { phone: '07031234567' });
     const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone: '07031234567', code: otp.body.devCode });
-    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Kemi Bello', role: 'artisan', city: 'Lagos', area: 'Ikeja' });
+    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Kemi Bello', role: 'artisan', city: 'Lagos', area: 'Ikeja', dateOfBirth: '1990-05-14' });
     const a = reg.body.token;
     assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 422, 'cannot go online unverified');
     assert.equal((await h.call('POST', '/v1/verification/nin', a, { nin: '12345678901', name: 'Kemi Bello' })).status, 200);
@@ -201,7 +201,7 @@ describe('trust rules on the server', () => {
     // a second account with the same NIN is refused
     const otp2 = await h.call('POST', '/v1/auth/otp', undefined, { phone: '07031234568' });
     const ver2 = await h.call('POST', '/v1/auth/verify', undefined, { phone: '07031234568', code: otp2.body.devCode });
-    const reg2 = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver2.body.registrationToken, name: 'Kemi Bello', role: 'artisan', city: 'Lagos', area: 'Ikeja' });
+    const reg2 = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver2.body.registrationToken, name: 'Kemi Bello', role: 'artisan', city: 'Lagos', area: 'Ikeja', dateOfBirth: '1990-05-14' });
     const dup = await h.call('POST', '/v1/verification/nin', reg2.body.token, { nin: '12345678901', name: 'Kemi Bello' });
     assert.equal(dup.body.error.code, 'nin_in_use');
   });

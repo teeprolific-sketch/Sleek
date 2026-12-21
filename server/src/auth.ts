@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
+import { ageProblem, isMinor } from '../../src/domain/age';
 import { emptyIdentity } from '../../src/domain/verification';
 import type { Artisan, ArtisanAccountType, Customer } from '../../src/domain/types';
 import type { Deps } from './context';
@@ -76,6 +77,10 @@ export interface RegisterInput {
   city: string;
   area: string;
   referralCode?: string;
+  /** YYYY-MM-DD. Nobody under 16; agencies 18+. Never shown to other users. */
+  dateOfBirth: string;
+  /** Customers aged 16–17: the parent or guardian who consents (told by SMS). */
+  guardian?: { name: string; phone: string };
 }
 
 export async function register(deps: Deps, i: RegisterInput) {
@@ -84,11 +89,23 @@ export async function register(deps: Deps, i: RegisterInput) {
   if (await findUserByPhone(deps, claims.phone)) throw badRequest('An account already exists for this number. Sign in instead.');
   if (i.name.trim().split(/\s+/).length < 2) throw badRequest('Enter your first and last name as on your NIN.');
   if (i.referralCode && !isValidReferralCode(i.referralCode)) throw badRequest('That referral code isn’t valid. Check it, or leave it empty.');
+  const tooYoung = ageProblem(i.role === 'customer' ? 'customer' : i.accountType ?? 'individual', i.dateOfBirth, deps.now());
+  if (tooYoung) throw badRequest(tooYoung, 'age');
   const id = newId(i.role === 'customer' ? 'cus' : 'art');
   const now = new Date(deps.now()).toISOString();
+  const dateOfBirth = i.dateOfBirth;
+  let guardian: Customer['guardian'];
+  if (i.role === 'customer' && isMinor({ dateOfBirth }, deps.now())) {
+    // 16–17: a parent or guardian consents (NDPA) and is told by SMS.
+    if ((i.guardian?.name ?? '').trim().split(/\s+/).length < 2) throw badRequest('You’re under 18: enter your parent or guardian’s full name.', 'guardian_required');
+    const gPhone = normalisePhone(i.guardian!.phone);
+    if (gPhone === claims.phone) throw badRequest('Your parent or guardian’s number must be different from yours.', 'guardian_invalid');
+    guardian = { name: i.guardian!.name.trim(), phone: gPhone, consentAt: now };
+  }
   if (i.role === 'customer') {
-    const c: Customer = { id, role: 'customer', name: i.name.trim(), phone: claims.phone, area: i.area, city: i.city, joinedAt: now, addresses: [] };
+    const c: Customer = { id, role: 'customer', name: i.name.trim(), phone: claims.phone, area: i.area, city: i.city, joinedAt: now, addresses: [], dateOfBirth, guardian };
     await insertUser(deps, c);
+    if (guardian) await deps.sms.send(guardian.phone, `Sleek: ${i.name.trim().split(/\s+/)[0]} (under 18) named you as their parent or guardian and opened a Sleek customer account. If this is wrong, reply STOP or call Sleek Support.`);
   } else {
     const a: Artisan = {
       id,
@@ -111,6 +128,7 @@ export async function register(deps: Deps, i: RegisterInput) {
       workingHours: { 0: null, 1: { start: 8, end: 18 }, 2: { start: 8, end: 18 }, 3: { start: 8, end: 18 }, 4: { start: 8, end: 18 }, 5: { start: 8, end: 18 }, 6: { start: 9, end: 15 } },
       joinedAt: now,
       avatarColor: '#0EA5E9',
+      dateOfBirth,
     };
     await insertUser(deps, a);
     await notify(deps, id, 'Welcome to Sleek', 'Verify your identity and each skill to start receiving jobs.', '/verify');

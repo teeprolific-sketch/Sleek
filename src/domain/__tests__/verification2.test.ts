@@ -132,7 +132,7 @@ describe('policies: every account sees only its own', () => {
   });
 });
 
-import { ageOn, ageProblem, isMinor, MIN_PRO_AGE, minorHoursProblem, tradeAllowedFor } from '../age';
+import { ageOn, ageProblem, clampMinorHours, isMinor, MIN_PRO_AGE, minorExtensionProblem, minorHoursProblem, tradeAllowedFor } from '../age';
 import { sellerSteps } from '../activation';
 import { category } from '../../data/categories';
 
@@ -274,5 +274,19 @@ describe('terms and conditions', () => {
     const txt = JSON.stringify(t);
     for (const w of ['at least 16', 'marketplace', 'Sleek Protect Pay', '14 days', 'Nigeria', 'English version applies']) expect(txt).toContain(w);
     expect(txt).not.toMatch(/20%|Sleek holds|held by Sleek/);
+  });
+});
+
+describe('under-18 hours: more time and working hours', () => {
+  const at = (h: number, m = 0) => new Date(2026, 5, 10, h, m);
+  it('more time must end by 7pm on the same day', () => {
+    expect(minorExtensionProblem(at(18), at(19))).toBeNull();
+    expect(minorExtensionProblem(at(18), at(19, 30))).toMatch(/7pm/);
+    expect(minorExtensionProblem(at(18), new Date(2026, 5, 11, 8))).toMatch(/7pm/);
+  });
+  it('working hours are kept inside 7am–7pm and never empty', () => {
+    expect(clampMinorHours({ start: 5, end: 22 })).toEqual({ start: 7, end: 19 });
+    expect(clampMinorHours({ start: 9, end: 17 })).toEqual({ start: 9, end: 17 });
+    expect(clampMinorHours({ start: 20, end: 23 })).toEqual({ start: 18, end: 19 });
   });
 });

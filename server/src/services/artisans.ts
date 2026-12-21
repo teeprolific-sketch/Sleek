@@ -1,5 +1,6 @@
 /** Artisan search & profile, availability, verification, team workers, earnings and payouts. */
 import { category, categoryName } from '../../../src/data/categories';
+import { clampMinorHours, GUARDIAN_RELATIONSHIP, isMinor, tradeAllowedFor } from '../../../src/domain/age';
 import { bookableFor, suggestSlots } from '../../../src/domain/availability';
 import { moderateMessage } from '../../../src/domain/moderation';
 import { readyForWork, workBlockers } from '../../../src/domain/activation';
@@ -91,7 +92,7 @@ export const setWorkingHours = (deps: Deps, s: Session, day: number, hours: { st
   mutate(deps, s, (a) => {
     if (day < 0 || day > 6) throw badRequest('Day must be 0–6.');
     if (hours && !(hours.start >= 0 && hours.end <= 24 && hours.end > hours.start)) throw badRequest('Invalid hours.');
-    a.workingHours = { ...a.workingHours, [day]: hours };
+    a.workingHours = { ...a.workingHours, [day]: hours && isMinor(a, deps.now()) ? clampMinorHours(hours) : hours }; // under 18: 7am–7pm
   });
 
 export const updateProfile = (deps: Deps, s: Session, p: Partial<Pick<Artisan, 'bio' | 'area' | 'yearsExperience' | 'businessName' | 'startingPrices' | 'calendarMode'>>) =>
@@ -170,6 +171,7 @@ export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: 
   const media = await deps.db.one<{ data: { uri: string; capturedAt: string; claimed?: boolean } }>("SELECT data FROM media WHERE id = $1 AND user_id = $2 AND purpose = 'skill_video'", [i.mediaId, s.userId]);
   if (!media) throw badRequest('Record the video in the app first.');
   const a0 = await getArtisan(deps, s.userId);
+  if (!i.workerId && !tradeAllowedFor(a0, cat, deps.now())) throw ruleViolation(`${cat.name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`, 'trade_not_allowed');
   const ident = identityOf(a0, i.workerId);
   if (ident.get().faceMatch !== 'passed') throw ruleViolation('Finish identity verification first.', 'not_verified');
   const current = ident.skills().find((k) => k.categoryId === i.categoryId);
@@ -235,15 +237,18 @@ export async function earnings(deps: Deps, s: Session) {
 }
 
 /** Payouts only go to a bank account whose name matches the verified identity. */
-export async function setPayoutAccount(deps: Deps, s: Session, accountNumber: string, bankCode: string, bankName: string) {
+export async function setPayoutAccount(deps: Deps, s: Session, accountNumber: string, bankCode: string, bankName: string, holder: 'me' | 'guardian' = 'me') {
   if (!/^\d{10}$/.test(accountNumber)) throw badRequest('NUBAN account numbers have 10 digits.');
   const a = await getArtisan(deps, s.userId);
   if (a.identity.faceMatch !== 'passed') throw ruleViolation('Verify your identity before adding a payout account.', 'not_verified');
+  // Under 18: payouts can go to the parent or guardian who is their confirmed guarantor.
+  const guardianName = isMinor(a, deps.now()) && a.guarantor?.relationship === GUARDIAN_RELATIONSHIP && a.guarantor.status === 'confirmed' ? a.guarantor.name : undefined;
+  if (holder === 'guardian' && !guardianName) throw ruleViolation('Only professionals under 18 can be paid into their confirmed parent or guardian’s account.', 'guardian_payout_not_allowed');
   const { accountName } = await deps.payments.resolveAccount({ accountNumber, bankCode });
-  const expected = (a.identity.fullNameOnRecord ?? a.name).toUpperCase().split(/\s+/).filter(Boolean);
+  const expected = (holder === 'guardian' ? guardianName! : a.identity.fullNameOnRecord ?? a.name).toUpperCase().split(/\s+/).filter(Boolean);
   const got = accountName.toUpperCase();
   const matches = expected.filter((p) => got.includes(p)).length >= Math.min(2, expected.length) || deps.payments.name === 'mock';
-  if (!matches) throw ruleViolation(`This account is in the name “${accountName}”. Payouts can only go to an account in your verified name.`, 'name_mismatch');
+  if (!matches) throw ruleViolation(`This account is in the name “${accountName}”. Payouts can only go to an account in ${holder === 'guardian' ? 'your parent or guardian’s name' : 'your verified name'}.`, 'name_mismatch');
   const { recipientCode } = await deps.payments.createRecipient({ name: accountName, accountNumber, bankCode });
   await mutate(deps, s, (x) => {
     x.payoutAccount = { bankName, accountNumberLast4: accountNumber.slice(-4), accountName, verified: true };

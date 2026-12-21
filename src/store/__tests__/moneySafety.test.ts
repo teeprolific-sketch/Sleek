@@ -73,3 +73,27 @@ describe('disputes and Sleek refunds', () => {
     setAdminActor(null as never);
   });
 });
+
+describe('under-18 professional: more time stays before 7pm', () => {
+  it('asks are capped at 7pm, and the customer is never told the age', () => {
+    const src = S().jobs.find((x) => x.status === 'funded')!;
+    const day = new Date(Date.now() + 60 * 86_400_000);
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 16).getTime();
+    const j: Job = { ...src, id: 'job_teen', status: 'in_progress', window: { start: new Date(start).toISOString(), end: new Date(start + 2 * 3_600_000).toISOString() }, extensions: [] };
+    const teenDob = `${new Date().getFullYear() - 17}-01-01`;
+    useStore.setState((s) => ({ jobs: [j, ...s.jobs], artisans: s.artisans.map((a) => (a.id === j.artisanId ? { ...a, dateOfBirth: teenDob } : a)) }));
+    as('artisan', j.artisanId);
+    const tooLate = S().requestExtension(j.id, 90, 'Need a spare part');
+    expect(tooLate.ok).toBe(false);
+    if (!tooLate.ok) expect(tooLate.error).toMatch(/7pm/);
+    expect(S().requestExtension(j.id, 60, 'Need a spare part').ok).toBe(true);
+    // A request already waiting past 7pm (e.g. made before the date of birth was on record) can't be approved.
+    useStore.setState((s) => ({ jobs: s.jobs.map((x) => (x.id === j.id ? { ...x, extensions: [{ ...x.extensions![0], extraMinutes: 120, newEnd: new Date(start + 4 * 3_600_000).toISOString() }] } : x)) }));
+    as('customer', j.customerId);
+    const r = S().decideExtension(j.id, true);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/finishes by 7pm/);
+    if (!r.ok) expect(r.error).not.toMatch(/18/);
+    expect(S().decideExtension(j.id, false).ok).toBe(true);
+  });
+});

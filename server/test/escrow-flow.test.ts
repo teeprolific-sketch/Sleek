@@ -27,7 +27,7 @@ describe('customer ↔ artisan escrow flow (HTTP)', () => {
     assert.equal(wrong.status, 401);
     const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone: '08035551234', code: otp.body.devCode });
     assert.ok(ver.body.registrationToken);
-    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Ngozi Ade', role: 'customer', city: 'Lagos', area: 'Yaba' });
+    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Ngozi Ade', role: 'customer', city: 'Lagos', area: 'Yaba', dateOfBirth: '1990-05-14' });
     assert.equal(reg.status, 200);
     cust = reg.body.token;
     const addr = await h.call('POST', '/v1/me/addresses', cust, { label: 'Home', line1: '5 Montgomery Road', area: 'Yaba', city: 'Lagos', state: 'Lagos' });

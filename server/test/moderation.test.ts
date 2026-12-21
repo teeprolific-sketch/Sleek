@@ -12,7 +12,7 @@ describe('server blocks numbers and emails everywhere', () => {
     h = await setup();
     const otp = await h.call('POST', '/v1/auth/otp', undefined, { phone: '08075550000' });
     const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone: '08075550000', code: otp.body.devCode });
-    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Ada Eze', role: 'customer', city: 'Lagos', area: 'Yaba' });
+    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Ada Eze', role: 'customer', city: 'Lagos', area: 'Yaba', dateOfBirth: '1990-05-14' });
     cust = reg.body.token;
     await h.call('POST', '/v1/me/addresses', cust, { label: 'Home', line1: '9 Herbert Macaulay Way', area: 'Yaba', city: 'Lagos', state: 'Lagos' });
     const j = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Car will not start in the morning.', window: weekdayAt(h.clock.t, 11) });

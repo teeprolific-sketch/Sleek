@@ -101,6 +101,8 @@ export function buildApp(deps: Deps): FastifyInstance {
         city: z.string().min(2).max(40),
         area: z.string().min(2).max(60),
         referralCode: z.string().max(12).optional(),
+        dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD.'),
+        guardian: z.object({ name: z.string().max(80), phone: z.string().max(20) }).optional(),
       }),
       req.body,
     );
@@ -206,8 +208,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     return feat.submitCertificate(deps, sess(req), params(req).id, b.mediaId, b.workerId);
   });
   app.put('/v1/payout-account', A, async (req) => {
-    const b = P(z.object({ accountNumber: z.string(), bankCode: z.string().min(3).max(10), bankName: z.string().min(2).max(60) }), req.body);
-    return artisans.setPayoutAccount(deps, sess(req), b.accountNumber, b.bankCode, b.bankName);
+    const b = P(z.object({ accountNumber: z.string(), bankCode: z.string().min(3).max(10), bankName: z.string().min(2).max(60), holder: z.enum(['me', 'guardian']).default('me') }), req.body);
+    return artisans.setPayoutAccount(deps, sess(req), b.accountNumber, b.bankCode, b.bankName, b.holder);
   });
   app.post('/v1/payouts', A, async (req) => artisans.requestPayout(deps, sess(req), P(z.object({ amount: z.number().int() }), req.body).amount));
 

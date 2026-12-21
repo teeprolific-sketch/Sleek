@@ -7,6 +7,7 @@
  * No jobs (or going online) until the guarantor is verified.
  */
 import { readyForWork } from '../../../src/domain/activation';
+import { GUARDIAN_RELATIONSHIP, isMinor } from '../../../src/domain/age';
 import { checkGuarantorSubmission, linkExpired, linkExpiresAt, pickQuestion } from '../../../src/domain/guarantor';
 import { checkDocPhoto, cleanIdNumber, validateIdNumber, type IdTypeId } from '../../../src/domain/idDocuments';
 import type { Artisan, Courier, Guarantor, Seller } from '../../../src/domain/types';
@@ -44,6 +45,7 @@ export async function setGuarantor(deps: Deps, s: Session, g: { name: string; ph
   await mutatePro(deps, s.userId, async (u) => {
     if (normalisePhone(u.phone) === phone) throw ruleViolation('Your guarantor can’t use your own phone number.', 'guarantor_invalid');
     if (namesMatch(u.name, g.name)) throw ruleViolation('You can’t be your own guarantor.', 'guarantor_invalid');
+    if (isMinor(u, deps.now()) && g.relationship.trim() !== GUARDIAN_RELATIONSHIP) throw ruleViolation('You’re under 18, so your guarantor must be your parent or legal guardian.', 'guardian_required');
     const taken = await deps.db.one<{ id: string }>("SELECT id FROM users WHERE id <> $1 AND data->'guarantor'->>'phone' = $2", [u.id, phone]);
     if (taken) throw ruleViolation('This person already guarantees another Sleek account. Choose someone else.', 'guarantor_in_use');
     u.guarantor = { name: g.name.trim(), phone, relationship: g.relationship.trim(), occupation: g.occupation.trim(), status: 'pending', check: 'not_sent' };
@@ -134,7 +136,7 @@ export async function submitLink(deps: Deps, token: string, i: { statedName: str
   await mutatePro(deps, u0.id, (u) => {
     const g = u.guarantor as Guarantor;
     const sub = { statedName: i.statedName.trim(), statedOccupation: i.statedOccupation.trim(), question: g.question ?? '', answer: i.answer.trim(), videoSec: i.videoSec, videoUri: video.data.uri, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, idType: i.idType, idLast4: clean.slice(-4), idPhotoUri: photo.data.uri, idPhotoOk: true };
-    const problems = checkGuarantorSubmission(g, sub, deps.now());
+    const problems = checkGuarantorSubmission(g, sub, deps.now(), isMinor(u, deps.now()));
     if (namesMatch(u.name, i.statedName)) problems.push('A person can’t be their own guarantor.');
     if (problems.length) throw ruleViolation(problems.join(' '), 'guarantor_check_failed');
     u.guarantor = { ...g, check: 'submitted', submission: { ...sub, submittedAt: iso(deps) } };

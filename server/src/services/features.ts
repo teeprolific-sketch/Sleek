@@ -7,6 +7,7 @@
  */
 import type { PoolClient } from 'pg';
 import { category } from '../../../src/data/categories';
+import { isMinor, minorExtensionProblem } from '../../../src/domain/age';
 import { validateCustomerReview } from '../../../src/domain/customerRating';
 import { ACTIVE_STATUSES } from '../../../src/domain/escrow';
 import { extensionClashes, pendingExtension, validateExtension } from '../../../src/domain/extensions';
@@ -109,6 +110,8 @@ export async function requestExtension(deps: Deps, s: Session, jobId: string, ex
     if (err) throw ruleViolation(err, 'extension');
     if (extensionClashes(job, extraMinutes, await capacityJobs(deps, [job.artisanId], c))) throw ruleViolation('That would overlap your next booking. Ask for less time.', 'extension_clash');
     const newEnd = new Date(new Date(job.window.end).getTime() + extraMinutes * 60_000).toISOString();
+    const late = isMinor(await getArtisan(deps, job.artisanId, c), deps.now()) && minorExtensionProblem(new Date(job.window.end), new Date(newEnd));
+    if (late) throw ruleViolation(late, 'outside_hours');
     job.extensions = [...(job.extensions ?? []), { id: newId('ext'), extraMinutes, newEnd, reason: reason.trim(), status: 'pending', at: iso(deps) }];
     tl(deps, job, `Artisan asked for ${extraMinutes} more minutes`, 'artisan');
     await saveJob(deps, job, c);
@@ -122,11 +125,13 @@ export async function decideExtension(deps: Deps, s: Session, jobId: string, app
   return deps.db.tx(async (c) => {
     const j0 = await getJob(deps, jobId, c);
     if (j0.customerId !== s.userId) throw forbidden('Only the customer can approve more time.');
-    await getArtisan(deps, j0.artisanId, c, true); // serialise against new bookings for this artisan
+    const artisan = await getArtisan(deps, j0.artisanId, c, true); // serialise against new bookings for this artisan
     const job = await getJob(deps, jobId, c, true);
     const req = pendingExtension(job);
     if (!req) throw notFound('There is no request waiting.');
     if (approve && extensionClashes(job, req.extraMinutes, await capacityJobs(deps, [job.artisanId], c))) throw ruleViolation('The artisan has another booking right after — decline and agree a follow-up job instead.', 'extension_clash');
+    // Never reveal that the professional is under 18.
+    if (approve && isMinor(artisan, deps.now()) && minorExtensionProblem(new Date(job.window.end), new Date(req.newEnd))) throw ruleViolation('This professional finishes by 7pm. Decline and agree a follow-up job instead.', 'outside_hours');
     if (approve) {
       job.window = { ...job.window, end: req.newEnd };
       await deps.db.query('UPDATE jobs SET window_end = $2 WHERE id = $1', [job.id, req.newEnd], c);

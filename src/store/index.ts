@@ -12,7 +12,7 @@ import { readyForWork, workBlockers } from '../domain/activation';
 import { reviewDueAt } from '../domain/verification';
 import type { Lang } from '../i18n';
 import { supportAgent, supportCopy } from '../i18n/support';
-import { ageProblem, GUARDIAN_RELATIONSHIP, isMinor, minorHoursProblem, tradeAllowedFor } from '../domain/age';
+import { ageProblem, clampMinorHours, GUARDIAN_RELATIONSHIP, isMinor, minorExtensionProblem, minorHoursProblem, tradeAllowedFor } from '../domain/age';
 import {
   DEMO_ADMIN_ID,
   DEMO_ARTISAN_ID,
@@ -1233,6 +1233,8 @@ export const useStore = create<State>()(
           const req = pendingExtension(j);
           if (!req) return fail('There is no request waiting.');
           if (approve && extensionClashes(j, req.extraMinutes, get().jobs)) return fail('The artisan has another booking right after — they can’t stay longer. Decline and agree a follow-up job instead.');
+          // Never reveal that the professional is under 18: the customer just sees their working hours.
+          if (approve && isMinor(artisanById(j.artisanId)) && minorExtensionProblem(new Date(j.window.end), new Date(req.newEnd))) return fail('This professional finishes by 7pm. Decline and agree a follow-up job instead.');
           patchJob(jobId, (x) => ({
             window: approve ? { ...x.window, end: req.newEnd } : x.window,
             extensions: (x.extensions ?? []).map((e) => (e.id === req.id ? { ...e, status: approve ? 'approved' : 'declined', decidedAt: nowIso() } : e)),
@@ -1300,6 +1302,10 @@ export const useStore = create<State>()(
           const m = moderateMessage(reason);
           if (!m.allowed) return fail(m.warning!);
           if (extensionClashes(j, extraMinutes, get().jobs)) return fail('That would overlap your next booking. Ask for less time.');
+          if (isMinor(artisanById(j.artisanId))) {
+            const late = minorExtensionProblem(new Date(j.window.end), new Date(new Date(j.window.end).getTime() + extraMinutes * 60_000));
+            if (late) return fail(late);
+          }
           const newEnd = new Date(new Date(j.window.end).getTime() + extraMinutes * 60_000).toISOString();
           patchJob(jobId, (x) => ({ extensions: [...(x.extensions ?? []), { id: uid('ext'), extraMinutes, newEnd, reason: reason.trim(), status: 'pending', at: nowIso() }], timeline: timeline(x, `Artisan asked for ${extraMinutes} more minutes`, 'artisan') }));
           sys(jobId, `The artisan is asking for ${extraMinutes} more minutes: “${reason.trim()}”. The customer can approve or decline on the job page.`);
@@ -2163,7 +2169,7 @@ export const useStore = create<State>()(
         },
         setWorkingHours: (dayIdx, hours) =>
           // Under-18s work only between 7am and 7pm: their hours are kept inside that window.
-          patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours && isMinor(a) ? { start: Math.max(7, hours.start), end: Math.min(19, Math.max(Math.max(7, hours.start) + 1, hours.end)) } : hours } })),
+          patchArtisan(me().userId!, (a) => ({ workingHours: { ...a.workingHours, [dayIdx]: hours && isMinor(a) ? clampMinorHours(hours) : hours } })),
         updateShop: (p) => {
           const a = artisanById(me().userId ?? '');
           if (!a) return fail('Artisan, team and agency accounts only.');

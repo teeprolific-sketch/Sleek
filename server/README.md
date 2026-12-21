@@ -35,6 +35,17 @@ A secure 4-digit door code is made when the job is funded. The artisan's copy of
 - Support: `POST /v1/admin/jobs/:id/arrival` (`let_start` or `new_code`), `GET /v1/admin/no-show-appeals`, `POST /v1/admin/jobs/:id/no-show-appeal` (`upheld` keeps it; `reversed` returns the fee and trip to their own payments and takes the artisan's share back from their earnings).
 - 3 no-shows in 90 days: the customer must pay the full price (not in parts) for the next 60 days.
 
+## Age rules (same as the app, from `src/domain/age.ts`)
+- `POST /v1/auth/register` needs `dateOfBirth` (`YYYY-MM-DD`). Nobody under 16; agency accounts 18+.
+- Customers aged 16–17 also send `guardian: { name, phone }`. The parent or guardian gets an SMS.
+- The date of birth is never sent to other users: profiles, search and jobs leave it out, and customers are only told a professional "works between 7am and 7pm".
+- Professionals aged 16–17:
+  - bookings and approved extra time stay between 7am and 7pm (`not_bookable`, `outside_hours`);
+  - working hours are kept inside 7am–7pm;
+  - no high-risk trades (`trade_not_allowed`);
+  - their guarantor must be their parent or legal guardian (`guardian_required`);
+  - `PUT /v1/payout-account` takes `holder: "guardian"` to pay into that parent or guardian's account.
+
 ## Scheduler (every minute, one instance at a time via a Postgres advisory lock)
 - Auto-release proof-of-work jobs whose window has passed
 - Cancel `price_agreed` jobs that weren't paid within 24h

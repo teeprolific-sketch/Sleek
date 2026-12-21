@@ -15,6 +15,7 @@ import * as Pool from '../../../src/domain/pricePool';
 import { isTrusted } from '../../../src/domain/trust';
 import { creditTip, qualifyReferral } from './features';
 import * as Big from './bigJobs';
+import { isMinor, minorHoursProblem } from '../../../src/domain/age';
 import * as Arr from './arrival';
 import { arrivalCleared, artisanArrivalView, codeInMessage, DOOR_CODE_IN_CHAT } from '../../../src/domain/arrival';
 import { detectKind, newUpfrontFee, upfrontRule } from '../../../src/domain/fees';
@@ -109,6 +110,8 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
     const window = windowForDays(input.window, days);
     const check = bookableFor(jobs, artisan, input.categoryId, window, days);
     if (!check.ok) throw ruleViolation(check.reason!, 'not_bookable');
+    // Never reveal that the professional is under 18: the customer just sees their working hours.
+    if (isMinor(artisan, deps.now()) && minorHoursProblem(new Date(input.window.start), new Date(input.window.end))) throw ruleViolation('This professional works between 7am and 7pm. Choose a time in that window.', 'not_bookable');
     if (new Date(input.window.start).getTime() < deps.now()) throw badRequest('Pick a time in the future.');
     const issuePhotos = await claimMedia(deps, c, s.userId, input.issueMediaIds, ['issue_photo']);
     const at = iso(deps);

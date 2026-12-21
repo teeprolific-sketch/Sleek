@@ -24,6 +24,8 @@ export const ARRIVAL_FACE_MIN = 0.85;
 export const NO_SHOW_WAIT_MIN = 30;
 export const NO_SHOW_TRIP_PCT = 0.1;
 export const NO_SHOW_APPEAL_DAYS = 14;
+/** The no-show money is held in Sleek Protect Pay as long as the customer can appeal. */
+export const NO_SHOW_HOLD_DAYS = NO_SHOW_APPEAL_DAYS;
 /** How close to the address counts as "at the door": exact map point, or only the area's centre. */
 export const ARRIVE_RADIUS_KM = { exact: 0.2, area: 2 };
 const HOUR = 3_600_000;
@@ -161,4 +163,26 @@ export function codeInMessage(job: Pick<Job, 'status' | 'arrival'>, text: string
   if (!a?.code || a.clearedAt || !['requested', 'price_agreed', 'funded'].includes(job.status)) return false;
   const joined = text.replace(/(\d)[\s.\-•_/]+(?=\d)/g, '$1');
   return new RegExp(`(?<!\\d)${a.code}(?!\\d)`).test(joined);
+}
+
+/** When held no-show money is paid to the artisan (if no appeal is waiting). */
+export function noShowReleaseAt(closedAt: string): string {
+  return new Date(new Date(closedAt).getTime() + NO_SHOW_HOLD_DAYS * 86_400_000).toISOString();
+}
+
+/** Held no-show money is due: the appeal window is over and no appeal is waiting for a decision. */
+export function noShowReleaseDue(job: Pick<Job, 'noShow'>, now: number): boolean {
+  const p = job.noShow?.payout;
+  return !!p && p.status === 'held' && now >= new Date(p.releaseAt).getTime() && job.noShow!.appeal?.status !== 'open';
+}
+
+/** What a reversed appeal takes back out of the artisan's earnings: only what was already paid to them. */
+export function noShowReversalDebit(n: NonNullable<Job['noShow']>): number {
+  const notPaidYet = n.payout && n.payout.status !== 'paid' ? n.payout.amount : 0;
+  return Math.max(0, Math.round((n.artisanNet - notPaidYet) * 100) / 100);
+}
+
+/** No-show money still held for an artisan, soonest first. */
+export function heldNoShows(jobs: Pick<Job, 'artisanId' | 'noShow' | 'id' | 'title'>[], artisanId: string) {
+  return jobs.filter((j) => j.artisanId === artisanId && j.noShow?.payout?.status === 'held').sort((a, b) => a.noShow!.payout!.releaseAt.localeCompare(b.noShow!.payout!.releaseAt));
 }

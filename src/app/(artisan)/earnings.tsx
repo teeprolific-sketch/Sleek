@@ -24,6 +24,7 @@ const TYPE_LABEL: Record<LedgerEntry['type'], string> = {
   fee_release: 'Fee (after commission)',
   delivery_fee: 'Delivery fee (after commission)',
   no_show_reversal: 'No-show reversed on appeal',
+  no_show_payout: 'No-show payment (after commission)',
 };
 
 /** Earnings & payout dashboard. */

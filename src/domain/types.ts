@@ -838,6 +838,12 @@ export interface NoShowRecord {
   /** What the artisan received after commission. */
   artisanNet: number;
   refunded: number;
+  /**
+   * The artisan's no-show money (fees released at close + trip, after commission) stays in
+   * Sleek Protect Pay for the 14-day appeal window, then is paid out, or returned if the appeal wins.
+   * Missing on old records: paid straight away.
+   */
+  payout?: { amount: number; status: 'held' | 'paid' | 'returned'; releaseAt: ISODate; paidAt?: ISODate; feeIds: ID[] };
   appeal?: {
     text: string;
     evidence: CapturedMedia[];
@@ -1158,7 +1164,7 @@ export interface LedgerEntry {
   id: ID;
   artisanId: ID;
   jobId?: ID;
-  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee' | 'sale' | 'no_show_reversal';
+  type: 'escrow_release' | 'payout' | 'cancellation_fee' | 'tip' | 'referral_bonus' | 'payout_reversal' | 'fee_release' | 'delivery_fee' | 'sale' | 'no_show_reversal' | 'no_show_payout';
   amount: number; // positive credit, negative debit
   at: ISODate;
   note: string;

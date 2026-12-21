@@ -124,6 +124,7 @@ export default function Arrive() {
       </Card>
 
       <View style={{ marginTop: space.lg, gap: space.sm }}>
+        {a?.late && stage !== 'cleared' ? <Banner tone="info" icon="walk-outline" title="Customer is on the way" body={`Running ${a.late.minutes} minutes late. Your wait at the door is ${a.late.minutes} minutes longer.`} /> : null}
         {stage === 'not_due' ? <Banner tone="info" body="You can check in from 1 hour before the agreed time." /> : null}
         {stage === 'arrive' ? <Button title="I’m at the door" icon="location" loading={busy} onPress={arrive} /> : null}
         {stage === 'selfie' ? <Button title={a?.selfie ? 'Take the selfie again' : 'Take a selfie'} icon="camera-outline" loading={busy} onPress={selfie} /> : null}

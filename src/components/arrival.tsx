@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
-import { arrivalStage, codeTriesLeft, maskPhone, NO_SHOW_APPEAL_DAYS, noShowReadyAt, validContact } from '../domain/arrival';
+import { arrivalStage, codeTriesLeft, LATE_OPTIONS, maskPhone, NO_SHOW_APPEAL_DAYS, noShowReadyAt, runningLateProblem, validContact } from '../domain/arrival';
 import type { Artisan, FamilyMember, Job, MeetBy } from '../domain/types';
 import { useStore } from '../store';
 import { radius, space, useTheme } from '../theme';
@@ -147,6 +147,7 @@ export function DoorCodeCard({ job, artisan }: { job: Job; artisan: Artisan }) {
   const { c } = useTheme();
   const confirmArrival = useStore((s) => s.confirmArrival);
   const resendDoorCode = useStore((s) => s.resendDoorCode);
+  const runningLate = useStore((s) => s.runningLate);
   const [changing, setChanging] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -236,6 +237,25 @@ export function DoorCodeCard({ job, artisan }: { job: Job; artisan: Artisan }) {
         </View>
       )}
 
+      {a.late ? (
+        <Row gap={6}>
+          <Icon name="walk-outline" size={14} color={c.textMuted} />
+          <Txt v="small" muted style={{ flex: 1 }}>
+            {who} knows you’re running late and will wait {a.late.minutes} more minutes.
+          </Txt>
+        </Row>
+      ) : !runningLateProblem(job, LATE_OPTIONS[0], now) ? (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt v="small" muted>
+            Running late?
+          </Txt>
+          <Row gap={space.xs}>
+            {LATE_OPTIONS.map((m) => (
+              <Chip key={m} icon="time-outline" label={`${m} min`} onPress={() => run(runningLate(job.id, m))} />
+            ))}
+          </Row>
+        </Row>
+      ) : null}
       {a.nobodyAt && readyAt ? (
         <Banner tone="warning" icon="hourglass-outline" body={`${who} is waiting at your door until ${time(new Date(readyAt).toISOString())}. If nobody comes, it’s a no-show and the booking fee goes to them.`} />
       ) : null}

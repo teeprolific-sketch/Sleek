@@ -6,9 +6,11 @@ import type { Session } from '../auth';
 import type { Deps } from '../context';
 import { moderateMessage } from '../../../src/domain/moderation';
 import { badRequest, forbidden, notFound, ruleViolation } from '../errors';
+import type { PoolClient } from 'pg';
+import { addressFollowsSaved, addressProblem, MAX_ADDRESSES, pinProblem, sameAddress } from '../../../src/domain/address';
 import { newId } from '../ids';
 import { recordLine } from './money';
-import { getJob, getUser, notify, saveUser } from '../repo';
+import { getJob, getUser, notify, saveJob, saveUser } from '../repo';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 
@@ -49,14 +51,79 @@ export async function me(deps: Deps, s: Session) {
   return scrub(await getUser(deps, s.userId));
 }
 
-export async function addAddress(deps: Deps, s: Session, addr: Customer['addresses'][number]) {
+type Addr = Customer['addresses'][number];
+type Point = { lat: number; lng: number };
+
+/** Unpaid requests at the old address follow the change; paid jobs keep the address the artisan was given. */
+async function followSaved(deps: Deps, c: PoolClient, customerId: string, old: Addr, next: Addr) {
+  const rows = await c.query<{ id: string }>("SELECT id FROM jobs WHERE customer_id = $1 AND status IN ('requested','price_agreed') FOR UPDATE", [customerId]);
+  for (const r of rows.rows) {
+    const j = await getJob(deps, r.id, c, true);
+    if (!addressFollowsSaved(j) || !sameAddress(j.address, old)) continue;
+    j.address = next;
+    await saveJob(deps, j, c);
+  }
+}
+
+/**
+ * Add or edit a saved address (matched by label; `was` renames one). Checked like the app: a real
+ * street, no contact details, names unique, at most MAX_ADDRESSES, and a pin near the chosen area.
+ */
+export async function addAddress(deps: Deps, s: Session, input: Addr & { was?: string }) {
   if (s.role !== 'customer') throw forbidden();
-  // The address is shown to the artisan after escrow — it must not carry contact details.
-  const m = moderateMessage([addr.label, addr.line1, addr.landmark ?? ''].join(' '));
-  if (!m.allowed) throw ruleViolation('Addresses can’t include phone numbers, emails or links. Sleek shares the address with your artisan for you.', 'message_blocked');
+  const { was, ...raw } = input;
+  const addr: Addr = { ...raw, label: raw.label.trim(), line1: raw.line1.trim(), landmark: raw.landmark?.trim() || undefined };
   return deps.db.tx(async (c) => {
     const u = await getUser<Customer>(deps, s.userId, c, true);
-    u.addresses = [...u.addresses.filter((a) => a.label !== addr.label), addr];
+    const key = (was ?? addr.label).toLowerCase();
+    const old = u.addresses.find((a) => a.label.toLowerCase() === key);
+    if (was && !old) throw notFound('Address not found.');
+    const others = u.addresses.filter((a) => a !== old);
+    if (!old && u.addresses.length >= MAX_ADDRESSES) throw ruleViolation(`You can save up to ${MAX_ADDRESSES} addresses.`, 'too_many_addresses');
+    const err = addressProblem(addr, others);
+    if (err) throw ruleViolation(err, /phone|email|link/i.test(err) ? 'message_blocked' : 'bad_address');
+    // A changed street or area needs a new pin: the old one would point at the old place.
+    const moved = !!old && (old.line1 !== addr.line1 || old.area !== addr.area || old.city !== addr.city);
+    const next: Addr = addr.lat == null && old && !moved ? { ...addr, lat: old.lat, lng: old.lng } : addr;
+    if (next.lat != null && next.lng != null) {
+      const pe = pinProblem(next, { lat: next.lat, lng: next.lng });
+      if (pe) throw ruleViolation(pe, 'bad_pin');
+    }
+    u.addresses = old ? u.addresses.map((a) => (a === old ? next : a)) : [...u.addresses, next];
+    await saveUser(deps, u, c);
+    if (old) await followSaved(deps, c, u.id, old, next);
+    return u.addresses;
+  });
+}
+
+/** Pin the exact door of a saved address (null removes the pin). */
+export async function pinAddress(deps: Deps, s: Session, label: string, point: Point | null) {
+  if (s.role !== 'customer') throw forbidden();
+  return deps.db.tx(async (c) => {
+    const u = await getUser<Customer>(deps, s.userId, c, true);
+    const old = u.addresses.find((a) => a.label.toLowerCase() === label.toLowerCase());
+    if (!old) throw notFound('Address not found.');
+    if (point) {
+      const pe = pinProblem(old, point);
+      if (pe) throw ruleViolation(pe, 'bad_pin');
+    }
+    const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
+    const next: Addr = { ...old, lat: point ? r6(point.lat) : undefined, lng: point ? r6(point.lng) : undefined };
+    u.addresses = u.addresses.map((a) => (a === old ? next : a));
+    await saveUser(deps, u, c);
+    await followSaved(deps, c, u.id, old, next);
+    return u.addresses;
+  });
+}
+
+export async function removeAddress(deps: Deps, s: Session, label: string) {
+  if (s.role !== 'customer') throw forbidden();
+  return deps.db.tx(async (c) => {
+    const u = await getUser<Customer>(deps, s.userId, c, true);
+    const old = u.addresses.find((a) => a.label.toLowerCase() === label.toLowerCase());
+    if (!old) throw notFound('Address not found.');
+    if (u.addresses.length <= 1) throw ruleViolation('Keep at least one address. Edit this one instead.', 'last_address');
+    u.addresses = u.addresses.filter((a) => a !== old);
     await saveUser(deps, u, c);
     return u.addresses;
   });

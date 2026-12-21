@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { AddressConfirm } from '../../components/AddressConfirm';
+import { isPlaceholderAddress } from '../../domain/address';
 import { contactOf, MeetChooser, type MeetChoice, meetFrom, meetProblem } from '../../components/arrival';
 import { showMessage } from '../../components/domain';
 import { Banner, Button, Card, Chip, Divider, Icon, KeyValue, Row, Screen, Section, Steps, Txt } from '../../components/ui';
@@ -53,6 +54,11 @@ export default function EscrowPayment() {
   const count = job.payPlan?.parts.length ?? parts;
 
   const meetNow = meet ?? meetFrom(job);
+  // Which saved address this job uses, so "Pin my door" opens the right one.
+  const savedIndex = customer?.addresses.findIndex((a) => a.label === job.address.label && a.line1 === job.address.line1) ?? -1;
+  const noStreet = isPlaceholderAddress(job.address);
+  const pinned = job.address.lat != null && job.address.lng != null;
+  const fixAddress = (what: 'pin' | 'edit') => (savedIndex >= 0 ? router.push({ pathname: '/addresses', params: { [what]: String(savedIndex) } }) : router.push('/addresses'));
   const pay = async () => {
     if (!nextMode) {
       const m = setMeetPlan(job.id, meetNow.meet, contactOf(meetNow));
@@ -73,7 +79,11 @@ export default function EscrowPayment() {
         nextMode ? (
           <Button title={`Approve stage ${heldPart(job)!.n} & pay ${naira(amount)}`} icon="lock-closed" loading={loading} onPress={pay} />
         ) : canFund(job) ? (
-          <Button title={`Pay ${naira(amount)} into Sleek Protect Pay`} icon="lock-closed" loading={loading} onPress={() => setConfirming(true)} />
+          noStreet ? (
+            <Button title="Add your street address" icon="location-outline" onPress={() => fixAddress('edit')} />
+          ) : (
+            <Button title={`Pay ${naira(amount)} into Sleek Protect Pay`} icon="lock-closed" loading={loading} onPress={() => setConfirming(true)} />
+          )
         ) : job.escrow.state === 'held' || job.escrow.state === 'frozen' ? (
           <Banner tone="success" body="This job is already funded." />
         ) : (
@@ -84,7 +94,7 @@ export default function EscrowPayment() {
       <AddressConfirm
         visible={confirming}
         title="Is this where the work is?"
-        address={{ who: `Shared with ${artisan.businessName ?? artisan.name.split(' ')[0]} when you pay`, label: job.address.label, lines: [job.address.line1, `${job.address.area}, ${job.address.city}`, job.address.landmark ? `Landmark: ${job.address.landmark}` : ''] }}
+        address={{ who: `Shared with ${artisan.businessName ?? artisan.name.split(' ')[0]} when you pay`, label: job.address.label, lines: [job.address.line1, `${job.address.area}, ${job.address.city}`, job.address.landmark ? `Landmark: ${job.address.landmark}` : '', pinned ? 'Door pinned on the map' : ''] }}
         note={`Paying shares this address and your number with the artisan.${(customer?.addresses.length ?? 0) > 1 ? ' Wrong one? Pick another under “Where” before you pay.' : ''}`}
         confirmLabel={`Yes, pay ${naira(amount)}`}
         onConfirm={pay}
@@ -129,6 +139,12 @@ export default function EscrowPayment() {
           job.payPlan!.parts.map((p) => <KeyValue key={p.id} k={`Part ${p.n} · ${partLabel(p, count).toLowerCase()}`} v={`${naira(p.amount)} · ${p.status === 'released' ? 'paid to artisan' : p.status === 'held' ? 'protected' : p.id === due!.id ? 'paying now' : 'later'}`} strong={p.id === due!.id} />)
         )}
       </Card>
+
+      {!nextMode && canFund(job) && !noStreet && !pinned ? (
+        <View style={{ marginTop: space.md }}>
+          <Banner tone="info" icon="location-outline" title="Pin your exact door" body="Artisans find the right gate first time, and check in only when they’re really there." action="Pin it" onAction={() => fixAddress('pin')} />
+        </View>
+      ) : null}
 
       {!nextMode && canFund(job) && (customer?.addresses.length ?? 0) > 1 ? (
         <Section title="Where">

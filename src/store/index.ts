@@ -12,6 +12,7 @@ import { readyForWork, workBlockers } from '../domain/activation';
 import { reviewDueAt } from '../domain/verification';
 import type { Lang } from '../i18n';
 import { supportAgent, supportCopy } from '../i18n/support';
+import { addressFollowsSaved, addressProblem, isPlaceholderAddress, MAX_ADDRESSES, PLACEHOLDER_LINE, pinProblem, sameAddress } from '../domain/address';
 import { ageProblem, clampMinorHours, GUARDIAN_RELATIONSHIP, isMinor, minorExtensionProblem, minorHoursProblem, tradeAllowedFor } from '../domain/age';
 import {
   DEMO_ADMIN_ID,
@@ -48,6 +49,7 @@ import { MAX_FAMILY_MEMBERS } from '../domain/customerTrust';
 import * as Pool from '../domain/pricePool';
 import { isTrusted } from '../domain/trust';
 import type {
+  Address,
   PayPart,
   CustomTrade,
   TradeRequest,
@@ -119,7 +121,7 @@ import { ACCEPT_HOURS, bookingFeeOf, chatOpen, DEFAULT_FEE_CAPS, detectKind, FEE
 import { amountToFund, canAskNextPart, canPayNextPart, heldPart, makePlan, nextDuePart, owedPart, PART_BLOCK_DAYS, partFollowUp, type PartCount, planOptions } from '../domain/payPlan';
 import { canPostUpdate, dayOf, firstDay, jobDays, validDays, windowForDays } from '../domain/longJob';
 import { liveView, sharingActive, validPosition } from '../domain/tracking';
-import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, codeInMessage, DOOR_CODE_IN_CHAT, mustPayInFull, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowCounts, noShowReadyAt, noShowReleaseAt, noShowReleaseDue, noShowReversalDebit, noShowSplit, NO_SHOW_HOLD_DAYS, validContact } from '../domain/arrival';
+import { ARRIVAL_FACE_MIN, arrivalCleared, arrivalStage, canAppealNoShow, canCloseNoShow, checkDistance, codeTriesLeft, DOOR_CODE_TRIES, FACE_TRIES, makeDoorCode, maskPhone, codeInMessage, DOOR_CODE_IN_CHAT, mustPayInFull, newArrival, NO_SHOW_APPEAL_DAYS, NO_SHOW_WAIT_MIN, noShowCounts, noShowReadyAt, runningLateProblem, noShowReleaseAt, noShowReleaseDue, noShowReversalDebit, noShowSplit, NO_SHOW_HOLD_DAYS, validContact } from '../domain/arrival';
 import { checkSkillPhotos, checkSkillVideo, emptyIdentity, hashNIN, MAX_VERIFICATION_FAILURES, namesMatch, statusAfterAutoCheck } from '../domain/verification';
 import { demoCode, providerInfo } from '../services/providers';
 import { captureHash, identity as identityProvider } from '../services/identity';
@@ -368,6 +370,13 @@ export interface Actions {
   cancelJob(jobId: ID, reason: string): Result;
   /** Customer: use another saved address for a job, before it's paid (the address isn't shared yet). */
   setJobAddress(jobId: ID, addressIndex: number): Result;
+  /** Add (index null) or edit a saved address. Returns its index. */
+  saveAddress(index: number | null, address: Address): Result<number>;
+  removeAddress(index: number): Result;
+  /** Pin the exact door. Unpaid jobs at this address follow; paid jobs keep their pin. */
+  pinAddress(index: number, point: { lat: number; lng: number } | null): Result;
+  /** "I'm running late": the artisan waits 15 or 30 more minutes (once per job). */
+  runningLate(jobId: ID, minutes: number): Result;
   submitReview(jobId: ID, rating: number, comment: string): Result;
   openDispute(jobId: ID, reason: DisputeReason, details: string, evidence: CapturedMedia[]): Result<ID>;
   respondDispute(disputeId: ID, text: string): Result;
@@ -1159,7 +1168,7 @@ export const useStore = create<State>()(
             logProvider('sms', 'guardian_notice', `${providerInfo('sms').name}: parent/guardian told about ${name.split(' ')[0]}’s new Sleek customer account (•••• ${gd.slice(-4)})`);
           }
           if (role === 'customer') {
-            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, guardian: guardianRec, identity: emptyIdentity(), accountKind: customerKind ?? 'personal', family: customerKind === 'family' ? [] : undefined, area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: 'Add your street address', area, city, state: stateOf(city) }] };
+            const c: Customer = { id, role: 'customer', name, phone, email: email?.trim() || undefined, ...meta, guardian: guardianRec, identity: emptyIdentity(), accountKind: customerKind ?? 'personal', family: customerKind === 'family' ? [] : undefined, area, city, joinedAt: nowIso(), addresses: [{ label: 'Home', line1: PLACEHOLDER_LINE, area, city, state: stateOf(city) }] };
             set((s) => ({ customers: [...s.customers, c] }));
           } else {
             const a: Artisan = {
@@ -1650,6 +1659,7 @@ export const useStore = create<State>()(
           const j = job(jobId);
           if (!j || myParty(j) !== 'customer') return fail('Only the customer can pay into Sleek Protect Pay.');
           if (!Esc.canFund(j)) return fail('Agree a price in the Price Pool first.');
+          if (isPlaceholderAddress(j.address)) return fail('Add your street address first, so the artisan knows where to come.');
           const a = artisanById(j.artisanId)!;
           // Re-check capacity at payment time — another customer may have booked the slot.
           let workerId = j.workerId;
@@ -2012,6 +2022,59 @@ export const useStore = create<State>()(
           return ok(undefined);
         },
 
+        saveAddress: (index, address) => {
+          const me0 = get().customers.find((c) => c.id === me().userId);
+          if (!me0 || me().role !== 'customer') return fail('Only customers have saved addresses.');
+          const list = me0.addresses;
+          if (index == null && list.length >= MAX_ADDRESSES) return fail(`You can save up to ${MAX_ADDRESSES} addresses.`);
+          if (index != null && !list[index]) return fail('Address not found.');
+          const a: Address = { ...address, label: address.label.trim(), line1: address.line1.trim(), landmark: address.landmark?.trim() || undefined };
+          const err = addressProblem(a, list.filter((_, i) => i !== index));
+          if (err) return fail(err);
+          const old = index != null ? list[index] : undefined;
+          // A changed street or area needs a new pin; the old one would be in the wrong place.
+          const moved = old && (old.line1 !== a.line1 || old.area !== a.area || old.city !== a.city);
+          const kept: Address = old && !moved && a.lat == null ? { ...a, lat: old.lat, lng: old.lng } : a;
+          if (kept.lat != null && kept.lng != null) {
+            const pe = pinProblem(kept, { lat: kept.lat, lng: kept.lng });
+            if (pe) return fail(pe);
+          }
+          const next = index == null ? [...list, kept] : list.map((x, i) => (i === index ? kept : x));
+          set((s) => ({ customers: s.customers.map((c) => (c.id === me0.id ? { ...c, addresses: next } : c)) }));
+          // Requests not paid yet follow the edit; paid jobs keep the address the artisan was given.
+          if (old) for (const j of get().jobs) if (j.customerId === me0.id && addressFollowsSaved(j) && sameAddress(j.address, old)) patchJob(j.id, () => ({ address: kept }));
+          return ok(index ?? next.length - 1);
+        },
+        removeAddress: (index) => {
+          const me0 = get().customers.find((c) => c.id === me().userId);
+          if (!me0 || !me0.addresses[index]) return fail('Address not found.');
+          if (me0.addresses.length <= 1) return fail('Keep at least one address. Edit this one instead.');
+          set((s) => ({ customers: s.customers.map((c) => (c.id === me0.id ? { ...c, addresses: c.addresses.filter((_, i) => i !== index) } : c)) }));
+          return ok(undefined);
+        },
+        pinAddress: (index, point) => {
+          const me0 = get().customers.find((c) => c.id === me().userId);
+          const a = me0?.addresses[index];
+          if (!me0 || !a) return fail('Address not found.');
+          if (point) {
+            const pe = pinProblem(a, point);
+            if (pe) return fail(pe);
+          }
+          const pinned: Address = { ...a, lat: point ? Math.round(point.lat * 1e6) / 1e6 : undefined, lng: point ? Math.round(point.lng * 1e6) / 1e6 : undefined };
+          set((s) => ({ customers: s.customers.map((c) => (c.id === me0.id ? { ...c, addresses: c.addresses.map((x, i) => (i === index ? pinned : x)) } : c)) }));
+          for (const j of get().jobs) if (j.customerId === me0.id && addressFollowsSaved(j) && sameAddress(j.address, a)) patchJob(j.id, () => ({ address: pinned }));
+          return ok(undefined);
+        },
+        runningLate: (jobId, minutes) => {
+          const j = job(jobId);
+          if (!j || me().userId !== j.customerId) return fail('Only the customer can do this.');
+          const err = runningLateProblem(j, minutes, Date.now());
+          if (err) return fail(err);
+          patchJob(jobId, (x) => ({ arrival: { ...x.arrival!, late: { minutes, at: nowIso() }, noShowReadyNotified: false }, timeline: timeline(x, `Customer is running late: ${minutes} more minutes`, 'customer') }));
+          sys(jobId, `The customer is running late and asked for ${minutes} more minutes. The wait at the door is ${minutes} minutes longer.`);
+          notify(j.artisanId, 'Customer running late', `${minutes} more minutes for “${j.title}”. They’re on the way.`, `/arrive/${jobId}`, 'job_progress');
+          return ok(undefined);
+        },
         setJobAddress: (jobId, addressIndex) => {
           const j = job(jobId);
           const s0 = me();

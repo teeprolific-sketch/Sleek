@@ -8,7 +8,8 @@ import { LANGUAGES, useT, type Lang } from '../i18n';
 import { Select } from '../components/Select';
 import { ThemePicker } from '../components/ThemePicker';
 import { useCurrentUser, useStore } from '../store';
-import { space } from '../theme';
+import { isPlaceholderAddress } from '../domain/address';
+import { space, useTheme } from '../theme';
 
 export default function Settings() {
   const user = useCurrentUser();
@@ -18,6 +19,7 @@ export default function Settings() {
   const setLanguage = useStore((s) => s.setLanguage);
   const setTrustedContact = useStore((s) => s.setTrustedContact);
   const t = useT();
+  const { c } = useTheme();
   const contact = user?.role === 'customer' ? user.trustedContact : undefined;
   const [cName, setCName] = React.useState(contact?.name ?? '');
   const [cPhone, setCPhone] = React.useState(contact?.phone ?? '');
@@ -52,10 +54,13 @@ export default function Settings() {
       </Section>
       {user?.role === 'customer' ? (
         <Section title="Saved addresses">
-          <Card>
+          <Card onPress={() => router.push('/addresses')}>
             {user.addresses.map((a) => (
-              <KeyValue key={a.label} k={a.label} v={`${a.line1}, ${a.area}`} />
+              <KeyValue key={a.label} k={a.label} v={isPlaceholderAddress(a) ? 'Add your street' : `${a.line1}, ${a.area}${a.lat != null ? ' · pinned' : ''}`} />
             ))}
+            <Txt v="small" color={c.primaryStrong} style={{ fontWeight: '600', marginTop: space.sm }}>
+              Add, edit or pin your door
+            </Txt>
           </Card>
           <Txt v="small" muted style={{ marginTop: 6 }}>
             Addresses are only shared with an artisan after you pay into Sleek Protect Pay for a job.

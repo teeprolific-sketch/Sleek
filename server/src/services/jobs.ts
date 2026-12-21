@@ -9,6 +9,7 @@
 import type { PoolClient } from 'pg';
 import { category, categoryName } from '../../../src/data/categories';
 import { bookableFor, freeWorkersFor, workerFreeFor, workerSkillApproved } from '../../../src/domain/availability';
+import { isPlaceholderAddress } from '../../../src/domain/address';
 import * as Esc from '../../../src/domain/escrow';
 import { moderateMessage } from '../../../src/domain/moderation';
 import * as Pool from '../../../src/domain/pricePool';
@@ -113,6 +114,8 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
     // Never reveal that the professional is under 18: the customer just sees their working hours.
     if (isMinor(artisan, deps.now()) && minorHoursProblem(new Date(input.window.start), new Date(input.window.end))) throw ruleViolation('This professional works between 7am and 7pm. Choose a time in that window.', 'not_bookable');
     if (new Date(input.window.start).getTime() < deps.now()) throw badRequest('Pick a time in the future.');
+    const address = customer.addresses[input.addressIndex] ?? customer.addresses[0];
+    if (!address) throw ruleViolation('Add your address first, so the artisan knows where the work is.', 'no_address');
     const issuePhotos = await claimMedia(deps, c, s.userId, input.issueMediaIds, ['issue_photo']);
     const at = iso(deps);
     const job: Job = {
@@ -126,7 +129,7 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
       window,
       days: days > 1 ? days : undefined,
       requestKind: input.requestKind ?? detectKind(desc),
-      address: customer.addresses[input.addressIndex] ?? customer.addresses[0],
+      address,
       size: category(input.categoryId).defaultSize,
       status: 'requested',
       pricePool: Pool.emptyPool(),
@@ -289,6 +292,7 @@ export async function initEscrowPayment(deps: Deps, s: Session, jobId: string, p
   const job = await getJob(deps, jobId);
   if (partyOf(job, s) !== 'customer') throw forbidden('Only the customer can pay into Sleek Protect Pay.');
   if (!Esc.canFund(job)) throw ruleViolation('Agree a price in the Price Pool before paying into Sleek Protect Pay.', 'cannot_fund');
+  if (isPlaceholderAddress(job.address)) throw ruleViolation('Add your street address first, so the artisan knows where to come.', 'no_address');
   const artisan = await getArtisan(deps, job.artisanId);
   const others = await capacityJobs(deps, [artisan.id]);
   if (!pickWorker(artisan, others, job)) throw ruleViolation('This artisan was just booked for an overlapping time. Please choose another time.', 'slot_taken');

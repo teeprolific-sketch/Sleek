@@ -98,12 +98,31 @@ export function codeTriesLeft(a: Pick<ArrivalCheck, 'wrongCodes'>): number {
 
 /**
  * When the artisan may close the job as a no-show: 30 minutes after reporting nobody at the door,
- * counted from the booked start time if they arrived early (the customer isn't late before the time they booked).
+ * counted from the booked start time if they arrived early (the customer isn't late before the time they booked),
+ * plus the extra time the customer asked for with "I'm running late".
  */
 export function noShowReadyAt(job: Pick<Job, 'arrival' | 'window'>): number | null {
   const a = job.arrival;
   if (!a?.nobodyAt) return null;
-  return Math.max(new Date(a.nobodyAt).getTime(), new Date(job.window.start).getTime()) + NO_SHOW_WAIT_MIN * MIN;
+  return Math.max(new Date(a.nobodyAt).getTime(), new Date(job.window.start).getTime()) + (NO_SHOW_WAIT_MIN + (a.late?.minutes ?? 0)) * MIN;
+}
+
+/** "I'm running late": the customer can ask the artisan to wait 15 or 30 more minutes, once per job. */
+export const LATE_OPTIONS = [15, 30] as const;
+/** From 2 hours before the booked time until the job starts or closes. */
+export const LATE_FROM_MIN = 120;
+
+/** Why the customer can't say they're running late now, or null. */
+export function runningLateProblem(job: Pick<Job, 'status' | 'arrival' | 'window' | 'noShow'>, minutes: number, now: number): string | null {
+  const a = job.arrival;
+  if (job.status !== 'funded' || !a || job.noShow) return 'You can only do this for a paid job that hasn’t started.';
+  if (a.clearedAt) return 'The work has already been let in.';
+  if (a.late) return `You already asked for ${a.late.minutes} more minutes. Message the artisan in the chat if you need longer.`;
+  if (!(LATE_OPTIONS as readonly number[]).includes(minutes)) return 'Choose 15 or 30 minutes.';
+  if (now < new Date(job.window.start).getTime() - LATE_FROM_MIN * MIN) return 'You can tell the artisan you’re running late from 2 hours before the booked time.';
+  const ready = noShowReadyAt(job);
+  if (ready != null && now >= ready) return 'The wait is already over. Message the artisan in the chat.';
+  return null;
 }
 
 export function canCloseNoShow(job: Pick<Job, 'status' | 'arrival' | 'window'>, now: number): boolean {

@@ -32,8 +32,15 @@ A secure 4-digit door code is made when the job is funded. The artisan's copy of
 - `POST …/arrival/code` (artisan): 4 wrong codes block the start and alert support; wrong tries are saved before the error is returned. `POST …/arrival/confirm` (customer): `{ itsThem }` for a remote start, or "that's not them".
 - `POST /v1/jobs/:id/start` refuses with `arrival_required` until the check is cleared.
 - Nobody at the door: `POST …/arrival/nobody-here`, wait 30 minutes, then `POST /v1/jobs/:id/no-show`: every fee goes to the artisan, plus 10% of the job price for the trip; the rest is refunded. That money stays held for the 14-day appeal window (`noShow.payout`), with no earnings entry or revenue line until the scheduler pays it out on day 14 (never while an appeal is open). The customer can `POST …/no-show/appeal` within 14 days.
+- Running late: `POST …/arrival/late {minutes: 15|30}` (customer, once per paid job, from 2 hours before the start). The artisan is told, and the wait at the door grows by that many minutes before a no-show can be closed.
 - Support: `POST /v1/admin/jobs/:id/arrival` (`let_start` or `new_code`), `GET /v1/admin/no-show-appeals`, `POST /v1/admin/jobs/:id/no-show-appeal` (`upheld` keeps it and pays the held money out at once; `reversed` returns the fee and trip to their own payments and only takes back from earnings what was already paid out).
 - 3 no-shows in 90 days: the customer must pay the full price (not in parts) for the next 60 days.
+
+## Saved addresses and the door pin (from `src/domain/address.ts`)
+- `POST /v1/me/addresses` adds or edits an address by label (`was` renames one). It needs a real street (not the sign-up placeholder), unique names, no phone numbers or links, and at most 10 addresses. Optional `lat`/`lng` must be in Nigeria and within 5 km of the chosen area (25 km of the city). A new street clears the old pin.
+- `PUT /v1/me/addresses/:label/pin {pin: {lat, lng} | null}` pins the exact door. `DELETE /v1/me/addresses/:label` removes one (the last one stays).
+- Unpaid requests at that address follow an edit or a new pin. Paid jobs keep the address and pin the artisan was given. The artisan never sees the pin before payment.
+- With a pin, check-in must be within 200 m of it (2 km of the area centre without). You can't book without an address, or pay while the street is still the placeholder.
 
 ## Age rules (same as the app, from `src/domain/age.ts`)
 - `POST /v1/auth/register` needs `dateOfBirth` (`YYYY-MM-DD`). Nobody under 16; agency accounts 18+.

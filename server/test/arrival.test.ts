@@ -268,6 +268,72 @@ describe('Arrival check, no-shows and appeals (server)', () => {
     assert.equal(dec.body.noShow.payout.status, 'paid');
   });
 
+  it('running late: the customer asks once for 15 or 30 minutes; the wait at the door grows by that much', async () => {
+    const id = await fundedJob(20_000);
+    assert.equal((await h.call('POST', `/v1/jobs/${id}/arrival/late`, tunde, { minutes: 15 })).status, 403);
+    assert.equal((await h.call('POST', `/v1/jobs/${id}/arrival/late`, cust, { minutes: 45 })).body.error.code, 'cannot_be_late');
+    const late = await h.call('POST', `/v1/jobs/${id}/arrival/late`, cust, { minutes: 30 });
+    assert.equal(late.status, 200, JSON.stringify(late.body));
+    assert.equal(late.body.arrival.late.minutes, 30);
+    assert.equal((await h.call('POST', `/v1/jobs/${id}/arrival/late`, cust, { minutes: 15 })).body.error.code, 'cannot_be_late', 'only once');
+    const note = await h.deps.db.one<{ n: string }>("SELECT count(*) AS n FROM notifications WHERE user_id = 'art_tunde' AND data->>'title' = 'Customer running late'");
+    assert.ok(Number(note!.n) >= 1, 'the artisan is told');
+    await h.call('POST', `/v1/jobs/${id}/arrival/check-in`, tunde, await at(id));
+    await selfie(id);
+    assert.equal((await h.call('POST', `/v1/jobs/${id}/arrival/nobody-here`, tunde)).status, 200);
+    // Checked in 30 minutes early: the normal wait ends 30 minutes after the start, plus 30 for running late.
+    h.clock.t += 61 * MIN;
+    assert.equal((await h.call('POST', `/v1/jobs/${id}/no-show`, tunde)).body.error.code, 'no_show_not_ready');
+    assert.ok(!((await sweep(h.deps)) as any).noShowReady.includes(id));
+    h.clock.t += 30 * MIN;
+    assert.ok(((await sweep(h.deps)) as any).noShowReady.includes(id), 'told once the longer wait is over');
+    assert.equal((await h.call('POST', `/v1/jobs/${id}/arrival/late`, cust, { minutes: 15 })).body.error.code, 'cannot_be_late');
+  });
+
+  it('saved addresses: checked, pinned near the area, unpaid requests follow, paid jobs keep theirs', async () => {
+    const home = { label: 'Home', line1: '2 Test Close', area: 'Yaba', city: 'Lagos', state: 'Lagos' };
+    const near = addressPoint(home)!.point;
+    const far = await h.call('POST', '/v1/me/addresses', cust, { ...home, lat: 9.07, lng: 7.49 });
+    assert.equal(far.body.error.code, 'bad_pin', 'Abuja pin for a Yaba address');
+    assert.equal((await h.call('POST', '/v1/me/addresses', cust, { ...home, line1: 'Add your street address' })).body.error.code, 'bad_address');
+    assert.equal((await h.call('POST', '/v1/me/addresses', cust, { ...home, lat: 6.5 })).status, 400, 'lat without lng');
+    // A funded job and a new request, both at Home.
+    const paid = await fundedJob(20_000);
+    const window = weekdayAt(h.clock.t, 8, 5);
+    const req = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Check the brakes and the fan belt.', window, requestKind: 'install' });
+    assert.equal(req.status, 201, JSON.stringify(req.body));
+    const pin = { lat: near[0] + 0.001, lng: near[1] - 0.001 };
+    const pinned = await h.call('PUT', '/v1/me/addresses/Home/pin', cust, { pin });
+    assert.equal(pinned.status, 200, JSON.stringify(pinned.body));
+    assert.equal(pinned.body.find((a: any) => a.label === 'Home').lat, Math.round(pin.lat * 1e6) / 1e6);
+    assert.equal((await getJob(h.deps, req.body.id)).address.lat, Math.round(pin.lat * 1e6) / 1e6, 'the unpaid request follows');
+    assert.equal((await getJob(h.deps, paid)).address.lat, undefined, 'the paid job keeps its address');
+    assert.equal(addressPoint((await getJob(h.deps, req.body.id)).address)!.exact, true);
+    // The artisan doesn't see the pin before payment.
+    const asArtisan = (await h.call('GET', `/v1/jobs/${req.body.id}`, tunde)).body;
+    assert.equal(asArtisan.address.lat, undefined);
+    assert.equal((await h.call('PUT', '/v1/me/addresses/Home/pin', cust, { pin: { lat: 9.07, lng: 7.49 } })).body.error.code, 'bad_pin');
+    // A new street clears the pin; rename with `was`.
+    const moved = await h.call('POST', '/v1/me/addresses', cust, { ...home, label: 'Flat', was: 'Home', line1: '4 Test Close' });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    const flat = moved.body.find((a: any) => a.label === 'Flat');
+    assert.equal(flat.lat, undefined);
+    assert.equal((await getJob(h.deps, req.body.id)).address.line1, '4 Test Close');
+    assert.equal((await h.call('DELETE', '/v1/me/addresses/Flat', cust)).body.error.code, 'last_address');
+    assert.equal((await h.call('POST', '/v1/me/addresses', cust, { ...home, label: 'Office', line1: '1 Office Road' })).status, 200);
+    assert.equal((await h.call('DELETE', '/v1/me/addresses/Office', cust)).status, 200);
+    assert.equal((await h.call('POST', `/v1/jobs/${req.body.id}/cancel`, cust, { reason: 'Changed my mind about this one.' })).status < 500, true);
+  });
+
+  it('no address yet: can’t book', async () => {
+    const phone = '08032220077';
+    const otp = await h.call('POST', '/v1/auth/otp', undefined, { phone });
+    const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone, code: otp.body.devCode });
+    const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Ada Obi', role: 'customer', city: 'Lagos', area: 'Yaba', dateOfBirth: '1992-02-02' });
+    const j = await h.call('POST', '/v1/jobs', reg.body.token, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Fit a new car stereo and speakers.', window: weekdayAt(h.clock.t, 10, 6), requestKind: 'install' });
+    assert.equal(j.body.error?.code, 'no_address', JSON.stringify(j.body));
+  });
+
   it('3 no-shows in 90 days: the customer must pay in full for 60 days', async () => {
     const me = (await h.call('GET', '/v1/me', cust)).body;
     const userId = me.id ?? me.user?.id;

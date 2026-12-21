@@ -825,6 +825,8 @@ export interface ArrivalCheck {
   /** The artisan reported nobody at the door; the 30-minute wait started. */
   nobodyAt?: ISODate;
   noShowReadyNotified?: boolean;
+  /** The customer said they're running late (once per job): the artisan waits this much longer. */
+  late?: { minutes: number; at: ISODate };
 }
 
 export interface NoShowRecord {

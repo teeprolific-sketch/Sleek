@@ -111,10 +111,13 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   // ---- me -------------------------------------------------------------------
   app.get('/v1/me', { preHandler: auth() }, async (req) => misc.me(deps, sess(req)));
+  const point = z.object({ lat: z.number().finite(), lng: z.number().finite() });
   app.post('/v1/me/addresses', { preHandler: auth(['customer']) }, async (req) => {
-    const b = P(z.object({ label: z.string().min(1).max(30), line1: z.string().min(3).max(120), area: z.string().min(2), city: z.string().min(2), state: z.string().min(2), landmark: z.string().max(120).optional() }), req.body);
+    const b = P(z.object({ label: z.string().min(1).max(30), line1: z.string().min(3).max(120), area: z.string().min(2), city: z.string().min(2), state: z.string().min(2), landmark: z.string().max(120).optional(), lat: z.number().finite().optional(), lng: z.number().finite().optional(), was: z.string().max(30).optional() }).refine((x) => (x.lat == null) === (x.lng == null), 'Send both lat and lng, or neither.'), req.body);
     return misc.addAddress(deps, sess(req), b);
   });
+  app.put('/v1/me/addresses/:label/pin', { preHandler: auth(['customer']) }, async (req) => misc.pinAddress(deps, sess(req), (req.params as { label: string }).label, P(z.object({ pin: point.nullable() }), req.body).pin));
+  app.delete('/v1/me/addresses/:label', { preHandler: auth(['customer']) }, async (req) => misc.removeAddress(deps, sess(req), (req.params as { label: string }).label));
   app.get('/v1/notifications', { preHandler: auth() }, async (req) => misc.listNotifications(deps, sess(req)));
   app.post('/v1/notifications/read', { preHandler: auth() }, async (req) => {
     await misc.markRead(deps, sess(req), P(z.object({ id: id.optional() }), req.body ?? {}).id);
@@ -307,6 +310,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     const b = P(z.object({ meet: z.enum(['me', 'someone', 'remote']), contact: z.object({ name: z.string().max(80), phone, familyMemberId: id.optional() }).optional() }), req.body);
     return arrival.setMeetPlan(deps, sess(req), params(req).id, b.meet, b.contact);
   });
+  app.post('/v1/jobs/:id/arrival/late', { preHandler: auth(['customer']) }, async (req) => arrival.runningLate(deps, sess(req), params(req).id, P(z.object({ minutes: z.number().int() }), req.body).minutes));
   app.post('/v1/jobs/:id/arrival/resend-code', { preHandler: auth(['customer']) }, async (req) => arrival.resendDoorCode(deps, sess(req), params(req).id));
   app.post('/v1/jobs/:id/arrival/check-in', { preHandler: auth(['artisan']) }, async (req) => arrival.arriveAtJob(deps, sess(req), params(req).id, P(z.object({ lat: z.number(), lng: z.number(), mocked: z.boolean().optional() }), req.body)));
   app.post('/v1/jobs/:id/arrival/selfie', { preHandler: auth(['artisan']) }, async (req) => arrival.arrivalSelfie(deps, sess(req), params(req).id, P(z.object({ mediaId: id }), req.body).mediaId));

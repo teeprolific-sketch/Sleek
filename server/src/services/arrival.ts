@@ -116,6 +116,22 @@ export async function resendDoorCode(deps: Deps, s: Session, jobId: string) {
   });
 }
 
+/** "I'm running late": the artisan waits 15 or 30 more minutes, once per job. */
+export async function runningLate(deps: Deps, s: Session, jobId: string, minutes: number) {
+  return inTx(deps, async (c) => {
+    const job = await getJob(deps, jobId, c, true);
+    must(job, s, 'customer');
+    const err = A.runningLateProblem(job, minutes, deps.now());
+    if (err) throw ruleViolation(err, 'cannot_be_late');
+    job.arrival = { ...job.arrival!, late: { minutes, at: iso(deps) }, noShowReadyNotified: false };
+    tl(deps, job, `Customer is running late: ${minutes} more minutes`, 'customer');
+    await saveJob(deps, job, c);
+    await systemMessage(deps, jobId, `The customer is running late and asked for ${minutes} more minutes. The wait at the door is ${minutes} minutes longer.`, c);
+    await notify(deps, job.artisanId, 'Customer running late', `${minutes} more minutes for “${job.title}”. They’re on the way.`, `/arrive/${jobId}`, c);
+    return jobView(job, s);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Artisan at the door
 // ---------------------------------------------------------------------------

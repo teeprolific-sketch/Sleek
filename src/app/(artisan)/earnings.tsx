@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
 import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Stat, Txt } from '../../components/ui';
-import { heldNoShows } from '../../domain/arrival';
+import { commissionEarned, heldNoShows } from '../../domain/arrival';
 import { COMMISSION_RATE, TRUSTED_COMMISSION_RATE } from '../../domain/escrow';
 import { describeSchedule } from '../../domain/payouts';
 import { isTrusted } from '../../domain/trust';
@@ -50,7 +50,7 @@ export default function Earnings() {
   const awaitingApproval = mine.filter((j) => j.status === 'proof_submitted').reduce((s, j) => s + j.escrow.amount, 0);
   const totalEarned = ledger.filter((l) => l.amount > 0 && l.type !== 'payout_reversal').reduce((s, l) => s + l.amount, 0);
   // No commission on no-show money still on hold, or returned to the customer after an appeal.
-  const commission = mine.filter((j) => j.noShow?.payout?.status !== 'held' && j.noShow?.payout?.status !== 'returned').reduce((s, j) => s + (j.escrow.commission ?? 0), 0);
+  const commission = mine.reduce((s, j) => s + commissionEarned(j).job, 0);
   const tips = ledger.filter((l) => l.type === 'tip').reduce((s, l) => s + l.amount, 0);
   const referral = ledger.filter((l) => l.type === 'referral_bonus').reduce((s, l) => s + l.amount, 0);
   const paidOut = payouts.filter((p) => p.status !== 'failed').reduce((s, p) => s + p.amount, 0);

@@ -1,4 +1,4 @@
-import { addressPoint, artisanArrivalView, codeInMessage, noShowReadyAt, arrivalStage, mustPayInFull, noShowCounts, canAppealNoShow, canCloseNoShow, checkDistance, makeDoorCode, newArrival, noShowSplit, validContact, weakCode, noShowReleaseAt, noShowReleaseDue, noShowReversalDebit } from '../arrival';
+import { addressPoint, artisanArrivalView, codeInMessage, noShowReadyAt, arrivalStage, mustPayInFull, noShowCounts, canAppealNoShow, canCloseNoShow, checkDistance, makeDoorCode, newArrival, noShowSplit, validContact, weakCode, noShowReleaseAt, noShowReleaseDue, noShowReversalDebit, commissionEarned } from '../arrival';
 import type { Job } from '../types';
 
 const HOUR = 3_600_000;
@@ -124,5 +124,18 @@ describe('no-show money held for the appeal window', () => {
     expect(noShowReversalDebit({ ...base, payout: payout('paid') })).toBe(5600);
     expect(noShowReversalDebit(base)).toBe(5600);
     expect(noShowReversalDebit({ ...base, artisanNet: 9600, payout: payout('held') })).toBe(4000); // a fee paid earlier, at price agreed
+  });
+});
+
+describe('Sleek commission actually earned', () => {
+  const fee = (id: string, commission: number) => ({ id, type: 'booking', amount: 5000, status: 'released', commission, toArtisan: 5000 - commission }) as never;
+  const at = '2026-12-01T10:00:00.000Z';
+  const ns = (status: 'held' | 'paid' | 'returned', feeIds: string[]) => ({ at, waitedFrom: at, feeToArtisan: 5000, tripToArtisan: 2000, artisanNet: 5600, refunded: 0, payout: { amount: 5600, status, releaseAt: at, feeIds } });
+  it('leaves out no-show money on hold or returned', () => {
+    const escrow = { state: 'partially_refunded' as const, amount: 20000, commission: 400 };
+    expect(commissionEarned({ escrow, fees: [fee('f1', 1000)] })).toEqual({ job: 400, fees: 1000 });
+    expect(commissionEarned({ escrow, fees: [fee('f1', 1000), fee('f0', 500)], noShow: ns('held', ['f1']) })).toEqual({ job: 0, fees: 500 });
+    expect(commissionEarned({ escrow, fees: [fee('f1', 1000)], noShow: ns('paid', ['f1']) })).toEqual({ job: 400, fees: 1000 });
+    expect(commissionEarned({ escrow, fees: [fee('f1', 1000)], noShow: ns('returned', ['f1']) })).toEqual({ job: 0, fees: 0 });
   });
 });

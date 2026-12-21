@@ -1,4 +1,5 @@
 import React from 'react';
+import { commissionEarned } from '../../../src/domain/arrival';
 import { useStore } from '../../../src/store';
 import { naira } from '../../../src/utils/format';
 import { useConsole } from '../console';
@@ -14,7 +15,7 @@ export function Overview({ go }: { go: (p: string) => void }) {
 
   const funded = s.jobs.filter((j) => j.escrow.fundedAt);
   const gmv = funded.reduce((t, j) => t + j.escrow.amount, 0) + s.orders.filter((o) => o.status !== 'cancelled').reduce((t, o) => t + o.subtotal, 0);
-  const commission = s.jobs.reduce((t, j) => t + (j.escrow.commission ?? 0) + (j.fees ?? []).reduce((a, f) => a + (f.commission ?? 0), 0), 0);
+  const commission = s.jobs.reduce((t, j) => t + commissionEarned(j).job + commissionEarned(j).fees, 0);
   const servicesFee = Math.round(s.orders.filter((o) => o.status === 'delivered').reduce((t, o) => t + o.subtotal, 0) * rate);
   const held = s.jobs.filter((j) => j.escrow.state === 'held' || j.escrow.state === 'frozen').reduce((t, j) => t + j.escrow.amount, 0);
   const active = s.jobs.filter((j) => ['funded', 'in_progress', 'proof_submitted'].includes(j.status)).length;

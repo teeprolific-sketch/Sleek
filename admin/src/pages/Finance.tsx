@@ -1,4 +1,5 @@
 import React from 'react';
+import { commissionEarned } from '../../../src/domain/arrival';
 import { useStore } from '../../../src/store';
 import { naira } from '../../../src/utils/format';
 import { useConsole } from '../console';
@@ -13,8 +14,9 @@ export function Finance() {
   const rate = s.platformConfig?.commissionRate ?? 0.2;
   const held = s.jobs.filter((j) => j.escrow.state === 'held' || j.escrow.state === 'frozen');
   const released = s.jobs.filter((j) => j.escrow.releasedToArtisan);
-  const commission = s.jobs.reduce((t, j) => t + (j.escrow.commission ?? 0), 0);
-  const feeCommission = s.jobs.reduce((t, j) => t + (j.fees ?? []).reduce((a, f) => a + (f.commission ?? 0), 0), 0);
+  // Not counted: no-show money still on hold, or returned after an appeal.
+  const commission = s.jobs.reduce((t, j) => t + commissionEarned(j).job, 0);
+  const feeCommission = s.jobs.reduce((t, j) => t + commissionEarned(j).fees, 0);
   const feesHeld = s.jobs.reduce((t, j) => t + (j.fees ?? []).filter((f) => f.status === 'held').reduce((a, f) => a + f.amount, 0), 0);
   const refunded = s.jobs.reduce((t, j) => t + (j.escrow.refundedToCustomer ?? 0), 0);
   const ordersRev = s.orders.filter((o) => o.status !== 'cancelled').reduce((t, o) => t + o.total, 0);

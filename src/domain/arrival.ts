@@ -186,3 +186,14 @@ export function noShowReversalDebit(n: NonNullable<Job['noShow']>): number {
 export function heldNoShows(jobs: Pick<Job, 'artisanId' | 'noShow' | 'id' | 'title'>[], artisanId: string) {
   return jobs.filter((j) => j.artisanId === artisanId && j.noShow?.payout?.status === 'held').sort((a, b) => a.noShow!.payout!.releaseAt.localeCompare(b.noShow!.payout!.releaseAt));
 }
+
+/**
+ * Sleek's commission actually earned on a job (naira): job money + fees. No-show money still on hold
+ * isn't earned yet, and money returned to the customer after an appeal never is.
+ */
+export function commissionEarned(job: Pick<Job, 'escrow' | 'fees' | 'noShow'>): { job: number; fees: number } {
+  const p = job.noShow?.payout;
+  const fees = (job.fees ?? []).filter((f) => !(p?.status === 'held' && p.feeIds.includes(f.id)) && !(p?.status === 'returned' && f.status === 'released'));
+  const jobPart = p?.status === 'held' || p?.status === 'returned' ? 0 : job.escrow.commission ?? 0;
+  return { job: jobPart, fees: fees.reduce((t, f) => t + (f.commission ?? 0), 0) };
+}

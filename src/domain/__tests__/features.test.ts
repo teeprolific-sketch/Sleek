@@ -223,11 +223,11 @@ describe('verification and anti-fake rules', () => {
 import { chatOpen, feeReleasable, feeSplit, newBookingFee, requestExpired, suggestFee, tradeFees } from '../fees';
 import { CATEGORIES, defaultFeeType } from '../../data/categories';
 
-describe('400 trades and fees', () => {
-  it('has exactly 400 unique trades (100 core + 300 everyday Nigerian trades)', () => {
-    expect(CATEGORIES).toHaveLength(400);
-    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(400);
-    expect(new Set(CATEGORIES.map((c) => c.name.toLowerCase())).size).toBe(400);
+describe('401 trades and fees', () => {
+  it('has exactly 401 unique trades (100 core + 301 everyday Nigerian trades, Culinary Specialist added)', () => {
+    expect(CATEGORIES).toHaveLength(401);
+    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(401);
+    expect(new Set(CATEGORIES.map((c) => c.name.toLowerCase())).size).toBe(401);
   });
   it('has no fixed booking fee: only what the artisan sets', () => {
     expect(tradeFees({ fees: undefined }, 'barber')).toEqual({ booking: 0 });

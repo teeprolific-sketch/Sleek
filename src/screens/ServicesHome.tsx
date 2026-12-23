@@ -36,7 +36,7 @@ export default function ServicesHome({ asPage }: { asPage?: boolean } = {}) {
   }, [kind, group, params.categoryId, SERVICE_ITEMS]);
 
   return (
-    <Screen title="Sleek Services" back={!!params.jobId || !!asPage} right={<IconButton icon="cart-outline" label="Cart" badge={cartCount} onPress={() => router.push({ pathname: '/cart', params: { jobId: params.jobId ?? '' } })} />}>
+    <Screen title="Sleek Services" backTo={asPage || params.jobId ? undefined : '/home'} right={<IconButton icon="cart-outline" label="Cart" badge={cartCount} onPress={() => router.push({ pathname: '/cart', params: { jobId: params.jobId ?? '' } })} />}>
       {job ? (
         <Banner tone="primary" icon="link-outline" title={`For your job: ${job.title}`} body={`Showing items for ${categoryName(job.categoryId)} first. Deliver straight to your artisan.`} />
       ) : (

@@ -60,6 +60,10 @@ export default function SellerHome() {
               if (!r.ok) showMessage('Can’t open shop', r.error);
             }}
           />
+          <Txt v="small" muted center style={{ marginTop: space.md }}>
+            Anyone can sell on Sleek. By opening a shop you agree to the Sleek Services Seller Terms.
+          </Txt>
+          <Button title="Read the Seller Terms" variant="ghost" onPress={() => router.push({ pathname: '/policies/[id]', params: { id: 'seller' } })} />
         </View>
       </Screen>
     );

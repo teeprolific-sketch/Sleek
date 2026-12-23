@@ -30,7 +30,7 @@ export default function Inbox({ title = 'Chats', emptyBody, back = false }: { ti
   }, [jobs, messages, artisans, customers, session.userId]);
 
   return (
-    <Screen title={title} back={back}>
+    <Screen title={title} backTo={back ? undefined : '/home'}>
       {threads.length ? (
         threads.map((t) => (
           <Card key={t.job.id} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: t.job.id } })} style={{ marginBottom: space.sm }}>

@@ -13,7 +13,7 @@
 
 import { TERMS_SECTIONS } from './terms';
 
-export const POLICY_VERSION = '2026-12-21';
+export const POLICY_VERSION = '2026-12-23';
 
 export type PolicyId = 'terms' | 'privacy' | 'customer' | 'artisan' | 'team' | 'agency' | 'seller' | 'rider';
 export type AccountKind = 'customer' | 'individual' | 'team' | 'agency' | 'seller' | 'rider';
@@ -67,7 +67,7 @@ const DEFINITIONS: PolicySection = {
   heading: 'Words we use',
   body: [
     '“Customer”: someone who books an artisan or orders from Sleek Services. “Artisan”: a verified professional offering a trade on Sleek, working alone (individual), as a team, or through an agency. “Worker”: a verified person working under a team or agency account.',
-    '“Seller”: a verified person or business (a registered business is not needed) selling or renting tools and materials on Sleek Services. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.',
+    '“Seller”: anyone on Sleek who sells or rents items on Sleek Services, whether a customer, an artisan, a team, an agency or a dedicated shop. Sellers are verified and a registered business is not needed. “Delivery partner” or “rider”: a verified person who delivers Sleek Services orders.',
     '“Job”: work booked through Sleek. “Order”: a Sleek Services purchase or rental.',
     '“Booking fee”: an optional fee the artisan sets for a trade, paid after the artisan accepts and before the chat opens. “Inspection fee”: a fee for the artisan to come and see the problem before quoting. “Consultancy fee”: a fee for advice or planning before the work is priced.',
     '“Price pool”: the place in the job chat where both sides propose, counter and accept a price. Once both accept, the price is locked.',
@@ -540,6 +540,22 @@ const AGENCY_RULES: PolicySection = {
 
 const SELLER_RULES: PolicySection[] = [
   {
+    heading: 'Who can sell',
+    body: [
+      'Sleek Services is for everyone. Customers, artisans, teams and agencies can open a shop on their own profile from “Sell or rent yours”, and businesses can open a shop-only account. There is one set of seller rules for all of them.',
+      'Artisans, teams and agencies are already verified, so their shop opens straight away. Customers need their profile photo on their account; Sleek can ask a customer seller to verify their ID before paying out or for high-value listings. [Sleek to confirm when a customer seller must verify their ID or add a guarantor.]',
+      'A shop on your profile is part of your account. Strikes and suspensions for selling apply to the whole account, and the other way round.',
+    ],
+  },
+  {
+    heading: 'Food, drink and catering items',
+    body: [
+      'Packaged food and drink must be sealed, labelled, within date and NAFDAC-registered where the law requires it.',
+      'Cooked food is not sold as a listing. It is booked as a job from a verified food professional (for example a Chef, Culinary Specialist or Caterer), so it is covered by Sleek Protect Pay and the job rules.',
+      'Catering kit (burners, pots, chafing dishes, coolers, food packs) can be sold or rented like any other item. Gas burners and cylinders must be in safe working order and come with their hoses and regulators.',
+    ],
+  },
+  {
     heading: 'Listings',
     body: [
       'List only genuine items you have in stock or can supply within the time shown, with honest titles, descriptions, condition, prices and your own photos. Keep stock levels up to date.',
@@ -729,7 +745,7 @@ export const POLICIES: Policy[] = [
   {
     id: 'seller',
     title: 'Sleek Services Seller Terms',
-    summary: 'For sellers on Sleek Services: verification, listings, orders and handover, Sleek’s 20%, returns, rentals, refunds, splits, disputes and penalties.',
+    summary: 'For anyone selling or renting on Sleek Services: who can sell, food and catering items, listings, orders and handover, fees, returns, rentals, refunds, splits, disputes and penalties.',
     sections: [about('seller', 'Sleek Services Seller Terms'), DEFINITIONS, howItWorks('seller'), verificationPro('seller'), UNDER_18, ...SELLER_RULES, money('seller'), protectPay('seller'), cancellations('seller'), ...refundsAndSplits('seller'), ratings('seller'), CONDUCT, safety('seller'), penalties('seller'), SUSPENSION, privacySummary(), lawAndContact()],
   },
   {
@@ -746,6 +762,12 @@ export const policy = (id: PolicyId) => POLICIES.find((p) => p.id === id)!;
 export function policiesFor(kind: AccountKind): PolicyId[] {
   const own: Record<AccountKind, PolicyId> = { customer: 'customer', individual: 'artisan', team: 'team', agency: 'agency', seller: 'seller', rider: 'rider' };
   return ['terms', 'privacy', own[kind]];
+}
+
+/** Policies an account can read: its own (as policiesFor), plus the Seller Terms, because anyone can open a shop on Sleek Services. */
+export function visiblePolicies(kind: AccountKind): PolicyId[] {
+  const own = policiesFor(kind);
+  return kind === 'rider' || own.includes('seller') ? own : [...own, 'seller'];
 }
 
 /** The account kind of a signed-in user, for policy visibility. */

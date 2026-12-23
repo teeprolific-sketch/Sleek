@@ -310,6 +310,7 @@ export const TRADE_PHOTO_IDS: Record<string, string> = {
   ambulance: '1538108149393-fbbd81895907',
   suya: '1555939594-58d7cb561ad1',
   bbq: '1600891964092-4316c288032e',
+  culinary: '1595257841889-eca2678454e2',
   local_dishes: '1606914501449-5a96b6ce24ca',
   party_jollof: '1584269600464-37b1b58a9fe7',
   pastries: '1601050690597-df0568f70950',

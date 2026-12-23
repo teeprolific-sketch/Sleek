@@ -73,7 +73,7 @@ const weekHours = (start = 8, end = 18, sunday = false): Artisan['workingHours']
 const COLORS = ['#0EA5E9', '#0B3D91', '#0284C7', '#1E40AF', '#0369A1', '#2563EB', '#0F766E', '#7C3AED', '#B45309', '#BE185D'];
 
 let phoneSeq = 10;
-const GENDERS: Record<string, 'male' | 'female'> = {'art_tunde': 'male', 'art_chioma': 'female', 'art_emeka': 'male', 'art_bisi': 'female', 'art_musa': 'male', 'art_grace': 'female', 'art_kelechi': 'male', 'art_aisha': 'female', 'art_femi': 'male', 'art_ngozi': 'female', 'art_sola': 'male', 'art_ibrahim': 'male', 'art_yemi': 'male', 'art_offline': 'male', 'art_brightclean': 'female', 'art_buildpro': 'male'};
+const GENDERS: Record<string, 'male' | 'female'> = {'art_tunde': 'male', 'art_chioma': 'female', 'art_emeka': 'male', 'art_bisi': 'female', 'art_musa': 'male', 'art_grace': 'female', 'art_kelechi': 'male', 'art_aisha': 'female', 'art_femi': 'male', 'art_ngozi': 'female', 'art_sola': 'male', 'art_ibrahim': 'male', 'art_yemi': 'male', 'art_offline': 'male', 'art_brightclean': 'female', 'art_buildpro': 'male', 'art_bayo': 'male'};
 function artisan(
   id: string,
   name: string,
@@ -163,6 +163,11 @@ export function seedArtisans(): Artisan[] {
     artisan('art_sola', 'Sola Akinwale', 'Magodo', 'Lagos', [skill('mechanic', 'approved', 4.1), skill('vulcanizer', 'approved', 4.0)], { mechanic: 12000, vulcanizer: 3000 }, stats(23, 4.2, { ruleViolations: 1, lastViolationAt: iso(Date.now() - 10 * DAY) }), { years: 3 }),
     artisan('art_ibrahim', 'Ibrahim Sani', 'Nassarawa', 'Kano', [skill('generator_tech', 'approved', 4.5), skill('welder', 'approved', 4.3)], { generator_tech: 8000, welder: 25000 }, stats(70, 4.6), { years: 9 }),
     artisan('art_yemi', 'Yemi Daniels', 'Lekki Phase 1', 'Lagos', [skill('dj', 'approved', 4.6), skill('mc', 'approved', 4.5), skill('sound_engineer', 'approved', 4.4)], { dj: 120000, mc: 100000, sound_engineer: 80000 }, stats(45, 4.7), { years: 7, hours: weekHours(10, 23, true) }),
+    artisan('art_bayo', 'Bayo Adekunle', 'Ikoyi', 'Lagos', [skill('chef', 'approved', 4.8), skill('culinary', 'approved', 4.7), skill('party_jollof', 'approved', 4.8)], { chef: 60000, culinary: 120000, party_jollof: 90000 }, stats(118, 4.8), {
+      bio: 'Trained chef. Private dinners, owambe jollof and full event menus, plated and served hot. I bring my own knives and pans.',
+      years: 10,
+      hours: weekHours(8, 22, true),
+    }),
     artisan('art_offline', 'Peter Obi-Okon', 'Ikoyi', 'Lagos', [skill('painter', 'approved', 4.3)], { painter: 50000 }, stats(30, 4.3)),
     artisan(DEMO_TEAM_ID, 'Funmi Alade', 'Ikeja', 'Lagos', [skill('cleaner', 'approved', 4.7), skill('deep_cleaning', 'approved', 4.6), skill('fumigation', 'approved', 4.4)], { cleaner: 18000, deep_cleaning: 60000, fumigation: 35000 }, stats(320, 4.8), {
       accountType: 'team',
@@ -235,7 +240,7 @@ export function seedArtisans(): Artisan[] {
         worker('wk_hc_4', 'Tayo Ade', [skill('plumber'), skill('handyman')], '#0B3D91'),
       ],
     }),
-    artisan('art_eventhub', 'Kemi Lawson', 'Victoria Island', 'Lagos', [skill('event_planner', 'approved', 4.8), skill('stage_lighting', 'approved', 4.6), skill('dj', 'approved', 4.7), skill('caterer', 'approved', 4.8), skill('decorator', 'approved', 4.7), skill('mc', 'approved', 4.6), skill('ushers', 'approved', 4.5)], { event_planner: 250000, stage_lighting: 180000, dj: 110000, caterer: 150000, decorator: 120000, mc: 90000, ushers: 40000 }, stats(220, 4.8), {
+    artisan('art_eventhub', 'Kemi Lawson', 'Victoria Island', 'Lagos', [skill('event_planner', 'approved', 4.8), skill('stage_lighting', 'approved', 4.6), skill('dj', 'approved', 4.7), skill('caterer', 'approved', 4.8), skill('chef', 'approved', 4.7), skill('culinary', 'approved', 4.6), skill('decorator', 'approved', 4.7), skill('mc', 'approved', 4.6), skill('ushers', 'approved', 4.5)], { event_planner: 250000, stage_lighting: 180000, dj: 110000, caterer: 150000, chef: 80000, culinary: 140000, decorator: 120000, mc: 90000, ushers: 40000 }, stats(220, 4.8), {
       accountType: 'agency',
       businessName: 'EventHub',
       bio: 'Owambe to corporate: DJ, MC, catering, décor and ushers from one verified agency.',
@@ -541,6 +546,11 @@ export const SERVICE_ITEMS: ServiceItem[] = [
   { id: 'r_pickup', kind: 'rental', name: 'Pickup Truck (self-drive)', group: 'Vehicles', icon: 'bus-outline', price: 45000, unit: 'day', deposit: 100000, description: 'Toyota Hilux. Valid driver’s licence needed at pickup.', vendor: 'Sleek Mobility', vendorArea: 'Lagos', stock: 2, relatedCategoryIds: ['movers', 'haulage'] },
   { id: 'r_tables', kind: 'rental', name: 'Banquet Tables & Covers (×10)', group: 'Events', icon: 'grid-outline', price: 15000, unit: 'day', deposit: 20000, description: 'Round tables for 10 guests each, with white covers.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 12, relatedCategoryIds: ['event_planner', 'decorator', 'caterer'] },
   { id: 'r_chafing', kind: 'rental', name: 'Chafing Dishes (×6)', group: 'Events', icon: 'restaurant-outline', price: 12000, unit: 'day', deposit: 15000, description: 'Stainless food warmers with fuel holders.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 8, relatedCategoryIds: ['caterer', 'party_jollof', 'small_chops'] },
+  // Catering: for chefs, cooks and event kitchens
+  { id: 'r_burners', kind: 'rental', name: 'Industrial Gas Burners (×2)', group: 'Catering', icon: 'flame-outline', price: 10000, unit: 'day', deposit: 15000, description: 'Two high-pressure burners with hoses and regulators. Gas not included.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 10, relatedCategoryIds: ['chef', 'culinary', 'caterer', 'party_jollof'] },
+  { id: 'r_pots', kind: 'rental', name: 'Big Cooking Pots (50–100 litres, ×3)', group: 'Catering', icon: 'restaurant-outline', price: 12000, unit: 'day', deposit: 20000, description: 'Heavy pots for jollof, stew and soups for a crowd.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 8, relatedCategoryIds: ['chef', 'culinary', 'caterer', 'party_jollof', 'local_dishes'] },
+  { id: 'r_coolers', kind: 'rental', name: 'Coolers & Ice Chests (×4)', group: 'Catering', icon: 'snow-outline', price: 8000, unit: 'day', deposit: 10000, description: 'Keeps drinks cold and food fresh all day.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 12, relatedCategoryIds: ['caterer', 'bartender', 'chef'] },
+  { id: 'p_food_packs', kind: 'product', name: 'Takeaway Food Packs (×100)', group: 'Catering', icon: 'cube-outline', price: 9500, unit: 'pack', description: 'Sturdy packs with lids, spoons and serviettes for 100 guests.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 40, relatedCategoryIds: ['caterer', 'chef', 'culinary', 'party_jollof'] },
   { id: 'r_led', kind: 'rental', name: 'LED Screen 3×2m', group: 'Media', icon: 'tv-outline', price: 120000, unit: 'day', deposit: 150000, description: 'Outdoor-bright screen, set up and operated by a technician.', vendor: 'Owambe Rentals', vendorArea: 'Surulere, Lagos', stock: 2, relatedCategoryIds: ['event_planner', 'live_streaming', 'dj'] },
   { id: 'r_projector', kind: 'rental', name: 'Projector + 100" Screen', group: 'Media', icon: 'easel-outline', price: 18000, unit: 'day', deposit: 40000, description: 'Full HD projector with HDMI cables and tripod screen.', vendor: 'LensHire Lagos', vendorArea: 'Ikeja, Lagos', stock: 4, relatedCategoryIds: ['photographer', 'videographer', 'event_planner'] },
   { id: 'r_drone', kind: 'rental', name: 'DJI Drone with Pilot', group: 'Media', icon: 'airplane-outline', price: 70000, unit: 'day', deposit: 100000, description: 'Licensed pilot included. Not for restricted airspace.', vendor: 'LensHire Lagos', vendorArea: 'Ikeja, Lagos', stock: 2, relatedCategoryIds: ['drone', 'videographer', 'photographer'] },

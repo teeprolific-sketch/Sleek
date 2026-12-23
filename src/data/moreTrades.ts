@@ -226,6 +226,7 @@ nutritionist|Nutritionist / Dietitian|M|nutrition-outline|c
 ambulance|Ambulance & Patient Transport|M|medkit-outline|h
 suya|Suya & Grill Master|D|flame-outline|
 bbq|Barbecue & Grill|D|bonfire-outline|
+culinary|Culinary Specialist|D|restaurant-outline|lc
 local_dishes|Local Dishes Cook (Soups & Swallow)|D|restaurant-outline|
 party_jollof|Party Jollof (Big Pots)|D|restaurant-outline|l
 pastries|Pastries & Snacks (Chin-chin, Puff-puff)|D|cafe-outline|m

@@ -39,7 +39,8 @@ export const TERMS_SECTIONS: PolicySection[] = [
   {
     heading: '4. What Sleek is (and isn’t)',
     body: [
-      'Sleek is a marketplace. It helps customers find verified independent professionals, agree a price, pay safely through Sleek Protect Pay, and resolve problems fairly. Sleek Services lets verified sellers sell or rent tools, materials and equipment, delivered by verified delivery partners.',
+      'Sleek is a marketplace. It helps customers find verified independent professionals, agree a price, pay safely through Sleek Protect Pay, and resolve problems fairly. Sleek Services is open to everyone: any verified user, whether a customer, an artisan, a team, an agency or a dedicated shop, can sell or rent tools, materials, equipment and supplies (including event and catering kit), delivered by verified delivery partners.',
+      'When you open a shop on your profile, the Sleek Services Seller Terms apply to your listings, orders and rentals, on top of the terms for your own account. You keep one profile: your shop is part of it, and breaking the seller rules can affect your whole account.',
       'Professionals are independent. They are not Sleek’s employees, agents or partners. The professional, not Sleek, is responsible for doing the work, providing the goods or making the delivery safely, legally and with reasonable skill and care.',
       'Sleek checks identities, guarantors and skills, and reviews proof-of-work photos before professionals can work. These checks lower risk but cannot remove it. Sleek does not guarantee any professional’s work, except as set out for Sleek Protection.',
       'Ratings, rankings, price guides, badges and AI suggestions are there to help you decide. They are based on information available to Sleek and are not promises about a particular job.',

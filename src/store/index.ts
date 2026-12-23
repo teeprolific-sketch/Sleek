@@ -3337,7 +3337,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'sleek-store',
-      version: 18,
+      version: 19,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -3396,7 +3396,13 @@ export const useStore = create<State>()(
         const jobs18 = jobs14 && version < 18 ? [...withDoorCodes(jobs14), ...fresh.jobs.filter((f) => DEMO_ARRIVAL.includes(f.id) && !jobs14.some((j) => j.id === f.id))] : jobs14;
         const alerts18 = version < 18 && prev.safetyAlerts ? [...fresh.safetyAlerts.filter((a) => a.kind === 'arrival_check'), ...prev.safetyAlerts] : prev.safetyAlerts;
         const messages18 = version < 18 && messages14 ? [...messages14, ...fresh.messages.filter((m) => m.jobId === 'job_dm_p4w9ns')] : messages14;
-        return { ...fresh, ...prev, ...(artisans17 ? { artisans: artisans17 } : {}), jobs: jobs18, ...(alerts18 ? { safetyAlerts: alerts18 } : {}), ...(messages18 ? { messages: messages18 } : {}), session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...(version < 13 ? fresh.products.filter((f) => !prev.products!.some((x) => x.id === f.id)) : [])] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
+        // v19: Chef and Culinary Specialist trades, a demo chef, the events agency's kitchen skills, catering kit on Sleek Services.
+        const artisans19 =
+          version < 19 && artisans17
+            ? [...artisans17.map((a: Artisan) => (a.id === 'art_eventhub' ? { ...a, skills: fresh.artisans.find((f) => f.id === a.id)?.skills ?? a.skills, startingPrices: fresh.artisans.find((f) => f.id === a.id)?.startingPrices ?? a.startingPrices } : a)), ...fresh.artisans.filter((f) => f.id === 'art_bayo' && !artisans17.some((a: Artisan) => a.id === f.id))]
+            : artisans17;
+        const CATERING = ['r_burners', 'r_pots', 'r_coolers', 'p_food_packs'];
+        return { ...fresh, ...prev, ...(artisans19 ? { artisans: artisans19 } : {}), jobs: jobs18, ...(alerts18 ? { safetyAlerts: alerts18 } : {}), ...(messages18 ? { messages: messages18 } : {}), session, couriers: prev.couriers ?? fresh.couriers, sellers: (prev.sellers ?? fresh.sellers).map((x: Seller) => (x.deliveryFee === undefined ? { ...x, deliveryFee: fresh.sellers.find((f) => f.id === x.id)?.deliveryFee ?? 0 } : x)), products: prev.products ? [...prev.products, ...fresh.products.filter((f) => (version < 13 || (version < 19 && CATERING.includes(f.id))) && !prev.products!.some((x) => x.id === f.id))] : fresh.products, tickets: prev.tickets ?? fresh.tickets, emails: prev.emails ?? [], providerLog: prev.providerLog ?? [], platformConfig: { ...DEFAULT_CONFIG, ...prev.platformConfig, ...(version < 12 ? { protectionDays: DEFAULT_CONFIG.protectionDays } : {}) }, settings: { ...fresh.settings, ...prev.settings, themeMode } } as unknown as State;
       },
     },
   ),

@@ -70,10 +70,13 @@ export function Screen({
   padded = true,
   footer,
   subtitle,
+  backTo,
 }: {
   title?: string;
   subtitle?: string;
   back?: boolean;
+  /** Where the back arrow goes when there is nothing to go back to (e.g. a tab opened directly). Shows the arrow even then. */
+  backTo?: string;
   right?: React.ReactNode;
   scroll?: boolean;
   padded?: boolean;
@@ -93,8 +96,8 @@ export function Screen({
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={['top', 'left', 'right']}>
       {title !== undefined && (
         <View style={[styles.header, { borderBottomColor: c.border }]}>
-          {back && canGoBack ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} style={styles.headerBtn}>
+          {back && (canGoBack || backTo) ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => (canGoBack ? router.back() : router.navigate(backTo as never))} hitSlop={12} style={styles.headerBtn}>
               <Icon name="chevron-back" size={24} />
             </Pressable>
           ) : (

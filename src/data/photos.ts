@@ -32,6 +32,7 @@ const IDS: Record<string, string> = {
   'moment.moved': 'photo-1600566753086-00f18fb6b3ea',
   'moment.owambe': 'photo-1530103862676-de8c9debad1d',
   'moment.event_setup': 'photo-1519167758481-83f550bb49b3',
+  'moment.event_food': 'photo-1555244162-803834f70033',
   // Onboarding and sign-up
   'onb.artisan': 'photo-1621905252507-b35492cc74b4',
   'onb.protect': 'photo-1600880292089-90a7e086ee0c',
@@ -56,6 +57,7 @@ const IDS: Record<string, string> = {
   'pro.art_autofix': 'photo-1619642751034-765dfdf7c58e',
   'pro.art_homecare': 'photo-1621905251189-08b45d6a269e',
   'pro.art_eventhub': 'photo-1530103862676-de8c9debad1d',
+  'pro.art_bayo': 'photo-1583394293214-28ded15ee548',
   // One for every trade: 'cat.<category id>'
   ...Object.fromEntries(Object.entries(TRADE_PHOTO_IDS).map(([cat, id]) => [`cat.${cat}`, `photo-${id}`])),
 };

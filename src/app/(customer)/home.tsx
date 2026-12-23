@@ -6,6 +6,7 @@ import { JobCard } from '../../components/domain';
 import { ProviderPhoto, ProviderRow, providerName } from '../../components/providers';
 import { Slideshow } from '../../components/Slideshow';
 import { Icon, IconButton, Row, Screen, Txt } from '../../components/ui';
+import { listedProviders } from '../../domain/directory';
 import { customerVerifyOffer } from '../../domain/customerTrust';
 import { displayRating, identityVerified } from '../../domain/trust';
 import type { Artisan } from '../../domain/types';
@@ -18,7 +19,7 @@ import { naira } from '../../utils/format';
 const QUICK = [
   { label: 'Favourites', icon: 'heart-outline', tint: 'rose' as const, to: '/favourites' },
   { label: 'Live map', icon: 'map-outline', tint: 'sky' as const, to: '/track/next' },
-  { label: 'Shop', icon: 'bag-handle-outline', tint: 'teal' as const, to: '/services' },
+  { label: 'Shop', icon: 'bag-handle-outline', tint: 'teal' as const, to: '/services-shop' },
   { label: 'Refer & earn', icon: 'cash-outline', tint: 'green' as const, to: '/referrals' },
 ];
 
@@ -52,6 +53,8 @@ export default function CustomerHome() {
   );
   const saved = useMemo(() => artisans.filter((a) => me?.favourites?.includes(a.id)), [artisans, me?.favourites]);
   const top = useMemo(() => topOf(artisans, topKind), [artisans, topKind]);
+  const listed = useMemo(() => listedProviders(artisans), [artisans]);
+  const tradeCount = useMemo(() => new Set(listed.flatMap((a) => a.skills.filter((s) => s.status === 'approved').map((s) => s.categoryId))).size, [listed]);
   const verifyOffer = me ? customerVerifyOffer(me, jobs) : null;
 
   const hour = new Date().getHours();
@@ -185,6 +188,10 @@ export default function CustomerHome() {
         ))}
       </Expandable>
 
+      {/* All artisans: browse every trade, see skills and work */}
+      <RailHeader title="All artisans" to="/artisans" action="Browse" />
+      <PhotoTile k="onb.artisan" icon="people-outline" tint="deep" title="Browse every artisan" subtitle={`${listed.length} verified · ${tradeCount} trades · skills and work`} badge="SEARCH BY TRADE" height={150} onPress={() => router.push('/artisans')} />
+
       {/* Favourites */}
       {saved.length ? (
         <>
@@ -224,23 +231,17 @@ export default function CustomerHome() {
         ))}
       </Expandable>
 
-      {/* Refer & earn + Ugent */}
-      <Row gap={space.sm} style={{ marginTop: space.xl }}>
-        <PressScale onPress={() => router.push('/referrals')} style={{ flex: 1, backgroundColor: c.tints.gold.bg, borderRadius: radius.lg, padding: space.md, gap: space.sm }}>
-          <TintIcon name="gift-outline" tint="gold" size={36} />
+      {/* Refer & earn */}
+      <PressScale onPress={() => router.push('/referrals')} style={{ marginTop: space.xl, flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.tints.gold.bg, borderRadius: radius.lg, padding: space.md }}>
+        <TintIcon name="gift-outline" tint="gold" size={40} />
+        <View style={{ flex: 1 }}>
           <Txt v="bodyStrong">Refer & earn</Txt>
           <Txt v="small" muted>
             Invite friends, get credit
           </Txt>
-        </PressScale>
-        <PressScale onPress={() => router.push('/ugent')} style={{ flex: 1, backgroundColor: c.tints.violet.bg, borderRadius: radius.lg, padding: space.md, gap: space.sm }}>
-          <TintIcon name="sparkles-outline" tint="violet" size={36} />
-          <Txt v="bodyStrong">Ugent</Txt>
-          <Txt v="small" muted>
-            Coming soon
-          </Txt>
-        </PressScale>
-      </Row>
+        </View>
+        <Icon name="chevron-forward" size={18} color={c.textMuted} />
+      </PressScale>
     </Screen>
   );
 }

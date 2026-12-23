@@ -73,6 +73,7 @@ export const HERO_SLIDES: Slide[] = [
   { id: 'm_moved', kind: 'photo', title: 'Just moved in?', subtitle: 'Movers, cleaning and checks in one tap', photo: 'moment.moved', icon: 'home-outline', tint: 'gold', badge: 'PACKAGE', to: '/package/moving_in' },
   { id: 'v_grace', kind: 'video', title: 'Grace’s deep clean', subtitle: 'Cleaner · Port Harcourt · 4.7★', photo: 'svc.cleaning', icon: 'sparkles-outline', tint: 'teal', to: '/artisan/art_grace' },
   { id: 'm_event', kind: 'photo', title: 'Planning an event?', subtitle: 'Stage, sound, décor and logistics in one booking', photo: 'moment.event_setup', icon: 'easel-outline', tint: 'deep', badge: 'PACKAGE', to: '/package/event_setup' },
+  { id: 'm_food', kind: 'photo', title: 'Cooking for a crowd?', subtitle: 'Chef, culinary team and all the kitchen kit', photo: 'moment.event_food', icon: 'restaurant-outline', tint: 'gold', badge: 'PACKAGE', to: '/package/event_food' },
   { id: 'm_owambe', kind: 'photo', title: 'Owambe this weekend?', subtitle: 'Glam, gele, DJ and small chops', photo: 'moment.owambe', icon: 'sparkles-outline', tint: 'rose', badge: 'PACKAGE', to: '/package/owambe' },
   { id: 'v_swift', kind: 'video', title: 'SwiftMove Crew on a move', subtitle: 'Team of 5 · Ikeja, Lagos · 4.8★', photo: 'svc.movers', icon: 'cube-outline', tint: 'gold', to: '/artisan/art_swiftmove' },
 ];
@@ -149,6 +150,25 @@ export const PACKAGES: ServicePackage[] = [
     ],
     services: [{ itemId: 'r_chairs' }, { itemId: 'r_canopy' }, { itemId: 'r_speakers' }, { itemId: 'r_chafing' }],
     fromPrice: 260000,
+    duration: '1 event',
+  },
+  {
+    id: 'event_food',
+    title: 'Food for your event',
+    tagline: 'Chef, culinary team, jollof and small chops, served hot',
+    photo: 'moment.event_food',
+    icon: 'restaurant-outline',
+    tint: 'gold',
+    items: [
+      { categoryId: 'chef', label: 'Head chef for the day' },
+      { categoryId: 'culinary', label: 'Menu planning, cooking and plating' },
+      { categoryId: 'party_jollof', label: 'Party jollof and fried rice (big pots)' },
+      { categoryId: 'caterer', label: 'Small chops and buffet for 100' },
+      { categoryId: 'waiters', label: 'Waiters to serve your guests' },
+      { categoryId: 'bartender', label: 'Drinks and bar' },
+    ],
+    services: [{ itemId: 'r_burners' }, { itemId: 'r_pots' }, { itemId: 'r_chafing', qty: 2 }, { itemId: 'r_tables', qty: 2 }, { itemId: 'r_coolers' }, { itemId: 'p_food_packs' }],
+    fromPrice: 380000,
     duration: '1 event',
   },
   {

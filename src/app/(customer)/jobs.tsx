@@ -20,7 +20,7 @@ export default function CustomerJobs() {
   }, [jobs, userId, tab]);
 
   return (
-    <Screen title="My jobs" back={false} right={<IconButton icon="time-outline" label="Job history" onPress={() => router.push('/history')} />}>
+    <Screen title="My jobs" backTo="/home" right={<IconButton icon="time-outline" label="Job history" onPress={() => router.push('/history')} />}>
       <Segmented value={tab} onChange={setTab} options={[{ value: 'active', label: 'Active' }, { value: 'upcoming', label: 'Upcoming' }, { value: 'past', label: 'Past' }]} />
       <Spacer />
       {list.length ? (

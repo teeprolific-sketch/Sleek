@@ -70,7 +70,7 @@ const INFO: Record<string, string> = {
   graphic_designer: 'Designs logos, flyers, posters and branding.|logo, flyer, design, poster, graphics, branding',
   tutor: 'Teaches your child at home in any school subject.|tutor, lesson, teacher, homework, home lesson',
   fitness: 'Personal training and workout plans.|gym, fitness, workout, trainer, exercise, weight loss',
-  chef: 'Cooks meals in your home, daily or for occasions.|chef, cook, cooking, meals',
+  chef: 'Cooks meals at home, daily or for occasions and events.|chef, cook, cooking, meals, private chef, home cook, event chef',
   pet_care: 'Grooms, bathes and looks after your pets.|pet, dog, cat, grooming',
   security_guard: 'Trained guards for homes, offices and sites.|security, guard, watch',
   interior_designer: 'Plans and styles the inside of your home or office.|interior, design, decor, home design, furnishing',
@@ -312,6 +312,7 @@ const INFO: Record<string, string> = {
   nutritionist: 'Diet and nutrition advice.|diet, nutrition, dietitian',
   ambulance: 'Ambulances and patient transport.|ambulance, patient transport',
   // Food
+  culinary: 'Plans menus, cooks and plates food for events, parties and special dinners.|culinary, culinary specialist, menu, plating, fine dining, event food, banquet, buffet',
   suya: 'Suya and grilled meat for events.|suya, grill',
   bbq: 'Barbecue and grill for parties.|bbq, barbecue, grill',
   local_dishes: 'Cooks soups and swallow: egusi, efo, okra and more.|soup, swallow, egusi, efo, amala, eba, pounded yam',

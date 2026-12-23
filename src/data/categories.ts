@@ -95,7 +95,7 @@ const CORE: Category[] = [
   // Lessons & wellness
   c('tutor', 'Home Tutor', 'Lessons & Wellness', 'school-outline', { multiJobFriendly: true, risk: 'high' }),
   c('fitness', 'Fitness Trainer', 'Lessons & Wellness', 'barbell-outline', { defaultSize: 'short', multiJobFriendly: true }),
-  c('chef', 'Private Chef / Cook', 'Lessons & Wellness', 'pizza-outline'),
+  c('chef', 'Chef', 'Food & Drinks', 'restaurant-outline'),
   c('pet_care', 'Pet Grooming & Care', 'Lessons & Wellness', 'paw-outline', { defaultSize: 'short', multiJobFriendly: true }),
   c('security_guard', 'Security Guard', 'Lessons & Wellness', 'shield-checkmark-outline', { risk: 'high', defaultSize: 'large' }),  // Added trades (64 → 100)
   c('interior_designer', 'Interior Designer', 'Home Repairs', 'easel-outline', { defaultSize: 'large' }),
@@ -152,7 +152,7 @@ const MORE: Category[] = MORE_TRADES.trim()
     });
   });
 
-/** 400 trades: the core 100 plus 300 more everyday Nigerian trades. */
+/** 401 trades: the core 100 plus 301 more everyday Nigerian trades. */
 export const CATEGORIES: Category[] = [...CORE, ...MORE];
 
 // ---------------------------------------------------------------------------

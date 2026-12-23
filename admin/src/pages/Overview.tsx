@@ -95,7 +95,7 @@ export function Overview({ go }: { go: (p: string) => void }) {
                 <span className="small" style={{ width: 130, flexShrink: 0 }}>
                   {st.replace(/_/g, ' ')}
                 </span>
-                <div className="bar" style={{ flex: 1 }}>
+                <div className={`bar${n ? '' : ' dim'}`} style={{ flex: 1 }} title={`${st.replace(/_/g, ' ')}: ${n}`}>
                   <span style={{ width: `${(n / max) * 100}%` }} />
                 </div>
                 <span className="small tnum" style={{ width: 28, textAlign: 'right' }}>

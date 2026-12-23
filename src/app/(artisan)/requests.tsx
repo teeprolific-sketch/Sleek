@@ -30,7 +30,7 @@ export default function ArtisanJobs() {
     />
   );
   return (
-    <Screen title="Jobs" back={false} right={<IconButton icon="chatbubbles-outline" label="All chats" onPress={() => router.push('/chats')} />}>
+    <Screen title="Jobs" backTo="/dashboard" right={<IconButton icon="chatbubbles-outline" label="All chats" onPress={() => router.push('/chats')} />}>
       {header}
       <Spacer />
       {list.length ? (

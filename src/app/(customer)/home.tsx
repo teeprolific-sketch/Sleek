@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Expandable, FadeIn, Photo, PhotoTile, PressScale, Pulse, Rail, RailHeader, TintIcon } from '../../components/kit';
+import { Expandable, FadeIn, Gradient, Photo, PhotoTile, PressScale, Pulse, Rail, RailHeader, TintIcon } from '../../components/kit';
 import { JobCard } from '../../components/domain';
 import { ProviderPhoto, ProviderRow, providerName } from '../../components/providers';
 import { Slideshow } from '../../components/Slideshow';
@@ -21,6 +21,14 @@ const QUICK = [
   { label: 'Live map', icon: 'map-outline', tint: 'sky' as const, to: '/track/next' },
   { label: 'Shop', icon: 'bag-handle-outline', tint: 'teal' as const, to: '/services-shop' },
   { label: 'Refer & earn', icon: 'cash-outline', tint: 'green' as const, to: '/referrals' },
+];
+
+/** Four real trades at work for the All artisans card: electrician, barber, chef, cleaner. */
+const MOSAIC = [
+  { k: 'pro.art_emeka', icon: 'flash-outline' },
+  { k: 'svc.hair', icon: 'cut-outline' },
+  { k: 'pro.art_bayo', icon: 'restaurant-outline' },
+  { k: 'pro.art_grace', icon: 'sparkles-outline' },
 ];
 
 type Kind = Artisan['accountType'];
@@ -190,7 +198,25 @@ export default function CustomerHome() {
 
       {/* All artisans: browse every trade, see skills and work */}
       <RailHeader title="All artisans" to="/artisans" action="Browse" />
-      <PhotoTile k="onb.artisan" icon="people-outline" tint="deep" title="Browse every artisan" subtitle={`${listed.length} verified · ${tradeCount} trades · skills and work`} badge="SEARCH BY TRADE" height={150} onPress={() => router.push('/artisans')} />
+      <PressScale onPress={() => router.push('/artisans')} label="Browse every artisan" style={{ height: 160, borderRadius: radius.lg, overflow: 'hidden', flexDirection: 'row', gap: 2, backgroundColor: c.card }}>
+        {MOSAIC.map((m) => (
+          <Photo key={m.k} k={m.k} icon={m.icon} tint="deep" w={320} style={{ flex: 1, height: '100%' }} iconSize={22} />
+        ))}
+        <Gradient colors={['rgba(5,18,45,0)', 'rgba(5,18,45,0.82)']} angle={180} stops={[0.3, 1]} />
+        <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3 }}>
+          <Txt v="tiny" color="#0B3D91">
+            SEARCH BY TRADE
+          </Txt>
+        </View>
+        <View style={{ position: 'absolute', left: 12, right: 12, bottom: 11 }}>
+          <Txt v="bodyStrong" color="#FFFFFF" numberOfLines={1}>
+            Browse every artisan
+          </Txt>
+          <Txt v="small" color="rgba(255,255,255,0.85)" numberOfLines={1}>
+            {`${listed.length} verified · ${tradeCount} trades · skills and work`}
+          </Txt>
+        </View>
+      </PressScale>
 
       {/* Favourites */}
       {saved.length ? (

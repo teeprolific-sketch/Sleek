@@ -62,7 +62,7 @@ export default function Schedule() {
   ) : null;
 
   return (
-    <Screen title="Schedule & availability" back={false}>
+    <Screen title="Schedule & availability" backTo="/dashboard">
       <Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'hours', label: 'Hours' }, { value: 'off', label: 'Time off' }]} />
 
       {tab === 'day' ? (

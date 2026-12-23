@@ -75,7 +75,7 @@ export default function Earnings() {
   };
 
   return (
-    <Screen title="Earnings & payouts" back={false} right={<Pressable onPress={() => router.push('/payout-settings')} hitSlop={8} accessibilityLabel="Payout settings"><Icon name="settings-outline" /></Pressable>}>
+    <Screen title="Earnings & payouts" backTo="/dashboard" right={<Pressable onPress={() => router.push('/payout-settings')} hitSlop={8} accessibilityLabel="Payout settings"><Icon name="settings-outline" /></Pressable>}>
       <Card style={{ backgroundColor: c.heroBg, borderColor: c.heroBg }}>
         <Txt v="small" color={c.heroMuted}>
           Available to withdraw

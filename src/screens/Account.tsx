@@ -33,7 +33,7 @@ export default function Account({ children }: { children?: React.ReactNode }) {
   const worker = user.role === 'customer' || user.role === 'artisan';
 
   return (
-    <Screen title="Profile" back={false}>
+    <Screen title="Profile" {...(user.role === 'customer' ? { backTo: '/home' } : user.role === 'artisan' ? { backTo: '/dashboard' } : { back: false })}>
       <Card>
         <Row gap={space.md}>
           <Avatar name={display} color={user.role === 'artisan' || user.role === 'seller' || user.role === 'rider' ? user.avatarColor : undefined} size={60} />

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { artisanPhotoKey } from '../components/providers';
 import { Select, TRADE_LIST } from '../components/Select';
+import { DatePicker } from '../components/DatePicker';
 import { takesWork } from '../domain/activation';
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -22,6 +23,7 @@ const WHEN = [
   { value: 1, label: 'From tomorrow' },
   { value: 2, label: 'From in 2 days' },
   { value: 7, label: 'Next week' },
+  { value: -1, label: 'Pick a date' },
 ];
 const OFFER_SECONDS = 6;
 
@@ -45,6 +47,7 @@ export default function Match() {
   const [catId, setCatId] = useState<string>(params.categoryId || POPULAR_CATEGORY_IDS[0]);
   const [desc, setDesc] = useState(params.desc ?? '');
   const [when, setWhen] = useState(Number(params.when ?? 0) || 0);
+  const [date, setDate] = useState<Date | null>(null);
   const autoStarted = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('form');
@@ -72,6 +75,8 @@ export default function Match() {
 
   /** Earliest free 2-hour slot from the chosen day, looking up to a week ahead. */
   const firstSlot = (a: Artisan) => {
+    // A picked date: only that day. Otherwise the earliest from the chosen start, up to a week.
+    if (when === -1) return date ? suggestSlots(jobs, a, catId, date, 120, Date.now())[0] : undefined;
     for (let k = 0; k < 7; k++) {
       const d = new Date();
       d.setDate(d.getDate() + when + k);
@@ -134,6 +139,7 @@ export default function Match() {
     if (desc.trim().length < (params.via === 'live' ? 4 : 10)) return setError('Describe the problem in a sentence or two.');
     const m = moderateMessage(desc);
     if (!m.allowed) return setError(m.warning!);
+    if (when === -1 && !date) return setError('Pick a date on the calendar.');
     setError(null);
     setConfirming(true);
   };
@@ -197,7 +203,7 @@ export default function Match() {
         onChange={() => setConfirming(false)}
         onClose={() => setConfirming(false)}
       />
-      {phase === 'none' ? <Banner tone="warning" icon="time-outline" title="Nobody free yet" body={`No verified ${cat.name.toLowerCase()} is free in the next 7 days. Try another trade, or browse artisans yourself.`} action="Browse artisans" onAction={() => router.push({ pathname: '/search', params: { categoryId: catId } })} /> : null}
+      {phase === 'none' ? <Banner tone="warning" icon="time-outline" title="Nobody free yet" body={`No verified ${cat.name.toLowerCase()} is free ${when === -1 && date ? `on ${day(date.toISOString())}` : 'in the next 7 days'}. Try another trade, or browse artisans yourself.`} action="Browse artisans" onAction={() => router.push({ pathname: '/search', params: { categoryId: catId } })} /> : null}
       <Section title="What do you need?" style={{ marginTop: 0 }}>
         <Select title="Choose a trade" placeholder={`Choose from ${CATEGORIES.length} trades`} options={TRADE_LIST} value={catId} searchable onChange={setCatId} />
       </Section>
@@ -214,7 +220,12 @@ export default function Match() {
         </Section>
       ) : null}
       <Section title="When do you need it?">
-        <Select options={WHEN.map((w) => ({ value: String(w.value), label: w.label }))} value={String(when)} onChange={(v) => setWhen(Number(v) as typeof when)} />
+        <Select options={WHEN.map((w) => ({ value: String(w.value), label: w.label }))} value={String(when)} onChange={(v) => setWhen(Number(v))} />
+        {when === -1 ? (
+          <View style={{ marginTop: space.md }}>
+            <DatePicker value={date} onChange={setDate} />
+          </View>
+        ) : null}
       </Section>
       <Spacer />
       <Banner tone="primary" icon="shield-checkmark-outline" body={`Only artisans verified for ${cat.name} are asked. You agree the price before paying, and your money stays in Sleek Protect Pay until you approve the work.`} />

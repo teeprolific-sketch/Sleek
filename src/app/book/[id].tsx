@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { artisanPhotoKey } from '../../components/providers';
 import { WhyRule } from '../../components/WhyRule';
 import { Select } from '../../components/Select';
+import { DatePicker } from '../../components/DatePicker';
 import React, { useMemo, useState } from 'react';
 import { PhotoTile } from '../../components/kit';
 import { tradeInfo } from '../../data/tradeInfo';
@@ -32,6 +33,7 @@ const WHEN = [
   { k: 1, label: 'Tomorrow' },
   { k: 2, label: 'This week' },
   { k: 7, label: 'Next week' },
+  { k: -1, label: 'Pick a date' },
 ] as const;
 
 /** Earliest free 2-hour slot from `fromDay`, looking up to 7 days ahead. */
@@ -62,13 +64,17 @@ export default function Book() {
   const [voice, setVoice] = useState<VoiceClip | null>(null);
   const [photos, setPhotos] = useState<CapturedMedia[]>([]);
   const [when, setWhen] = useState<number>(0);
+  const [date, setDate] = useState<Date | null>(null);
+  const [timeIdx, setTimeIdx] = useState(0);
   const [kindPick, setKindPick] = useState<RequestKind | null>(null);
   const [days, setDays] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [addrIdx, setAddrIdx] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const cat = category(categoryId);
-  const slot = useMemo(() => (artisan ? earliest(jobs, artisan, categoryId, when) : undefined), [artisan, jobs, categoryId, when]);
+  // A date the customer picked: that day's free times, to choose from.
+  const times = useMemo(() => (artisan && when === -1 && date ? suggestSlots(jobs, artisan, categoryId, date, 120, Date.now()) : []), [artisan, jobs, categoryId, when, date]);
+  const slot = useMemo(() => (!artisan ? undefined : when === -1 ? times[timeIdx] ?? times[0] : earliest(jobs, artisan, categoryId, when)), [artisan, jobs, categoryId, when, times, timeIdx]);
 
   if (!artisan || !me) return <Screen title="Book">{<Txt>Not found.</Txt>}</Screen>;
   const name = artisan.businessName ?? artisan.name.split(' ')[0];
@@ -90,7 +96,8 @@ export default function Book() {
       const mod = moderateMessage(desc);
       if (!mod.allowed) return setError(mod.warning!);
     }
-    if (!slot) return setError(`${name} has no free time then. Try a later option.`);
+    if (when === -1 && !date) return setError('Pick a date on the calendar.');
+    if (!slot) return setError(when === -1 ? `${name} isn’t free that day. Pick another date.` : `${name} has no free time then. Try a later option.`);
     if (!me?.addresses[addrIdx]) return setError('Add your address in Settings first.');
     // Make sure the work happens at the right place before anything is sent.
     setConfirming(true);
@@ -236,14 +243,58 @@ export default function Book() {
         When?
       </Txt>
       <View style={{ marginTop: space.sm }}>
-        <Select options={WHEN.map((w) => ({ value: String(w.k), label: w.label }))} value={String(when)} onChange={(v) => setWhen(Number(v) as typeof when)} />
+        <Select
+          options={WHEN.map((w) => ({ value: String(w.k), label: w.label }))}
+          value={String(when)}
+          onChange={(v) => {
+            setWhen(Number(v));
+            setError(null);
+          }}
+        />
       </View>
-      <Row gap={6} style={{ marginTop: space.md, alignItems: 'center' }}>
-        <Icon name={slot ? 'calendar' : 'alert-circle-outline'} size={16} color={slot ? c.primary : c.warning} />
-        <Txt v="small" color={slot ? c.text : c.warning}>
-          {slot ? `Earliest: ${day(slot.start)}, ${time(slot.start)}. You can agree the exact time in chat.` : `${name} has no free time in that week.`}
+      {when === -1 ? (
+        <View style={{ marginTop: space.md, gap: space.md }}>
+          <DatePicker
+            value={date}
+            onChange={(d) => {
+              setDate(d);
+              setTimeIdx(0);
+              setError(null);
+            }}
+            isOff={(d) => !artisan.workingHours[d.getDay()]}
+          />
+          {date && times.length ? (
+            <View>
+              <Txt v="small" muted>
+                Free times on {day(times[0].start)}
+              </Txt>
+              <Row wrap gap={8} style={{ marginTop: 6 }}>
+                {times.map((t, i) => (
+                  <Chip key={t.start} label={time(t.start)} selected={i === timeIdx} onPress={() => setTimeIdx(i)} />
+                ))}
+              </Row>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {when !== -1 || date ? (
+        <Row gap={6} style={{ marginTop: space.md, alignItems: 'center' }}>
+          <Icon name={slot ? 'calendar' : 'alert-circle-outline'} size={16} color={slot ? c.primary : c.warning} />
+          <Txt v="small" color={slot ? c.text : c.warning} style={{ flex: 1 }}>
+            {slot
+              ? when === -1
+                ? `${day(slot.start)}, ${time(slot.start)}. You can still agree the exact time in chat.`
+                : `Earliest: ${day(slot.start)}, ${time(slot.start)}. You can agree the exact time in chat.`
+              : when === -1
+                ? `${name} is fully booked that day. Pick another date.`
+                : `${name} has no free time in that week.`}
+          </Txt>
+        </Row>
+      ) : (
+        <Txt v="small" muted style={{ marginTop: space.sm }}>
+          Days {name} doesn’t work are greyed out.
         </Txt>
-      </Row>
+      )}
       {error ? (
         <Txt v="small" color={c.danger} style={{ marginTop: space.md }}>
           {error}

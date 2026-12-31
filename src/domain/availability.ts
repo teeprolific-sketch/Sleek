@@ -137,8 +137,13 @@ export function availabilityNow(jobs: Job[], artisan: Artisan, now: number): Ava
 }
 
 /** Is the artisan bookable for this category and window right now? */
-export function bookableFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow, days = 1): { ok: boolean; reason?: string; workers: string[] } {
-  if (!artisan.online) return { ok: false, reason: 'This artisan is offline.', workers: [] };
+/** Offline artisans can still be booked for times at least this far ahead. */
+export const OFFLINE_NOTICE_MS = 2 * 3_600_000;
+
+export function bookableFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow, days = 1, now = Date.now()): { ok: boolean; reason?: string; workers: string[] } {
+  if (artisan.suspended || artisan.identity.postReview === 'revoked') return { ok: false, reason: 'This artisan isn’t taking bookings.', workers: [] };
+  // Offline means “not taking jobs right now”: it blocks jobs that start soon, never a date booked ahead.
+  if (!artisan.online && new Date(window.start).getTime() < now + OFFLINE_NOTICE_MS) return { ok: false, reason: 'This artisan is offline right now. Pick a later time.', workers: [] };
   if (artisan.identity.liveness !== 'passed') return { ok: false, reason: 'Identity not verified.', workers: [] };
   if (![artisan.id, ...artisan.workers.map((w) => w.id)].some((wid) => workerSkillApproved(artisan, wid, categoryId))) {
     return { ok: false, reason: 'Not skill-verified for this service.', workers: [] };

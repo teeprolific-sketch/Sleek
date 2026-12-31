@@ -31,12 +31,13 @@ const IDS: Record<string, string> = {
   // Moments and packages
   'moment.moved': 'photo-1600566753086-00f18fb6b3ea',
   'moment.owambe': 'photo-1530103862676-de8c9debad1d',
-  'moment.oblee': 'photo-1600288480699-0b0d8a456dd8',
+  // Sleek's own photos (sleek-…): shipped in the app, never fetched from Unsplash.
+  'moment.oblee': 'sleek-party',
   'moment.event_setup': 'photo-1519167758481-83f550bb49b3',
   'moment.event_food': 'photo-1555244162-803834f70033',
   // Onboarding and sign-up
-  'onb.artisan': 'photo-1534789266363-adfa086f3f63',
-  'onb.skill': 'photo-1688241320695-6ca991df8818',
+  'onb.artisan': 'sleek-plumber',
+  'onb.skill': 'photo-1621905251189-08b45d6a269e',
   'onb.protect': 'photo-1600880292089-90a7e086ee0c',
   'onb.track': 'photo-1568605114967-8130f3a36994',
   'onb.services': 'photo-1586528116311-ad8dd3c8310d',
@@ -69,7 +70,9 @@ const INLINE = (globalThis as { __SLEEK_PHOTOS?: Record<string, string> }).__SLE
 
 export function photoUrlFor(id: string, w = 800): string {
   if (INLINE?.[id]) return INLINE[id];
-  return BASE ? `${BASE}/${id}.jpg` : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`;
+  if (BASE) return `${BASE}/${id}.jpg`;
+  // Sleek's own photos ship inside the app only.
+  return id.startsWith('sleek-') ? '' : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`;
 }
 
 export const PHOTOS: Record<string, string | undefined> = Object.fromEntries(Object.entries(IDS).map(([k, id]) => [k, photoUrlFor(id)]));

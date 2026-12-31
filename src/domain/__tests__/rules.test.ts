@@ -100,6 +100,14 @@ describe('availability', () => {
   it('cannot book a skill that is not verified', () => {
     expect(bookableFor([], tunde(), 'electrician', w(2, 3))).toMatchObject({ ok: false, reason: expect.stringMatching(/skill-verified/) });
   });
+
+  it('offline only blocks jobs starting soon: a date booked ahead still works; suspended never', () => {
+    const off = { ...tunde(), online: false };
+    // 2–3 hours after `now` (base + 1h) is too soon for an offline artisan; a day later is fine.
+    expect(bookableFor([], off, 'mechanic', w(2, 3), 1, base + 1 * H)).toMatchObject({ ok: false, reason: expect.stringMatching(/offline/) });
+    expect(bookableFor([], off, 'mechanic', w(26, 27), 1, base + 1 * H).ok).toBe(true);
+    expect(bookableFor([], { ...tunde(), suspended: true }, 'mechanic', w(26, 27), 1, base + 1 * H).ok).toBe(false);
+  });
 });
 
 describe('ranking & trust', () => {

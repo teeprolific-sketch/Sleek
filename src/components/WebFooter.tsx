@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { space, useTheme } from '../theme';
 import { Logo } from './Logo';
 import { Txt } from './ui';
@@ -20,7 +20,7 @@ export function WebFooter() {
         <View style={{ maxWidth: 280 }}>
           <Logo height={26} />
           <Txt v="small" muted style={{ marginTop: space.sm, lineHeight: 20 }}>
-            Verified artisans in Lagos and Abuja. The money is protected until you approve the work.
+            Verified artisans all over Nigeria. The money is protected until you approve the work.
           </Txt>
         </View>
         <View style={{ flexDirection: 'row', gap: 64 }}>
@@ -44,7 +44,7 @@ export function WebFooter() {
         <Txt v="tiny" muted>
           © 2026 Sleek
         </Txt>
-        <Txt color={c.textMuted} style={{ fontFamily: Platform.OS === 'web' ? 'Georgia, "Times New Roman", serif' : undefined, fontStyle: 'italic', fontWeight: '600', fontSize: 14 }}>
+        <Txt color={c.textMuted} style={{ fontWeight: '600', fontSize: 14 }}>
           by Me AI
         </Txt>
       </View>

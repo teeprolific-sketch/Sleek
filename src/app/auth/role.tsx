@@ -158,7 +158,7 @@ export default function RoleSelect() {
             return (
               <FadeIn key={o.v} delay={i * 80} style={{ flex: 1 }}>
                 <PressScale onPress={() => pick(o.v)} label={o.title} style={{ borderRadius: radius.xl, overflow: 'hidden', borderWidth: 2.5, borderColor: on ? c.primary : 'transparent' }}>
-                  <Photo k={o.photo} focus={o.v === 'pro' ? '35% 30%' : undefined} icon={o.icon} tint={o.v === 'customer' ? 'sky' : 'deep'} style={{ height: 150 }} />
+                  <Photo k={o.photo} focus={o.v === 'pro' ? '50% 34%' : undefined} icon={o.icon} tint={o.v === 'customer' ? 'sky' : 'deep'} style={{ height: 150 }} />
                   <View style={{ padding: space.md, backgroundColor: on ? c.primarySoft : c.card }}>
                     <Row style={{ justifyContent: 'space-between' }}>
                       <Txt v="h3">{o.title}</Txt>

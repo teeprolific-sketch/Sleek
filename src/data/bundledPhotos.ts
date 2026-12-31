@@ -133,7 +133,6 @@ export const BUNDLED_PHOTOS: Record<string, number> = {
   'photo-1532622785990-d2c36a76f5a6': require('../../assets/photos/photo-1532622785990-d2c36a76f5a6.jpg'),
   'photo-1532938911079-1b06ac7ceec7': require('../../assets/photos/photo-1532938911079-1b06ac7ceec7.jpg'),
   'photo-1533750349088-cd871a92f312': require('../../assets/photos/photo-1533750349088-cd871a92f312.jpg'),
-  'photo-1534789266363-adfa086f3f63': require('../../assets/photos/photo-1534789266363-adfa086f3f63.jpg'),
   'photo-1535525153412-5a42439a210d': require('../../assets/photos/photo-1535525153412-5a42439a210d.jpg'),
   'photo-1538108149393-fbbd81895907': require('../../assets/photos/photo-1538108149393-fbbd81895907.jpg'),
   'photo-1540339832862-474599807836': require('../../assets/photos/photo-1540339832862-474599807836.jpg'),
@@ -274,7 +273,6 @@ export const BUNDLED_PHOTOS: Record<string, number> = {
   'photo-1600210492486-724fe5c67fb0': require('../../assets/photos/photo-1600210492486-724fe5c67fb0.jpg'),
   'photo-1600271886742-f049cd451bba': require('../../assets/photos/photo-1600271886742-f049cd451bba.jpg'),
   'photo-1600275669439-14e40452d20b': require('../../assets/photos/photo-1600275669439-14e40452d20b.jpg'),
-  'photo-1600288480699-0b0d8a456dd8': require('../../assets/photos/photo-1600288480699-0b0d8a456dd8.jpg'),
   'photo-1600334089648-b0d9d3028eb2': require('../../assets/photos/photo-1600334089648-b0d9d3028eb2.jpg'),
   'photo-1600489000022-c2086d79f9d4': require('../../assets/photos/photo-1600489000022-c2086d79f9d4.jpg'),
   'photo-1600518464441-9154a4dea21b': require('../../assets/photos/photo-1600518464441-9154a4dea21b.jpg'),
@@ -343,5 +341,6 @@ export const BUNDLED_PHOTOS: Record<string, number> = {
   'photo-1632759145351-1d592919f522': require('../../assets/photos/photo-1632759145351-1d592919f522.jpg'),
   'photo-1635070041078-e363dbe005cb': require('../../assets/photos/photo-1635070041078-e363dbe005cb.jpg'),
   'photo-1666214280391-8ff5bd3c0bf0': require('../../assets/photos/photo-1666214280391-8ff5bd3c0bf0.jpg'),
-  'photo-1688241320695-6ca991df8818': require('../../assets/photos/photo-1688241320695-6ca991df8818.jpg'),
+  'sleek-party': require('../../assets/photos/sleek-party.jpg'),
+  'sleek-plumber': require('../../assets/photos/sleek-plumber.jpg'),
 };

@@ -1,6 +1,6 @@
 import { router, usePathname } from 'expo-router';
 import React from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useT } from '../i18n';
 import { useStore, useUnreadCount } from '../store';
 import { PAGE_MAX, radius, space, useTheme } from '../theme';
@@ -140,8 +140,6 @@ export function WebNav() {
             v="small"
             color={c.textMuted}
             style={{
-              fontFamily: Platform.OS === 'web' ? 'Georgia, "Times New Roman", serif' : undefined,
-              fontStyle: 'italic',
               fontWeight: '600',
               fontSize: 14,
             }}

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Logo } from '../../components/Logo';
 import { FadeIn, Gradient, Photo } from '../../components/kit';
 import { Banner, Button, Card, Divider, Field, Icon, ListItem, Row, Screen, Spacer, Txt } from '../../components/ui';
@@ -219,13 +219,13 @@ export default function SignIn() {
     return (
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
         <View style={{ flex: 1.15, margin: space.lg, borderRadius: 28, overflow: 'hidden' }}>
-          <Photo k="onb.artisan" icon="construct-outline" tint="sky" focus="32% 30%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Photo k="onb.artisan" icon="construct-outline" tint="sky" focus="50% 32%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <Gradient colors={['rgba(5,18,45,0.15)', 'rgba(8,30,72,0.88)']} angle={180} stops={[0.25, 1]} />
           <View style={{ position: 'absolute', top: 24, left: 24, right: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 }}>
               <Logo height={24} />
             </View>
-            <Txt color="#FFFFFF" style={{ fontFamily: Platform.OS === 'web' ? 'Georgia, "Times New Roman", serif' : undefined, fontStyle: 'italic', fontWeight: '600', fontSize: 16 }}>
+            <Txt color="#FFFFFF" style={{ fontWeight: '600', fontSize: 16 }}>
               by Me AI
             </Txt>
           </View>
@@ -234,7 +234,7 @@ export default function SignIn() {
               Verified pros.{'\n'}Protected pay.
             </Txt>
             <Txt color="rgba(255,255,255,0.86)" style={{ fontSize: 17, lineHeight: 25, marginTop: space.md, maxWidth: 460 }}>
-              Book checked artisans in Lagos and Abuja. The money is protected until you approve the work.
+              Book checked artisans all over Nigeria. The money is protected until you approve the work.
             </Txt>
             <Row gap={space.lg} style={{ marginTop: space.xl }}>
               {[
@@ -263,7 +263,7 @@ export default function SignIn() {
       {stage === 'choose' ? (
         <FadeIn>
           <View style={{ height: 220, borderRadius: radius.xl, overflow: 'hidden', marginBottom: space.lg }}>
-            <Photo k="onb.artisan" icon="construct-outline" tint="sky" focus="35% 30%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+            <Photo k="onb.artisan" icon="construct-outline" tint="sky" focus="50% 36%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
             <Gradient colors={['rgba(5,18,45,0)', 'rgba(11,61,145,0.85)']} angle={180} stops={[0.3, 1]} />
             <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 }}>
               <Logo height={20} />

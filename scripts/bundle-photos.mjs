@@ -16,13 +16,18 @@ mkdirSync(dir, { recursive: true });
 
 const photos = readFileSync(join(root, 'src/data/photos.ts'), 'utf8');
 const trades = readFileSync(join(root, 'src/data/tradePhotos.ts'), 'utf8');
-const ids = new Set([...photos.matchAll(/'(photo-[0-9]+-[0-9a-f]+)'/g)].map((m) => m[1]));
+const ids = new Set([...photos.matchAll(/'((?:photo-[0-9]+-[0-9a-f]+)|(?:sleek-[a-z0-9-]+))'/g)].map((m) => m[1]));
 for (const m of trades.matchAll(/:\s*'([0-9]+-[0-9a-f]+)'/g)) ids.add(`photo-${m[1]}`);
 
 let fetched = 0;
 for (const id of ids) {
   const file = join(dir, `${id}.jpg`);
   if (existsSync(file) && statSync(file).size > 1000) continue;
+  // Sleek's own photos (sleek-…) are added by hand, never downloaded.
+  if (id.startsWith('sleek-')) {
+    console.warn(`missing own photo ${id}.jpg`);
+    continue;
+  }
   const res = await fetch(`https://images.unsplash.com/${id}?auto=format&fit=crop&w=640&q=60&fm=jpg`);
   if (!res.ok) {
     console.warn(`skipped ${id}: HTTP ${res.status}`);

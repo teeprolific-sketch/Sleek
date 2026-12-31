@@ -37,7 +37,7 @@ export default function Onboarding() {
   return (
     <View style={{ flex: 1, backgroundColor: '#05122D' }}>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fade, transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1] }) }] }]}>
-        <Photo k={s.photo} icon={s.icon} tint={s.tint} focus="50% 12%" style={StyleSheet.absoluteFill} iconSize={96} />
+        <Photo k={s.photo} icon={s.icon} tint={s.tint} focus={'focus' in s && s.focus ? s.focus : '50% 12%'} style={StyleSheet.absoluteFill} iconSize={96} />
       </Animated.View>
       <Gradient colors={['rgba(5,18,45,0.55)', 'rgba(5,18,45,0)', 'rgba(5,18,45,0.92)']} angle={180} stops={[0, 0.3, 0.75]} />
       <SafeAreaView style={{ flex: 1 }}>

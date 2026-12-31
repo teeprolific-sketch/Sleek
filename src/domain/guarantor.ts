@@ -79,6 +79,23 @@ export function guarantorStage(g?: Guarantor, now = Date.now()): { label: string
   }
 }
 
+/**
+ * What the guarantor types to match their video: full name (first and last),
+ * occupation, home address and their answer. One clear message per field.
+ */
+export function guarantorFieldProblems(f: { statedName: string; statedOccupation: string; statedAddress?: string; answer: string }): Partial<Record<'name' | 'occupation' | 'address' | 'answer', string>> {
+  const out: Partial<Record<'name' | 'occupation' | 'address' | 'answer', string>> = {};
+  const words = (t: string) => t.trim().split(/\s+/).filter((w) => w.length > 1);
+  if (!f.statedName.trim()) out.name = 'Enter your full name.';
+  else if (words(f.statedName).length < 2) out.name = 'Enter your full name: first name and surname.';
+  if (f.statedOccupation.trim().length < 3) out.occupation = 'Enter your occupation (your work).';
+  const addr = (f.statedAddress ?? '').trim();
+  if (!addr) out.address = 'Enter your home address.';
+  else if (addr.length < 10 || words(addr).length < 3) out.address = 'Enter your full home address: house number, street and area.';
+  if (words(f.answer).length < 2) out.answer = 'Answer the question in a few words.';
+  return out;
+}
+
 /** Automated checks on what the guarantor sends, before the Sleek team reviews it. */
 /** `forMinor`: the person vouched for is under 18, so the guarantor is their parent or guardian and must consent. */
 export function checkGuarantorSubmission(g: Guarantor, s: Omit<GuarantorSubmission, 'submittedAt'>, now = Date.now(), forMinor = false): string[] {
@@ -87,8 +104,9 @@ export function checkGuarantorSubmission(g: Guarantor, s: Omit<GuarantorSubmissi
   if (!g.link || g.check !== 'link_sent') problems.push('This link is no longer active.');
   else if (linkExpired(g, now)) problems.push(`This link expired. Links last ${GUARANTOR_LINK_HOURS} hours: ask for a new one.`);
   if (!namesMatch(g.name, s.statedName)) problems.push(`The full name you say must match the name you were registered with (${g.name}).`);
-  if (s.statedOccupation.trim().length < 3) problems.push('Say your occupation.');
-  if (s.answer.trim().split(/\s+/).length < 2) problems.push('Answer the question in a few words.');
+  const f = guarantorFieldProblems(s);
+  if (f.name && !problems.some((p) => p.startsWith('The full name'))) problems.push(f.name);
+  for (const k of ['occupation', 'address', 'answer'] as const) if (f[k]) problems.push(f[k]!);
   if (s.videoSec < GUARANTOR_VIDEO_MIN_SEC) problems.push(`Record at least ${GUARANTOR_VIDEO_MIN_SEC} seconds so we can hear all three answers.`);
   if (s.videoSec > GUARANTOR_VIDEO_MAX_SEC) problems.push('Keep the video under 3 minutes.');
   if (!s.livenessPassed) problems.push('We could not confirm a live person in the video.');

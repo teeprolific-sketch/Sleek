@@ -4,7 +4,7 @@ import { directoryArtisans } from '../../data/directory';
 import { areasIn, citiesIn, cityInfo, STATES, stateOf } from '../../data/locations';
 import { accountKindOf, POLICIES, policiesFor } from '../../legal/policies';
 import { artisanSteps, allDone, readyForWork, workBlockers } from '../activation';
-import { checkGuarantorSubmission, GUARANTOR_LINK_HOURS, guarantorStage, linkExpired, linkExpiresAt, pickQuestion } from '../guarantor';
+import { checkGuarantorSubmission, GUARANTOR_LINK_HOURS, guarantorStage, linkExpired, linkExpiresAt, pickQuestion, guarantorFieldProblems } from '../guarantor';
 import { checkDocPhoto, idTypesFor, validateIdNumber } from '../idDocuments';
 import type { Artisan, Guarantor } from '../types';
 import { checkSkillVideo, MAX_SKILL_VIDEO_SEC, reviewDueAt, reviewHoursLeft } from '../verification';
@@ -61,7 +61,7 @@ describe('any accepted ID, photographed as a hard copy', () => {
 describe('guarantor live link (phase 2)', () => {
   const sentAt = new Date(Date.UTC(2026, 11, 1, 8)).toISOString();
   const g: Guarantor = { name: 'Adebayo Ogunleye', phone: '08031234567', relationship: 'Former employer', occupation: 'Engineer', status: 'confirmed', check: 'link_sent', link: { token: 't1', sentAt, expiresAt: linkExpiresAt(sentAt) }, question: 'What did you eat for breakfast today?' };
-  const sub = { statedName: 'Adebayo Ogunleye', statedOccupation: 'Engineer', question: g.question!, answer: 'Bread and tea', videoSec: 30, livenessPassed: true, faceMatchScore: 0.9, idType: 'ng_nin', idLast4: '1234', idPhotoOk: true };
+  const sub = { statedName: 'Adebayo Ogunleye', statedOccupation: 'Engineer', statedAddress: '12 Allen Avenue, Ikeja, Lagos', question: g.question!, answer: 'Bread and tea', videoSec: 30, livenessPassed: true, faceMatchScore: 0.9, idType: 'ng_nin', idLast4: '1234', idPhotoOk: true };
   it('expires after 48 hours', () => {
     expect(GUARANTOR_LINK_HOURS).toBe(48);
     expect(linkExpired(g, new Date(sentAt).getTime() + 47 * 3_600_000)).toBe(false);
@@ -73,6 +73,14 @@ describe('guarantor live link (phase 2)', () => {
     expect(checkGuarantorSubmission(g, sub, t)).toEqual([]);
     expect(checkGuarantorSubmission(g, { ...sub, statedName: 'Someone Else' }, t).join()).toMatch(/full name/);
     expect(checkGuarantorSubmission(g, { ...sub, answer: 'x' }, t).join()).toMatch(/Answer/);
+    // Address is required, and each box gets its own clear message.
+    expect(checkGuarantorSubmission(g, { ...sub, statedAddress: '' }, t).join()).toMatch(/home address/);
+    expect(checkGuarantorSubmission(g, { ...sub, statedAddress: 'Lagos' }, t).join()).toMatch(/house number, street and area/);
+    expect(guarantorFieldProblems({ statedName: 'Nigel', statedOccupation: '', statedAddress: '', answer: 'Allen Avenue' })).toEqual({
+      name: 'Enter your full name: first name and surname.',
+      occupation: 'Enter your occupation (your work).',
+      address: 'Enter your home address.',
+    });
     expect(checkGuarantorSubmission(g, { ...sub, faceMatchScore: 0.5 }, t).join()).toMatch(/face/);
     expect(checkGuarantorSubmission(g, { ...sub, idPhotoOk: false }, t).join()).toMatch(/ID/);
   });

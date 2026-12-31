@@ -184,7 +184,7 @@ describe('trust rules on the server', () => {
     assert.ok(info.body.question);
     const gv = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'guarantor_video', contentType: 'video/mp4' });
     const screen = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'id_document', contentType: 'image/jpeg' });
-    const sub = { statedName: 'Musa Danjuma', statedOccupation: 'Engineer', answer: 'I live on Allen Avenue', videoMediaId: gv.body.mediaId, videoSec: 35, idType: 'ng_passport', idNumber: 'A12345678', idPhotoMediaId: screen.body.mediaId };
+    const sub = { statedName: 'Musa Danjuma', statedOccupation: 'Engineer', statedAddress: '12 Allen Avenue, Ikeja, Lagos', answer: 'I live on Allen Avenue', videoMediaId: gv.body.mediaId, videoSec: 35, idType: 'ng_passport', idNumber: 'A12345678', idPhotoMediaId: screen.body.mediaId };
     assert.equal((await h.call('POST', `/v1/guarantor/${token}`, undefined, { ...sub, statedName: 'Someone Else' })).status, 422, 'the name said must match the guarantor');
     const gv2 = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'guarantor_video', contentType: 'video/mp4' });
     const photo2 = await h.call('POST', `/v1/guarantor/${token}/media`, undefined, { purpose: 'id_document', contentType: 'image/jpeg' });

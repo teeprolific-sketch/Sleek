@@ -26,3 +26,23 @@ describe('Deliver with Sleek: from your own account, no separate sign-up', () =>
     expect(S().couriers.filter((x) => x.ownerId === me)).toHaveLength(1);
   });
 });
+
+describe('Remove a trade picked by mistake', () => {
+  it('an artisan can remove a trade and add it again; never while a job in that trade is open', () => {
+    const r = S().register({ phone: '08031112288', name: 'Bayo Adewale', role: 'artisan', accountType: 'individual', email: 'bayo@example.com', city: 'Lagos', area: 'Yaba', dateOfBirth: '1990-01-01', authProvider: 'phone', consents: [] });
+    expect(r).toMatchObject({ ok: true });
+    const id = S().session.userId!;
+    expect(S().chooseTrades(['plumber', 'barber'])).toMatchObject({ ok: true });
+    const trades = () => S().artisans.find((a) => a.id === id)!.skills.map((k) => k.categoryId);
+    expect(trades()).toEqual(['plumber', 'barber']);
+    expect(S().removeTrade('barber')).toMatchObject({ ok: true });
+    expect(trades()).toEqual(['plumber']);
+    expect(S().removeTrade('barber')).toMatchObject({ ok: false });
+    // Add it again: back as a fresh trade that needs its own proof.
+    S().chooseTrades(['barber']);
+    expect(S().artisans.find((a) => a.id === id)!.skills.find((k) => k.categoryId === 'barber')).toMatchObject({ status: 'not_started' });
+    // An open job in that trade blocks removing it.
+    useStore.setState((s) => ({ jobs: [...s.jobs, { ...s.jobs[0], id: 'job_open_plumb', artisanId: id, categoryId: 'plumber', status: 'funded' }] }));
+    expect(S().removeTrade('plumber')).toMatchObject({ ok: false, error: expect.stringMatching(/open Plumber job/) });
+  });
+});

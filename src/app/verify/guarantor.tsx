@@ -9,6 +9,7 @@ import { Banner, Button, Field, Screen, Spacer, Txt } from '../../components/ui'
 
 const RELATIONSHIPS = [GUARDIAN_RELATIONSHIP, 'Current or former employer', 'Master who trained me (apprenticeship)', 'Trade association chairman or leader', 'Religious leader (pastor, imam)', 'Senior family member', 'Community or traditional leader', 'Teacher or lecturer', 'Landlord', 'Long-time customer', 'Family friend'];
 import { useStore } from '../../store';
+import { useTheme } from '../../theme';
 
 /**
  * A guarantor vouches for the professional. Phase 1: they read back the code we
@@ -28,6 +29,11 @@ export default function GuarantorStep() {
   const [sent, setSent] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const { c } = useTheme();
+  /** Which box a message belongs to, so it shows under that box. */
+  const boxOf = (m: string): 'name' | 'phone' | 'relationship' | 'occupation' | null =>
+    /phone|mobile number/i.test(m) ? 'phone' : /full name|own guarantor/i.test(m) ? 'name' : /how you know/i.test(m) ? 'relationship' : /occupation/i.test(m) ? 'occupation' : null;
+  const errorFor = (box: 'name' | 'phone' | 'relationship' | 'occupation') => (error && boxOf(error) === box ? error : undefined);
 
   if (sent) {
     return (
@@ -47,16 +53,22 @@ export default function GuarantorStep() {
         <WhyRule id="guarantor" label="Why do I need a guarantor?" />
       </View>
       <Spacer h={8} />
-      <Banner tone="info" icon="list-outline" body="Two steps for them: 1) read you the code we text them; 2) open a private link (valid 48 hours), say their full name, occupation and answer one question on video, and photograph their own ID card or passport. You can carry on setting up, but you can’t receive work until the Sleek team verifies them (within 24 hours)." />
+      <Banner tone="info" icon="list-outline" body="Two steps for them: 1) read you the code we text them; 2) open a private link (valid 48 hours), say their full name, occupation and home address and answer one question on video, and photograph their own ID card or passport. You can carry on setting up, but you can’t receive work until the Sleek team verifies them (within 24 hours)." />
       <Spacer />
-      <Field label="Guarantor’s full name" value={name} onChangeText={setName} autoCapitalize="words" />
-      <Field label="Guarantor’s phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0803 123 4567" />
+      <Field label="Guarantor’s full name" value={name} onChangeText={setName} autoCapitalize="words" placeholder="First name and surname" error={errorFor('name')} />
+      <Field label="Guarantor’s phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0803 123 4567" error={errorFor('phone')} />
       {minor ? (
         <Banner tone="info" icon="people-outline" title="Your parent or legal guardian" body="You’re under 18, so your guarantor must be your parent or legal guardian. In their live video they also confirm that they consent to you working on Sleek." />
       ) : (
         <Select label="How do you know them?" placeholder="Choose" options={RELATIONSHIPS} value={relationship} onChange={setRelationship} allowCustom />
       )}
-      <Field label="Their occupation" value={occupation} onChangeText={setOccupation} placeholder="e.g. Head of Ladipo Mechanics Association" error={error} />
+      {errorFor('relationship') ? (
+        <Txt v="small" color={c.danger} style={{ marginTop: -4, marginBottom: 8 }}>
+          {errorFor('relationship')}
+        </Txt>
+      ) : null}
+      <Field label="Their occupation" value={occupation} onChangeText={setOccupation} placeholder="e.g. Head of Ladipo Mechanics Association" error={errorFor('occupation')} />
+      {error && !boxOf(error) ? <Banner tone="danger" icon="alert-circle-outline" body={error} /> : null}
     </Screen>
   );
 }

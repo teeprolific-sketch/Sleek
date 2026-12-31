@@ -296,6 +296,7 @@ export function Verification() {
                 ['Registered as', `${open.guarantor.name} · ${open.guarantor.relationship} · ${open.guarantor.occupation}`],
                 ['Name said on video', open.guarantor.submission.statedName],
                 ['Occupation said', open.guarantor.submission.statedOccupation],
+                ['Home address', open.guarantor.submission.statedAddress || '—'],
                 ...(open.minor ? ([['Guardian consent', open.guarantor.submission.guardianConsent ? 'Given: parent or legal guardian of a 16–17-year-old' : 'NOT given']] as [string, React.ReactNode][]) : []),
                 ['Random question', open.guarantor.submission.question],
                 ['Their answer', open.guarantor.submission.answer],

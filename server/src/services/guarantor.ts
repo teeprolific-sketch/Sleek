@@ -38,8 +38,9 @@ export function maybeActivate(u: Pro, at: string) {
 }
 
 export async function setGuarantor(deps: Deps, s: Session, g: { name: string; phone: string; relationship: string; occupation: string }) {
-  if (g.name.trim().split(/\s+/).length < 2) throw badRequest('Enter the guarantor’s full name.');
-  if (g.relationship.trim().length < 3 || g.occupation.trim().length < 3) throw badRequest('Add how you know them and what they do.');
+  if (g.name.trim().split(/\s+/).length < 2) throw badRequest('Enter the guarantor’s full name: first name and surname.');
+  if (g.relationship.trim().length < 3) throw badRequest('Choose how you know them.');
+  if (g.occupation.trim().length < 3) throw badRequest('Enter their occupation (what they do).');
   const phone = normalisePhone(g.phone);
   const code = String(100000 + (Number.parseInt(sha256(`${newId('gc')}:${deps.now()}`).slice(0, 8), 16) % 900000));
   await mutatePro(deps, s.userId, async (u) => {
@@ -117,7 +118,7 @@ export async function linkUpload(deps: Deps, token: string, purpose: 'guarantor_
   return { mediaId: id, uploadUrl: signed.uploadUrl, expiresInSec: signed.expiresInSec };
 }
 
-export async function submitLink(deps: Deps, token: string, i: { statedName: string; statedOccupation: string; answer: string; videoMediaId: string; videoSec: number; idType: IdTypeId; idNumber: string; idPhotoMediaId: string }) {
+export async function submitLink(deps: Deps, token: string, i: { statedName: string; statedOccupation: string; statedAddress: string; answer: string; videoMediaId: string; videoSec: number; idType: IdTypeId; idNumber: string; idPhotoMediaId: string }) {
   const u0 = await ownerByToken(deps, token);
   const bad = validateIdNumber(i.idType, i.idNumber);
   if (bad) throw badRequest(bad);
@@ -135,7 +136,7 @@ export async function submitLink(deps: Deps, token: string, i: { statedName: str
   await deps.db.query('UPDATE media SET data = data || \'{"claimed":true}\' WHERE id = ANY($1)', [[video.id, photo.id]]);
   await mutatePro(deps, u0.id, (u) => {
     const g = u.guarantor as Guarantor;
-    const sub = { statedName: i.statedName.trim(), statedOccupation: i.statedOccupation.trim(), question: g.question ?? '', answer: i.answer.trim(), videoSec: i.videoSec, videoUri: video.data.uri, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, idType: i.idType, idLast4: clean.slice(-4), idPhotoUri: photo.data.uri, idPhotoOk: true };
+    const sub = { statedName: i.statedName.trim(), statedOccupation: i.statedOccupation.trim(), statedAddress: i.statedAddress.trim(), question: g.question ?? '', answer: i.answer.trim(), videoSec: i.videoSec, videoUri: video.data.uri, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, idType: i.idType, idLast4: clean.slice(-4), idPhotoUri: photo.data.uri, idPhotoOk: true };
     const problems = checkGuarantorSubmission(g, sub, deps.now(), isMinor(u, deps.now()));
     if (namesMatch(u.name, i.statedName)) problems.push('A person can’t be their own guarantor.');
     if (problems.length) throw ruleViolation(problems.join(' '), 'guarantor_check_failed');

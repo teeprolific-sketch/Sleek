@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { emptyIdForm, IdForm, idFormProblem } from '../../components/IdForm';
 import { Logo } from '../../components/Logo';
 import { Banner, Button, Card, Field, Icon, Row, Screen, Spacer, Steps, Txt } from '../../components/ui';
-import { GUARANTOR_LINK_HOURS, GUARANTOR_VIDEO_MAX_SEC, GUARANTOR_VIDEO_MIN_SEC, hoursLeft, linkExpired } from '../../domain/guarantor';
+import { GUARANTOR_LINK_HOURS, GUARANTOR_VIDEO_MAX_SEC, GUARANTOR_VIDEO_MIN_SEC, guarantorFieldProblems, hoursLeft, linkExpired } from '../../domain/guarantor';
 import { isMinor } from '../../domain/age';
 import { findByGuarantorToken, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -13,8 +13,8 @@ import { DEMO_CAPTURE } from '../../utils/demo';
 
 /**
  * The guarantor's private live link (no Sleek account needed). Valid for 48
- * hours. On camera: full name, occupation and the answer to one random
- * question. Then a photo of their own physical ID. The Sleek team reviews it.
+ * hours. On camera: full name, occupation, home address and the answer to one
+ * random question. Then a photo of their own physical ID. The Sleek team reviews it.
  */
 export default function GuarantorLink() {
   const { c } = useTheme();
@@ -26,7 +26,9 @@ export default function GuarantorLink() {
   const [video, setVideo] = useState<{ uri: string; sec: number } | null>(null);
   const [statedName, setStatedName] = useState(g?.name ?? '');
   const [statedOccupation, setStatedOccupation] = useState(g?.occupation ?? '');
+  const [statedAddress, setStatedAddress] = useState('');
   const [answer, setAnswer] = useState('');
+  const [fieldErr, setFieldErr] = useState<ReturnType<typeof guarantorFieldProblems>>({});
   const [idForm, setIdForm] = useState(() => emptyIdForm(g?.name ?? ''));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ export default function GuarantorLink() {
     if (p) return setError(p);
     if (!video) return setError('Record the short video first.');
     setBusy(true);
-    const r = await submit(token!, { statedName, statedOccupation, answer, videoUri: video.uri, videoSec: video.sec, idType: idForm.idType, idNumber: idForm.number, idPhotoUri: idForm.docPhotoUri, capturedInApp: true, guardianConsent: minor ? consent : undefined });
+    const r = await submit(token!, { statedName, statedOccupation, statedAddress, answer, videoUri: video.uri, videoSec: video.sec, idType: idForm.idType, idNumber: idForm.number, idPhotoUri: idForm.docPhotoUri, capturedInApp: true, guardianConsent: minor ? consent : undefined });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setSent(true);
@@ -75,7 +77,7 @@ export default function GuarantorLink() {
           <Spacer />
           <Card tone="soft">
             {[
-              ['videocam-outline', 'Record a short video (10 seconds to 3 minutes) where you say your full name, your occupation, and answer one question.'],
+              ['videocam-outline', 'Record a short video (10 seconds to 3 minutes) where you say your full name, your occupation, your home address, and answer one question.'],
               ['card-outline', 'Take a photo of your own ID card or passport: the real card, not a screen or photocopy.'],
               ['shield-checkmark-outline', 'The Sleek team reviews it within 24 hours. Your details are used only for this check.'],
             ].map(([icon, text]) => (
@@ -94,13 +96,14 @@ export default function GuarantorLink() {
         </>
       ) : step === 1 ? (
         <>
-          <Txt v="h2">Say these three things on camera</Txt>
+          <Txt v="h2">Say these four things on camera</Txt>
           <Card style={{ marginTop: space.md, gap: 8 }}>
             <Txt>1. Your full name</Txt>
             <Txt>2. Your occupation</Txt>
+            <Txt>3. Your home address</Txt>
             {minor ? <Txt>• That you are their parent or guardian and you consent to them working on Sleek</Txt> : null}
             <Txt>
-              3. <Txt v="bodyStrong">{g.question}</Txt>
+              4. <Txt v="bodyStrong">{g.question}</Txt>
             </Txt>
           </Card>
           <Spacer />
@@ -109,9 +112,48 @@ export default function GuarantorLink() {
           <Txt v="small" muted style={{ marginBottom: space.sm }}>
             Type the same answers too, so the reviewer can check them against the video.
           </Txt>
-          <Field label="Your full name" value={statedName} onChangeText={setStatedName} autoCapitalize="words" />
-          <Field label="Your occupation" value={statedOccupation} onChangeText={setStatedOccupation} placeholder="e.g. Head teacher" />
-          <Field label="Your answer to the question" value={answer} onChangeText={setAnswer} multiline />
+          <Field
+            label="Your full name"
+            value={statedName}
+            onChangeText={(t) => {
+              setStatedName(t);
+              setFieldErr((e) => ({ ...e, name: undefined }));
+            }}
+            autoCapitalize="words"
+            placeholder="First name and surname"
+            error={fieldErr.name}
+          />
+          <Field
+            label="Your occupation"
+            value={statedOccupation}
+            onChangeText={(t) => {
+              setStatedOccupation(t);
+              setFieldErr((e) => ({ ...e, occupation: undefined }));
+            }}
+            placeholder="e.g. Head teacher"
+            error={fieldErr.occupation}
+          />
+          <Field
+            label="Your home address"
+            value={statedAddress}
+            onChangeText={(t) => {
+              setStatedAddress(t);
+              setFieldErr((e) => ({ ...e, address: undefined }));
+            }}
+            placeholder="e.g. 12 Allen Avenue, Ikeja, Lagos"
+            autoCapitalize="words"
+            error={fieldErr.address}
+          />
+          <Field
+            label={`Your answer: ${g.question}`}
+            value={answer}
+            onChangeText={(t) => {
+              setAnswer(t);
+              setFieldErr((e) => ({ ...e, answer: undefined }));
+            }}
+            multiline
+            error={fieldErr.answer}
+          />
           {minor ? (
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start', marginBottom: space.md }}>
               <Icon name={consent ? 'checkbox' : 'square-outline'} size={22} color={consent ? c.primary : c.textMuted} />
@@ -130,7 +172,9 @@ export default function GuarantorLink() {
             onPress={() => {
               if (!video) return setError('Record the short video first.');
               if (minor && !consent) return setError('As their parent or guardian, tick the consent box first.');
-              if (statedName.trim().split(/\s+/).length < 2 || statedOccupation.trim().length < 3 || answer.trim().split(/\s+/).length < 2) return setError('Fill in your full name, your occupation and your answer.');
+              const f = guarantorFieldProblems({ statedName, statedOccupation, statedAddress, answer });
+              setFieldErr(f);
+              if (Object.keys(f).length) return setError('Check the boxes marked in red.');
               setError(null);
               setIdForm((f) => ({ ...f, name: statedName }));
               setStep(2);

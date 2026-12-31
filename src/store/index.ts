@@ -279,6 +279,7 @@ export interface IdInput {
 export interface GuarantorCheckInput {
   statedName: string;
   statedOccupation: string;
+  statedAddress: string;
   answer: string;
   videoUri: string;
   videoSec: number;
@@ -400,6 +401,8 @@ export interface Actions {
   submitSkillVideo(input: { categoryId: ID; uri: string; durationSec: number; workerId?: ID; uploaded?: boolean }): Promise<Result<SkillVerification['status']>>;
   /** The trades a new artisan offers. Each needs a proof-of-work video approved by the Sleek team before it can be booked. */
   chooseTrades(categoryIds: ID[], workerId?: ID): Result;
+  /** Remove a trade picked by mistake (or no longer offered). It can be added again later, with new proof. */
+  removeTrade(categoryId: ID, workerId?: ID): Result;
   /** Proof of work for one skill: 3–6 photos taken in the Sleek camera, the artisan's face visible in each. */
   submitSkillPhotos(input: { categoryId: ID; uris: string[]; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
   /** "Other": ask Sleek to add a trade that isn't on the list, with proof-of-work photos and any accreditation. */
@@ -561,7 +564,7 @@ function withReviewQueue(list: Artisan[]): Artisan[] {
     const fresh = (k: SkillVerification, h: number, sec: number): SkillVerification => (k.status === 'in_review' ? { ...k, submittedAt: ago(h), reviewDueAt: ago(h - 24), video: k.video ?? { id: `vid_${a.id}_${k.categoryId}`, uri: 'demo-skill-video', durationSec: sec, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.92, recordedAt: ago(h), captureHash: `demo_${a.id}_${k.categoryId}` } } : k);
     if ([...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.status === 'in_review')) return { ...a, skills: a.skills.map((k) => fresh(k, 5, 312)), workers: a.workers.map((w) => ({ ...w, skills: w.skills.map((k) => fresh(k, 9, 228)) })) };
     if (a.id === 'art_d_plumber_2' && a.guarantor) {
-      return { ...a, guarantor: { ...a.guarantor, check: 'submitted' as const, link: { token: 'gdemo_plumber', sentAt: ago(20), expiresAt: ago(20 - 48) }, question: 'What is the name of the street you live on?', submission: { statedName: a.guarantor.name, statedOccupation: a.guarantor.occupation, question: 'What is the name of the street you live on?', answer: 'I live on Adeniran Ogunsanya Street', videoSec: 41, livenessPassed: true, faceMatchScore: 0.91, idType: 'ng_drivers_licence', idLast4: '7A21', idPhotoUri: SAMPLE_ID_PHOTO, idPhotoOk: true, submittedAt: ago(3) }, reviewedAt: undefined, reviewedBy: undefined } };
+      return { ...a, guarantor: { ...a.guarantor, check: 'submitted' as const, link: { token: 'gdemo_plumber', sentAt: ago(20), expiresAt: ago(20 - 48) }, question: 'What is the name of the street you live on?', submission: { statedName: a.guarantor.name, statedOccupation: a.guarantor.occupation, statedAddress: '7 Ogunlana Drive, Surulere, Lagos', question: 'What is the name of the street you live on?', answer: 'I live on Adeniran Ogunsanya Street', videoSec: 41, livenessPassed: true, faceMatchScore: 0.91, idType: 'ng_drivers_licence', idLast4: '7A21', idPhotoUri: SAMPLE_ID_PHOTO, idPhotoOk: true, submittedAt: ago(3) }, reviewedAt: undefined, reviewedBy: undefined } };
     }
     if (a.id === 'art_d_tiler_2') {
       return { ...a, skills: a.skills.map((k) => ({ ...k, status: 'in_review' as const, decidedAt: undefined, reviewedBy: undefined, submittedAt: ago(21), reviewDueAt: ago(-3), video: { id: 'vid_demo_tiler', uri: 'demo-skill-video', durationSec: 486, recordedInApp: true as const, livenessPassed: true, faceMatchScore: 0.9, recordedAt: ago(21), captureHash: 'demo2' } })) };
@@ -2585,6 +2588,25 @@ export const useStore = create<State>()(
           return ok(undefined);
         },
 
+        removeTrade: (categoryId, workerId) => {
+          const a = artisanById(me().userId ?? '');
+          if (!a) return fail('Artisan accounts only.');
+          const list = workerId ? a.workers.find((w) => w.id === workerId)?.skills : a.skills;
+          if (!list?.some((k) => k.categoryId === categoryId)) return fail('That trade isn’t on your list.');
+          // Never pull a trade out from under a job that's still going.
+          const busy = get().jobs.some((j) => j.artisanId === a.id && j.categoryId === categoryId && Esc.ACTIVE_STATUSES.includes(j.status) && (!workerId || j.workerId === workerId));
+          if (busy) return fail(`You have an open ${category(categoryId).name} job. Finish or cancel it first, then remove the trade.`);
+          const drop = (skills: SkillVerification[]) => skills.filter((k) => k.categoryId !== categoryId);
+          if (workerId) patchArtisan(a.id, (x) => ({ workers: x.workers.map((w) => (w.id === workerId ? { ...w, skills: drop(w.skills) } : w)) }));
+          else
+            patchArtisan(a.id, (x) => {
+              const startingPrices = { ...x.startingPrices };
+              delete startingPrices[categoryId];
+              return { skills: drop(x.skills), startingPrices };
+            });
+          return ok(undefined);
+        },
+
         proposeTrade: async ({ name, description, group, uris, certificate, workerId }) => {
           const id = me().userId!;
           const a = artisanById(id);
@@ -2793,12 +2815,13 @@ export const useStore = create<State>()(
           const id = me().userId ?? '';
           const owner = artisanById(id) ?? sellerById(id) ?? courierById(id);
           if (!owner) return fail('Only professional accounts need a guarantor.');
-          if (g.name.trim().split(/\s+/).length < 2) return fail('Enter the guarantor’s full name.');
+          if (g.name.trim().split(/\s+/).length < 2) return fail('Enter the guarantor’s full name: first name and surname.');
           const d = g.phone.replace(/\D/g, '');
           if (!/^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(d)) return fail('Enter the guarantor’s Nigerian mobile number.');
           if (d.slice(-10) === owner.phone.replace(/\D/g, '').slice(-10)) return fail('Your guarantor can’t use your own phone number.');
           if (namesMatch(owner.name, g.name)) return fail('You can’t be your own guarantor.');
-          if (g.relationship.trim().length < 3 || g.occupation.trim().length < 3) return fail('Add how you know them and what they do.');
+          if (g.relationship.trim().length < 3) return fail('Choose how you know them.');
+          if (g.occupation.trim().length < 3) return fail('Enter their occupation (what they do).');
           if (isMinor(owner) && g.relationship.trim() !== GUARDIAN_RELATIONSHIP) return fail('You’re under 18, so your guarantor must be your parent or legal guardian.');
           const usedBy = [...get().artisans, ...get().sellers, ...get().couriers].find((x) => x.id !== id && x.guarantor?.phone.replace(/\D/g, '').slice(-10) === d.slice(-10));
           if (usedBy) return fail('This person already guarantees another Sleek account. Choose someone else.');
@@ -2840,7 +2863,7 @@ export const useStore = create<State>()(
           const lookup = await identityProvider.lookupId({ idType: input.idType, number: clean, claimedName: input.statedName });
           if (!lookup.ok) return fail(lookup.error ?? 'We could not verify that ID.');
           const video = await identityProvider.analyseSkillVideo({ uri: input.videoUri, durationSec: input.videoSec, identityRef: token });
-          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, videoUri: input.videoUri, guardianConsent: input.guardianConsent, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
+          const sub = { statedName: input.statedName.trim(), statedOccupation: input.statedOccupation.trim(), statedAddress: input.statedAddress.trim(), question: g.question ?? '', answer: input.answer.trim(), videoSec: input.videoSec, videoUri: input.videoUri, guardianConsent: input.guardianConsent, livenessPassed: video.livenessPassed, faceMatchScore: video.faceMatchScore, idType: input.idType, idLast4: clean.slice(-4), idPhotoUri: input.idPhotoUri, idPhotoOk: true };
           const problems = checkGuarantorSubmission(g, sub, Date.now(), isMinor(owner));
           if (problems.length) return fail(problems.join(' '));
           if (owner.phone.replace(/\D/g, '').slice(-10) === g.phone.replace(/\D/g, '').slice(-10) || namesMatch(owner.name, input.statedName)) return fail('A person can’t be their own guarantor.');

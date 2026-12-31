@@ -90,6 +90,8 @@ export type GuarantorCheck = 'not_sent' | 'link_sent' | 'submitted' | 'verified'
 export interface GuarantorSubmission {
   statedName: string;
   statedOccupation: string;
+  /** Their home address, said on the video and typed (missing on old records). */
+  statedAddress?: string;
   question: string;
   answer: string;
   videoSec: number;

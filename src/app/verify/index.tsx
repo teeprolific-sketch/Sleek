@@ -17,7 +17,7 @@ import { nextIdentityStep, reviewHoursLeft, SKILL_STATUS_LABEL } from '../../dom
 import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
 import { allDone, artisanSteps, courierSteps, proGateOf, sellerSteps, workBlockers, type Step } from '../../domain/activation';
 import { todoList } from '../../domain/starter';
-import { showMessage } from '../../components/domain';
+import { confirmAction, showMessage } from '../../components/domain';
 import { space, useTheme } from '../../theme';
 
 const OTHER = '__other';
@@ -38,6 +38,7 @@ export default function VerifyHub() {
   const me = useMyArtisan();
   const jobs = useStore((s) => s.jobs);
   const chooseTrades = useStore((s) => s.chooseTrades);
+  const removeTrade = useStore((s) => s.removeTrade);
   const seller = useMySeller();
   const courier = useMyCourier();
 
@@ -143,7 +144,9 @@ export default function VerifyHub() {
                 <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
                   <Icon name={cat.icon} color={c.primary} />
                   <View style={{ flex: 1 }}>
-                    <Txt v="bodyStrong">{cat.name}</Txt>
+                    <Txt v="bodyStrong" style={{ paddingRight: 28 }}>
+                      {cat.name}
+                    </Txt>
                     <View style={{ alignSelf: 'flex-start', marginVertical: 4 }}>
                       <Pill label={s.status === 'not_started' ? 'Proof needed' : SKILL_STATUS_LABEL[s.status]} tone={TONE[s.status]} />
                     </View>
@@ -165,6 +168,30 @@ export default function VerifyHub() {
                       </Txt>
                     ) : null}
                   </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${cat.name}`}
+                    hitSlop={10}
+                    onPress={() =>
+                      confirmAction(
+                        `Remove ${cat.name}?`,
+                        s.status === 'approved'
+                          ? 'It comes off your profile. You can add it again later, but you’ll need to send a new video.'
+                          : s.status === 'in_review'
+                            ? 'Your video for it won’t be reviewed. You can add it again later.'
+                            : 'You can add it again later.',
+                        'Remove',
+                        () => {
+                          const r = removeTrade(s.categoryId, workerId);
+                          if (!r.ok) showMessage('Not removed', r.error);
+                        },
+                        true,
+                      )
+                    }
+                    style={{ position: 'absolute', top: -4, right: -4, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }}
+                  >
+                    <Icon name="close" size={18} color={c.textMuted} />
+                  </Pressable>
                 </Row>
                 {s.status === 'not_started' ? <Button small variant="secondary" icon="videocam-outline" title="Add a video of this work" style={{ marginTop: space.md }} disabled={!faced} onPress={() => router.push({ pathname: '/verify/skill', params: { categoryId: s.categoryId, ...wq } })} /> : null}
                 {redo ? <Button small variant="secondary" title="See what to fix & re-submit" style={{ marginTop: space.md }} onPress={() => router.push({ pathname: '/verify/resubmit', params: { categoryId: s.categoryId, ...wq } })} /> : null}

@@ -190,7 +190,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     return guarantor.linkUpload(deps, P(z.object({ token: id }), req.params).token, b.purpose, b.contentType);
   });
   app.post('/v1/guarantor/:token', async (req) => {
-    const b = P(z.object({ statedName: z.string().min(3).max(80), statedOccupation: z.string().min(2).max(80), answer: z.string().min(2).max(300), videoMediaId: id, videoSec: z.number().int().min(1).max(600), idType: z.enum(['ng_nin', 'ng_passport', 'ng_drivers_licence', 'ng_voters_card', 'ng_residence_permit', 'gh_card', 'gh_passport', 'gh_drivers_licence', 'passport']), idNumber: z.string().min(5).max(24), idPhotoMediaId: id }), req.body);
+    const b = P(z.object({ statedName: z.string().min(3).max(80), statedOccupation: z.string().min(2).max(80), statedAddress: z.string().min(10).max(200), answer: z.string().min(2).max(300), videoMediaId: id, videoSec: z.number().int().min(1).max(600), idType: z.enum(['ng_nin', 'ng_passport', 'ng_drivers_licence', 'ng_voters_card', 'ng_residence_permit', 'gh_card', 'gh_passport', 'gh_drivers_licence', 'passport']), idNumber: z.string().min(5).max(24), idPhotoMediaId: id }), req.body);
     return guarantor.submitLink(deps, P(z.object({ token: id }), req.params).token, b);
   });
   app.post('/v1/team/workers', A, async (req) => artisans.addWorker(deps, sess(req), P(z.object({ name: z.string() }), req.body).name));

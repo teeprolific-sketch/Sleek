@@ -15,7 +15,7 @@ import { isMinor } from '../../domain/age';
 import { nextIdentityStep, reviewHoursLeft, SKILL_STATUS_LABEL } from '../../domain/verification';
 import { useMyArtisan, useMyCourier, useMySeller, useStore } from '../../store';
 import { allDone, artisanSteps, courierSteps, proGateOf, sellerSteps, workBlockers, type Step } from '../../domain/activation';
-import { STARTER_JOBS } from '../../domain/starter';
+import { todoList } from '../../domain/starter';
 import { showMessage } from '../../components/domain';
 import { space, useTheme } from '../../theme';
 
@@ -72,7 +72,7 @@ export default function VerifyHub() {
   };
 
   return (
-    <Screen title={worker ? `Verify ${worker.name}` : 'Verification'} subtitle={worker ? undefined : `Face check to start. The rest before your ${STARTER_JOBS + 1}rd job.`} back={!!worker || !!me.activatedAt}>
+    <Screen title={worker ? `Verify ${worker.name}` : 'Verification'} subtitle={worker ? undefined : 'Face check and proof of work to start. Your ID after your first job.'} back={!!worker || !!me.activatedAt}>
       {!worker ? (
         <Row gap={space.md} style={{ marginBottom: space.sm }}>
           <WhyRule id="verification" label="Why these checks?" />
@@ -83,9 +83,9 @@ export default function VerifyHub() {
         <View style={{ marginBottom: space.md }}>
           <Banner
             tone={gate.left === 0 ? 'warning' : 'primary'}
-            icon={gate.left === 0 ? 'lock-closed-outline' : 'sparkles-outline'}
-            title={gate.left === 0 ? `Your ${STARTER_JOBS} starter jobs are done` : `${gate.left} starter job${gate.left === 1 ? '' : 's'} left`}
-            body={gate.left === 0 ? `Finish these to take more jobs and get the Sleek Verified badge: ${gate.todo.join(', ').toLowerCase()}.` : `Customers see you as New on Sleek. Before your ${STARTER_JOBS + 1}rd job: ${gate.todo.join(', ').toLowerCase()}.`}
+            icon={gate.left === 0 ? 'lock-closed-outline' : 'rocket-outline'}
+            title={gate.left === 0 ? 'Next: your ID check' : 'You can take your first job'}
+            body={gate.left === 0 ? `Finish these to take more jobs or list on Sleek Services, and to get the Sleek Verified badge: ${todoList(gate.todo)}.` : `Or make your first listing on Sleek Services. After that: ${todoList(gate.todo)}.`}
           />
         </View>
       ) : null}
@@ -117,7 +117,7 @@ export default function VerifyHub() {
 
       <Section title={`2. ${worker ? 'Their' : 'Your'} trades`}>
         <Txt v="small" muted style={{ marginBottom: space.sm }}>
-          {worker ? 'Choose their trades.' : `Choose what you do. You can take your first ${STARTER_JOBS} jobs in these, then prove each skill with photos of ${who} at work. The Sleek team reviews within 24 hours.`}
+          {worker ? 'Choose their trades, then send a video of them at work for each.' : 'Choose what you do, then send a video of you at work for each one, face showing. The Sleek team reviews it within 24 hours. You can take jobs once it’s approved.'}
         </Txt>
         {requests.map((r) => (
           <Card key={r.id} style={{ marginBottom: space.sm }}>
@@ -156,16 +156,16 @@ export default function VerifyHub() {
                       </Txt>
                     ) : s.status === 'in_review' ? (
                       <Txt v="small" muted>
-                        The Sleek team is reviewing your photos. {s.submittedAt ? (reviewHoursLeft(s.submittedAt) > 0 ? `Decision within ${reviewHoursLeft(s.submittedAt)} hours.` : 'Decision due now.') : 'Decision within 24 hours.'}
+                        The Sleek team is reviewing your video. {s.submittedAt ? (reviewHoursLeft(s.submittedAt) > 0 ? `Decision within ${reviewHoursLeft(s.submittedAt)} hours.` : 'Decision due now.') : 'Decision within 24 hours.'}
                       </Txt>
                     ) : s.status === 'not_started' ? (
                       <Txt v="small" muted>
-                        {`3–6 photos of ${who} doing this work, face visible. Needed before your ${STARTER_JOBS + 1}rd job.`}
+                        {`A video of ${who} doing this work, face showing. Needed before the first job.`}
                       </Txt>
                     ) : null}
                   </View>
                 </Row>
-                {s.status === 'not_started' ? <Button small variant="secondary" icon="camera-outline" title="Add proof of this skill" style={{ marginTop: space.md }} disabled={!faced} onPress={() => router.push({ pathname: '/verify/skill', params: { categoryId: s.categoryId, ...wq } })} /> : null}
+                {s.status === 'not_started' ? <Button small variant="secondary" icon="videocam-outline" title="Add a video of this work" style={{ marginTop: space.md }} disabled={!faced} onPress={() => router.push({ pathname: '/verify/skill', params: { categoryId: s.categoryId, ...wq } })} /> : null}
                 {redo ? <Button small variant="secondary" title="See what to fix & re-submit" style={{ marginTop: space.md }} onPress={() => router.push({ pathname: '/verify/resubmit', params: { categoryId: s.categoryId, ...wq } })} /> : null}
                 {cat.risk === 'high' && s.status === 'in_review' && !s.certificate ? <Button small variant="ghost" title="Add certificate photo" style={{ marginTop: space.sm }} onPress={() => router.push({ pathname: '/verify/resubmit', params: { categoryId: s.categoryId, ...wq } })} /> : null}
               </Card>
@@ -187,7 +187,7 @@ export default function VerifyHub() {
         </View>
       </Section>
 
-      <Section title={`3. ID check${worker ? '' : ` · before your ${STARTER_JOBS + 1}rd job`}`}>
+      <Section title={`3. ID check${worker ? '' : ' · after your first job'}`}>
         <Card>
           {idDone ? (
             <Banner tone="success" title="ID verified" body={`${idSummary(identity.idType, identity.ninLast4)} · matched to your face`} />
@@ -261,7 +261,7 @@ function SellerVerify() {
       <Checklist steps={sellerSteps(seller)} active={!!seller.activatedAt} kind="seller" blockers={workBlockers(seller)} />
       <Section title="1. Identity">
       <Card>
-        <Steps current={{ nin: 0, liveness: 1, face_match: 1, done: 3 }[step]} steps={ID_STEPS} />
+        <Steps current={{ liveness: 0, nin: 1, face_match: 2, done: 3 }[step]} steps={ID_STEPS} />
         {verified ? (
           <View style={{ marginTop: space.md }}>
             <Banner tone="success" icon="checkmark-circle" title="Identity verified" body={`Face match ${Math.round((identity.faceMatchScore ?? 0) * 100)}% · ${idSummary(identity.idType, identity.ninLast4)}.`} />
@@ -304,10 +304,10 @@ function Checklist({ steps, active, kind, blockers }: { steps: Step[]; active: b
   );
   return (
     <Card style={{ marginBottom: space.md, borderColor: active && !blockers.length ? c.success : ready ? c.primary : c.border, borderWidth: 1.5 }}>
-      <Txt v="bodyStrong">{active ? (kind === 'seller' ? 'Your store is open' : 'Your account is open') : kind === 'artisan' ? `To start: your first ${STARTER_JOBS} jobs` : `Before your ${kind === 'seller' ? 'store' : 'account'} opens`}</Txt>
+      <Txt v="bodyStrong">{active ? (kind === 'seller' ? 'Your store is open' : 'Your account is open') : kind === 'artisan' ? 'Before your first job' : `Before your ${kind === 'seller' ? 'store' : 'account'} opens`}</Txt>
       <View style={{ marginTop: space.sm, gap: 6 }}>{open.map(row)}</View>
       <Txt v="bodyStrong" style={{ marginTop: space.md }}>
-        {kind === 'artisan' ? `Before your ${STARTER_JOBS + 1}rd job` : `Before you can ${work}`}
+        {kind === 'artisan' ? 'After your first job or listing' : `Before you can ${work}`}
       </Txt>
       <Txt v="tiny" muted>
         Checked by the Sleek team, within 24 hours.
@@ -325,7 +325,7 @@ function Checklist({ steps, active, kind, blockers }: { steps: Step[]; active: b
             const rest = blockers.filter((b) => b !== 'Finish verification');
             showMessage(
               kind === 'seller' ? 'Your store is open' : 'Your account is open',
-              !rest.length ? 'Every check passed. We’ve emailed you a confirmation.' : kind === 'artisan' ? `Go online to take your first ${STARTER_JOBS} jobs. Before your ${STARTER_JOBS + 1}rd job, finish the rest of your checks. We’ll remind you.` : `You can set everything up now. You can ${work} once the Sleek team has approved: ${rest.join('; ').toLowerCase()}.`,
+              !rest.length ? 'Every check passed. We’ve emailed you a confirmation.' : kind === 'artisan' ? 'Go online to take your first job, or make your first listing. After that, your ID check and the rest. We’ll remind you.' : `You can set everything up now. You can ${work} once the Sleek team has approved: ${rest.join('; ').toLowerCase()}.`,
             );
             router.replace(kind === 'artisan' ? '/dashboard' : kind === 'seller' ? '/seller' : '/rider');
           }}
@@ -348,7 +348,7 @@ function Checklist({ steps, active, kind, blockers }: { steps: Step[]; active: b
   );
 }
 
-const ID_STEPS = ['ID check with the issuing authority, plus a photo of the physical card', 'Face liveness (random movements)', 'Face match with the ID photo'];
+const ID_STEPS = ['Live face check (random movements and questions)', 'ID check with the issuing authority, plus a photo of the physical card', 'ID photo matched to your face'];
 
 function GuarantorSection({ guarantor, n }: { guarantor?: Guarantor; n: number }) {
   const { c } = useTheme();
@@ -442,7 +442,7 @@ function RiderVerify() {
       <Checklist steps={courierSteps(me)} active={!!me.activatedAt} kind="rider" blockers={workBlockers(me)} />
       <Section title="1. Identity">
         <Card>
-          <Steps current={{ nin: 0, liveness: 1, face_match: 1, done: 3 }[step]} steps={ID_STEPS} />
+          <Steps current={{ liveness: 0, nin: 1, face_match: 2, done: 3 }[step]} steps={ID_STEPS} />
           {verified ? <View style={{ marginTop: space.md }}><Banner tone="success" icon="checkmark-circle" title="Identity verified" body={`${idSummary(identity.idType, identity.ninLast4)}.`} /></View> : <Button style={{ marginTop: space.md }} title={step === 'nin' ? 'Verify your ID' : 'Start face check'} icon={step === 'nin' ? 'id-card-outline' : 'scan-outline'} onPress={() => router.push(step === 'nin' ? '/verify/nin' : '/verify/liveness')} />}
         </Card>
       </Section>

@@ -1,20 +1,25 @@
 import type { Artisan, Customer, IdentityVerification, Job, JobStatus } from './types';
 
 /**
- * Starting on Sleek with just your face.
+ * Starting on Sleek with your face.
  *
- * Customers: book your first 2 jobs straight away. From the 3rd, a live face
- * check (no ID card needed). It works in the app and on the web.
+ * Everyone does a live face check when they join (movements plus live
+ * questions, in the app or on the web).
  *
- * Artisans, teams and agencies: a live face check opens the account and lets
- * you take your first 2 jobs. Before the 3rd you must finish the rest: your ID
- * (matched to your face), your guarantor and proof of your skills. Until then
- * there's no Sleek Verified badge and Sleek reminds you. After 2 jobs, nothing
- * new until it's done.
+ * Customers: the face check is their whole check. No ID card, ever.
+ *
+ * Artisans, teams and agencies: the face check, the trades they offer and
+ * proof of work approved by the Sleek team (a video or live recording with
+ * their face showing) open the account. Then they can do ONE transaction: a
+ * first job, or a first listing on Sleek Services. Before anything new, they
+ * must finish the rest: their ID (matched to their face), their guarantor and,
+ * for teams and agencies, the team or CAC details. Sleek reminds them. The
+ * Sleek Verified badge shows only once that's all done.
  */
-export const STARTER_JOBS = 2;
+export const STARTER_TRANSACTIONS = 1;
 
-/** A job uses a starter slot once the price is agreed (cancelled and declined jobs don't count). */
+
+/** A job counts as a transaction once the price is agreed (cancelled and declined jobs don't count). */
 export const SLOT_STATUSES: readonly JobStatus[] = ['price_agreed', 'funded', 'in_progress', 'proof_submitted', 'completed', 'disputed', 'resolved'];
 const usesSlot = (j: Job) => SLOT_STATUSES.includes(j.status);
 
@@ -22,20 +27,16 @@ const usesSlot = (j: Job) => SLOT_STATUSES.includes(j.status);
 export const faceChecked = (id?: IdentityVerification) => id?.liveness === 'passed';
 
 export const proJobsTaken = (artisanId: string, jobs: Job[]) => jobs.filter((j) => j.artisanId === artisanId && usesSlot(j)).length;
+/** Jobs plus listings on Sleek Services: anything done on Sleek counts. */
+export const proTransactions = (a: Pick<Artisan, 'id' | 'listingsMade'>, jobs: Job[]) => proJobsTaken(a.id, jobs) + (a.listingsMade ?? 0);
 export const customerJobsTaken = (customerId: string, jobs: Job[]) => jobs.filter((j) => j.customerId === customerId && usesSlot(j)).length;
 
 // ---- customers ---------------------------------------------------------------
 
-/** Bookings left before the face check is needed (Infinity once it's done). */
-export function customerStarterLeft(c: Pick<Customer, 'id' | 'identity'>, jobs: Job[]): number {
-  if (faceChecked(c.identity)) return Infinity;
-  return Math.max(0, STARTER_JOBS - customerJobsTaken(c.id, jobs));
-}
+/** Customers do the face check when they join; nothing can be booked before it. No ID card, ever. */
+export const customerNeedsFaceCheck = (c: Pick<Customer, 'identity'>) => !faceChecked(c.identity);
 
-/** The customer must do the face check before this booking. */
-export const customerNeedsFaceCheck = (c: Pick<Customer, 'id' | 'identity'>, jobs: Job[]) => customerStarterLeft(c, jobs) === 0;
-
-export const CUSTOMER_FACE_CHECK = 'Do your face check first. It takes about a minute: no ID card needed. Your first 2 bookings didn’t need it; from your 3rd, everyone does it.';
+export const CUSTOMER_FACE_CHECK = 'Do your live face check first. It takes about a minute and no ID card is needed.';
 
 // ---- artisans, teams and agencies -----------------------------------------------
 
@@ -46,63 +47,69 @@ export const chosenTrades = (a: Artisan): string[] => [...new Set(a.skills.filte
 export const approvedTradesOf = (a: Artisan): string[] => [...new Set(allSkills(a).filter((s) => s.status === 'approved').map((s) => s.categoryId))];
 
 export interface ProGate {
-  /** Every check done: ID matched to the face, guarantor verified by Sleek, a skill approved. Shows the Sleek Verified badge. */
+  /** Every check done: face, ID matched to the face, guarantor, team/CAC details, a skill approved. Shows the Sleek Verified badge. */
   verified: boolean;
-  /** Face checked, account open, still in the first 2 jobs. */
+  /** Account open (face check + approved skill), first transaction not used yet. */
   starter: boolean;
-  /** Can be booked or take a new job now. */
+  /** Can be booked, take a new job or list on Sleek Services now. */
   canWork: boolean;
+  /** Jobs plus Sleek Services listings so far. */
   jobsTaken: number;
-  /** Starter jobs left (0 once used up; Infinity when verified). */
+  /** Free transactions left before the ID check (0 once used; Infinity when verified). */
   left: number;
-  /** What's still to do for full verification, in plain words. */
+  /** What's still to do, in plain words. */
   todo: string[];
 }
 
-/**
- * Where a professional stands. `fullyVerified` is the old "ready for work"
- * test (guarantor, approved skill, account open, not revoked) plus the ID.
- */
+/** To open the account: face check and at least one skill approved by the Sleek team. */
+export const proOpen = (a: Artisan) => !!a.activatedAt && faceChecked(a.identity) && a.identity.postReview !== 'revoked' && approvedTradesOf(a).length > 0;
+
+/** Where a professional stands. `fullyVerified` is readyForWork (every check, ID included). */
 export function proGate(a: Artisan, jobs: Job[], fullyVerified: boolean): ProGate {
-  const jobsTaken = proJobsTaken(a.id, jobs);
+  const jobsTaken = proTransactions(a, jobs);
   const todo = proTodo(a);
   if (a.suspended) return { verified: false, starter: false, canWork: false, jobsTaken, left: 0, todo };
   if (fullyVerified) return { verified: true, starter: false, canWork: true, jobsTaken, left: Infinity, todo: [] };
-  const open = !!a.activatedAt && faceChecked(a.identity) && a.identity.postReview !== 'revoked' && chosenTrades(a).length > 0;
-  const left = open ? Math.max(0, STARTER_JOBS - jobsTaken) : 0;
+  const open = proOpen(a);
+  const left = open ? Math.max(0, STARTER_TRANSACTIONS - jobsTaken) : 0;
   return { verified: false, starter: open && left > 0, canWork: open && left > 0, jobsTaken, left, todo };
 }
 
-/** The checks still to do after the face check. */
-export function proTodo(a: Artisan): string[] {
+/** Before the first job: face check and approved proof of work. */
+export function proStartTodo(a: Artisan): string[] {
   const out: string[] = [];
   if (!faceChecked(a.identity)) out.push('Face check');
-  if (a.identity.nin !== 'passed' || a.identity.faceMatch !== 'passed') out.push('ID check');
-  if (a.guarantor?.check !== 'verified') out.push('Guarantor');
-  if (a.accountType !== 'individual' && !a.business?.completedOnboarding) out.push(a.accountType === 'agency' ? 'Business registration (CAC)' : 'Team details');
-  if (!allSkills(a).some((s) => s.status === 'approved')) out.push('Skill verification');
+  if (!allSkills(a).some((s) => s.status === 'approved')) out.push(allSkills(a).some((s) => s.status === 'submitted' || s.status === 'in_review') ? 'Proof of work (Sleek team reviewing)' : 'Proof of work');
   return out;
 }
 
-/** Can customers book this provider for this trade right now? */
-export function offersTrade(a: Artisan, categoryId: string, gate: ProGate): boolean {
-  if (!gate.canWork) return false;
-  if (gate.verified) return approvedTradesOf(a).includes(categoryId);
-  return chosenTrades(a).includes(categoryId);
+/** Everything still to do (start checks first, then the ones due after the first transaction). */
+export function proTodo(a: Artisan): string[] {
+  const out = proStartTodo(a);
+  if (a.identity.nin !== 'passed' || a.identity.faceMatch !== 'passed') out.push('ID check');
+  if (a.guarantor?.check !== 'verified') out.push('Guarantor');
+  if (a.accountType !== 'individual' && !a.business?.completedOnboarding) out.push(a.accountType === 'agency' ? 'Business registration (CAC)' : 'Team details');
+  return out;
 }
+
+/** Can customers book this provider for this trade right now? Only approved trades, always. */
+export const offersTrade = (a: Artisan, categoryId: string, gate: ProGate): boolean => gate.canWork && approvedTradesOf(a).includes(categoryId);
 
 /** Trades customers can book them for now. */
-export const bookableTrades = (a: Artisan, gate: ProGate): string[] => (!gate.canWork ? [] : gate.verified ? approvedTradesOf(a) : chosenTrades(a));
+export const bookableTrades = (a: Artisan, gate: ProGate): string[] => (gate.canWork ? approvedTradesOf(a) : []);
+
+/** “ID check, guarantor, team details”: lower case except names like ID and CAC. */
+export const todoList = (todo: string[]) => todo.map((t) => (/^(ID|CAC)\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1))).join(', ');
 
 export function starterMessage(gate: ProGate): string {
-  const list = gate.todo.join(', ').toLowerCase();
+  const list = todoList(gate.todo);
   if (gate.verified) return '';
-  if (gate.left === 0) return `You’ve done your ${STARTER_JOBS} starter jobs. To take more, finish: ${list}.`;
-  return `${gate.left} starter job${gate.left === 1 ? "" : "s"} left. Before your 3rd job, finish: ${list}.`;
+  if (gate.left === 0) return `You’ve done your first transaction on Sleek. To do more, finish: ${list}.`;
+  return `You can take your first job or make your first listing now. After that, finish: ${list}.`;
 }
 
-export const PRO_LOCKED = (todo: string[]) => `You’ve done your ${STARTER_JOBS} starter jobs. Finish your verification to take more: ${todo.join(', ').toLowerCase()}.`;
+export const PRO_LOCKED = (todo: string[]) => `You’ve done your first transaction on Sleek. Finish your verification to do more: ${todoList(todo)}.`;
 export const PRO_NOT_TAKING = 'This professional is finishing their Sleek verification and can’t take new bookings yet.';
 
-/** How often Sleek reminds a starter to finish verification. */
+/** How often Sleek reminds a professional to finish verification. */
 export const STARTER_REMIND_HOURS = 24;

@@ -34,12 +34,12 @@ const CUSTOMER_KINDS: { value: 'personal' | 'family'; icon: string; title: strin
 ];
 
 const CHECKS: Record<Choice, string> = {
-  customer: 'No ID card needed. Book your first 2 jobs straight away. From your 3rd, a quick live face check.',
-  individual: 'Start with a live face check and choose your trades: that opens your first 2 jobs. Before your 3rd: your ID, a guarantor and photos of you at work for each trade, reviewed by the Sleek team within 24 hours.',
-  team: 'Start with a live face check and choose your trades: that opens your first 2 jobs. Before your 3rd: your ID, a guarantor and verified workers with proof-of-work photos. You don’t need a registered business (CAC).',
-  agency: 'Start with a director’s live face check and your trades: that opens your first 2 jobs. Before your 3rd: the director’s ID, a guarantor, your CAC registration and verified workers with proof-of-work photos.',
-  seller: 'Before you can sell: your ID and face check, and a guarantor (SMS code, then a live video and their ID). You don’t need a registered business (CAC). The Sleek team reviews within 24 hours.',
-  rider: 'Before you can deliver: your ID and face check, a guarantor (SMS code, then a live video and their ID) and your vehicle, plate and driver’s licence. The Sleek team reviews within 24 hours.',
+  customer: 'A quick live face check when you join, about a minute. No ID card, ever.',
+  individual: 'Start with a live face check, your trades and a video of you at work, face showing. Once the Sleek team approves it (within 24 hours), take your first job. After that: your ID and a guarantor.',
+  team: 'Start with a live face check, your trades and a video of your work, face showing. Once the Sleek team approves it, take your first job. After that: your ID, a guarantor and team details. No CAC needed.',
+  agency: 'Start with a director’s live face check, your trades and a video of your work, face showing. Once the Sleek team approves it, take your first job. After that: the director’s ID, a guarantor and your CAC registration.',
+  seller: 'Before you can sell: a live face check, then your ID, and a guarantor (SMS code, then a live video and their ID). You don’t need a registered business (CAC). The Sleek team reviews within 24 hours.',
+  rider: 'Before you can deliver: a live face check, then your ID, a guarantor (SMS code, then a live video and their ID) and your vehicle, plate and driver’s licence. The Sleek team reviews within 24 hours.',
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -116,7 +116,7 @@ export default function RoleSelect() {
       customerKind: choice === 'customer' ? customerKind : undefined,
     });
     if (!res.ok) return setError(res.error);
-    router.replace(choice === 'customer' ? '/home' : '/verify');
+    router.replace(choice === 'customer' ? '/verify-customer' : '/verify');
   };
 
   // After the details: confirm whatever the sign-in didn't already prove.
@@ -203,7 +203,7 @@ export default function RoleSelect() {
         <Row gap={6} style={{ marginTop: space.lg }}>
           <Icon name={side === 'customer' ? 'happy-outline' : 'shield-checkmark-outline'} size={14} color={c.textMuted} />
           <Txt v="small" muted style={{ flex: 1 }}>
-            {side === 'customer' ? 'No ID card. Your face is your check, from your 3rd booking.' : 'Start with a live face check. ID and skills before your 3rd job.'}
+            {side === 'customer' ? 'No ID card. A live face check when you join.' : 'Face check and proof of work to start. Your ID after your first job.'}
           </Txt>
         </Row>
         <Pressable onPress={() => setChoice(choice === 'rider' ? (side === 'customer' ? 'customer' : 'individual') : 'rider')} accessibilityRole="button" style={{ marginTop: space.xl, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>

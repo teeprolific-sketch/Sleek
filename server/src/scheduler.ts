@@ -30,7 +30,7 @@ export async function sweep(deps: Deps) {
       const noShowPaid = await releaseHeldNoShows(deps);
       const suspended = await autoSuspendRepeatOffenders(deps);
       const payouts = await runScheduledPayouts(deps);
-      // New professionals in their first 2 jobs: a daily reminder to finish their ID, guarantor and skills.
+      // After a professional's first transaction: a daily reminder to do their ID check, guarantor and team or CAC details.
       const starterReminders = await remindStarters(deps);
       return { released, expired, feeRefunds: unanswered.ids, partReminders, noShowReady, noShowPaid, suspended, payouts, starterReminders };
     } finally {

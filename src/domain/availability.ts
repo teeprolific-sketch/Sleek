@@ -63,20 +63,19 @@ export function workerIdsOf(artisan: Artisan): string[] {
 }
 
 /**
- * Can this person do this trade? Approved skills always count. While the
- * account is in its first 2 jobs (not fully verified yet), the trades they
- * chose count too, for anyone who passed the live face check. How many starter
- * jobs are left is checked by the caller (proGateOf).
+ * Can this person do this trade? Always: a skill approved by the Sleek team
+ * and a live face check. Workers also need their ID once the account is fully
+ * verified; before the first transaction their face check is enough. Whether
+ * the account can take work at all is checked by the caller (proGateOf).
  */
 export function workerSkillApproved(artisan: Artisan, workerId: string, categoryId: string): boolean {
-  // In the first 2 jobs: account opened with the face check, not fully verified yet.
-  const starter = !!artisan.activatedAt && artisan.identity.liveness === 'passed' && !readyForWork(artisan);
-  const ok = (s: SkillVerification) => s.categoryId === categoryId && (s.status === 'approved' || (starter && s.status !== 'rejected'));
+  const ok = (s: SkillVerification) => s.categoryId === categoryId && s.status === 'approved';
   if (workerId === artisan.id) return artisan.identity.liveness === 'passed' && artisan.skills.some(ok);
   const w = artisan.workers.find((x) => x.id === workerId);
-  if (!w || !w.active) return false;
-  if (w.identity.faceMatch === 'passed' && w.skills.some((s) => s.categoryId === categoryId && s.status === 'approved')) return true;
-  return starter && w.identity.liveness === 'passed' && w.skills.some(ok);
+  if (!w || !w.active || !w.skills.some(ok)) return false;
+  if (w.identity.faceMatch === 'passed') return true;
+  const starter = !!artisan.activatedAt && artisan.identity.liveness === 'passed' && !readyForWork(artisan);
+  return starter && w.identity.liveness === 'passed';
 }
 
 export function blockingJobsFor(jobs: Job[], artisanId: string, workerId: string): Job[] {

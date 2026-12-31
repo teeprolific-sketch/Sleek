@@ -331,6 +331,7 @@ describe('Arrival check, no-shows and appeals (server)', () => {
     const otp = await h.call('POST', '/v1/auth/otp', undefined, { phone });
     const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone, code: otp.body.devCode });
     const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name: 'Ada Obi', role: 'customer', city: 'Lagos', area: 'Yaba', dateOfBirth: '1992-02-02' });
+    await faceCheck(h, reg.body.token);
     const j = await h.call('POST', '/v1/jobs', reg.body.token, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Fit a new car stereo and speakers.', window: weekdayAt(h.clock.t, 10, 6), requestKind: 'install' });
     assert.equal(j.body.error?.code, 'no_address', JSON.stringify(j.body));
   });

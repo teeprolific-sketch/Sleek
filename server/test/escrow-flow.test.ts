@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { signWebhook } from '../src/providers/payments';
-import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn, faceCheck } from './helpers';
 
 describe('customer ↔ artisan escrow flow (HTTP)', () => {
   let h: Harness;
@@ -32,6 +32,10 @@ describe('customer ↔ artisan escrow flow (HTTP)', () => {
     cust = reg.body.token;
     const addr = await h.call('POST', '/v1/me/addresses', cust, { label: 'Home', line1: '5 Montgomery Road', area: 'Yaba', city: 'Lagos', state: 'Lagos' });
     assert.equal(addr.status, 200);
+    // The live face check when they join (no ID card), before the first booking.
+    const blocked = await h.call('POST', '/v1/jobs', cust, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Front brakes squeal when stopping.', window });
+    assert.equal(blocked.body.error?.code, 'face_check_required');
+    await faceCheck(h, cust);
   });
 
   it('searches available artisans ranked best first', async () => {

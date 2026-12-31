@@ -1,8 +1,8 @@
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 import { canWork, proGateOf, readyForWork } from '../../domain/activation';
-import { STARTER_JOBS } from '../../domain/starter';
+import { STARTER_TRANSACTIONS } from '../../domain/starter';
 import type { TimeWindow } from '../../domain/types';
-import { useStore } from '..';
+import { setAdminActor, useStore } from '..';
 
 const S = () => useStore.getState();
 const as = (role: 'customer' | 'artisan', userId: string) => useStore.setState((s) => ({ session: { ...s.session, role, userId } }));
@@ -39,57 +39,118 @@ function agree(customerId: string, artisanId: string, categoryId: string, w: Tim
 
 const notes = (userId: string) => S().notifications.filter((n) => n.userId === userId).map((n) => n.title);
 
-describe('first 2 jobs with just a face check', () => {
-  it('customers: 2 bookings with no checks, then a face check (no ID card)', async () => {
+const FRAMES = ['f1', 'f2', 'f3', 'f4', 'f5'];
+const CHALLENGES = ['blink', 'left', 'smile', 'q_day', 'q_colour'] as never;
+const book = (customerId: string, artisanId: string, categoryId: string, w: TimeWindow) => {
+  as('customer', customerId);
+  return S().createJob({ artisanId, categoryId, title: 'Help', description: 'Please help me with this job.', window: w, addressIndex: 0, issuePhotos: [] });
+};
+/** Sleek team approves the skill from the admin console. */
+function approve(artisanId: string, categoryId: string) {
+  setAdminActor({ id: 'adm_test', name: 'Test Reviewer' } as never);
+  try {
+    expect(S().reviewSkill({ artisanId, categoryId, decision: 'approved', note: 'Face shows, real work.' })).toMatchObject({ ok: true });
+  } finally {
+    setAdminActor(null as never);
+  }
+}
+
+describe('face first; proof of work approved before the first job; ID after the first transaction', () => {
+  it('customers: a face check before the first booking (no ID card)', async () => {
     // No fee before work, so the chat (and the price) opens straight away.
     useStore.setState((s) => ({ artisans: s.artisans.map((a) => (a.id === 'art_tunde' ? { ...a, fees: {} } : a)) }));
     const cid = signUp('customer', '08036660001', 'Ife Adeyemi');
-    for (let i = 0; i < STARTER_JOBS; i++) expect(agree(cid, 'art_tunde', 'mechanic', slot(3 + i, 9 + i * 3))).toEqual({ ok: true, value: undefined });
-    expect(notes(cid)).toContain('Face check before your next booking');
-    as('customer', cid);
-    const third = S().createJob({ artisanId: 'art_tunde', categoryId: 'mechanic', title: 'Help', description: 'Please help me with this job.', window: slot(8), addressIndex: 0, issuePhotos: [] });
-    expect(third.ok).toBe(false);
-    expect(!third.ok && third.error).toMatch(/face check/i);
-    expect((await S().completeLiveness(['f1', 'f2', 'f3', 'f4', 'f5'], ['blink', 'left', 'smile', 'q_day', 'q_colour'])).ok).toBe(true);
+    const first = book(cid, 'art_tunde', 'mechanic', slot(3));
+    expect(first.ok).toBe(false);
+    expect(!first.ok && first.error).toMatch(/face check/i);
+    expect((await S().completeLiveness(FRAMES, CHALLENGES)).ok).toBe(true);
     const me = S().customers.find((c) => c.id === cid)!;
     expect(me.identity?.liveness).toBe('passed');
     expect(me.identity?.nin).not.toBe('passed'); // no ID card for customers
-    expect(S().createJob({ artisanId: 'art_tunde', categoryId: 'mechanic', title: 'Help', description: 'Please help me with this job.', window: slot(8), addressIndex: 0, issuePhotos: [] }).ok).toBe(true);
+    for (let i = 0; i < 3; i++) expect(agree(cid, 'art_tunde', 'mechanic', slot(3 + i, 9 + i * 3))).toEqual({ ok: true, value: undefined });
   });
 
-  it('artisans: face check + trades open the first 2 jobs; the 3rd needs ID, guarantor and skills', async () => {
+  it('artisans: no job until the Sleek team approves a video of their work, face showing', async () => {
     const aid = signUp('artisan', '08036660002', 'Sade Lawal');
     expect(S().setOnline(true).ok).toBe(false);
-    expect((await S().completeLiveness(['f1', 'f2', 'f3', 'f4', 'f5'], ['blink', 'left', 'smile', 'q_day', 'q_colour'])).ok).toBe(true);
+    expect((await S().completeLiveness(FRAMES, CHALLENGES)).ok).toBe(true);
     expect(S().chooseTrades(['cleaner']).ok).toBe(true);
-    expect(S().activateAccount().ok).toBe(true);
+    // Face check + trades are not enough any more.
+    expect(S().activateAccount().ok).toBe(false);
     const pro = () => S().artisans.find((a) => a.id === aid)!;
+    expect(canWork(pro(), S().jobs)).toBe(false);
+    // A video with no face is refused straight away.
+    const noFace = await S().submitSkillVideo({ categoryId: 'cleaner', uri: 'phone-video', durationSec: 0, uploaded: true });
+    expect(noFace.ok).toBe(false);
+    expect(!noFace.ok && noFace.error).toMatch(/face/i);
+    // A posted video (from the phone) with the face showing goes to the Sleek team.
+    expect(await S().submitSkillVideo({ categoryId: 'cleaner', uri: 'phone-video-2', durationSec: 45, uploaded: true })).toMatchObject({ ok: true, value: 'in_review' });
+    expect(pro().skills.find((k) => k.categoryId === 'cleaner')?.video?.recordedInApp).toBe(false);
+    expect(canWork(pro(), S().jobs)).toBe(false);
+    approve(aid, 'cleaner');
+    // Approval opens the account: the first job can start.
+    expect(pro().activatedAt).toBeTruthy();
     expect(readyForWork(pro())).toBe(false); // no Sleek Verified badge yet
-    expect(canWork(pro(), S().jobs)).toBe(true);
+    expect(proGateOf(pro(), S().jobs)).toMatchObject({ canWork: true, left: STARTER_TRANSACTIONS, verified: false });
+    as('artisan', aid);
     expect(S().setOnline(true)).toEqual({ ok: true, value: undefined });
+  });
 
+  it('artisans: after the first job, the ID check (with guarantor) before anything new', async () => {
+    const aid = signUp('artisan', '08036660005', 'Bisi Okon');
+    await S().completeLiveness(FRAMES, CHALLENGES);
+    S().chooseTrades(['cleaner']);
+    await S().submitSkillVideo({ categoryId: 'cleaner', uri: 'live-video', durationSec: 60 });
+    approve(aid, 'cleaner');
+    as('artisan', aid);
+    expect(S().setOnline(true).ok).toBe(true);
+    const pro = () => S().artisans.find((a) => a.id === aid)!;
     const cid = signUp('customer', '08036660003', 'Uche Obi');
     useStore.setState((s) => ({ customers: s.customers.map((c) => (c.id === cid ? { ...c, identity: { nin: 'not_started', liveness: 'passed', faceMatch: 'not_started' } } : c)) }));
-    for (let i = 0; i < STARTER_JOBS; i++) expect(agree(cid, aid, 'cleaner', slot(3, 9 + i * 4))).toMatchObject({ ok: true });
-    expect(notes(aid)).toEqual(expect.arrayContaining(['Starter job 1 of 2', 'Finish your verification to take more jobs']));
+    expect(agree(cid, aid, 'cleaner', slot(3, 9))).toMatchObject({ ok: true });
+    expect(notes(aid)).toContain('Do your ID check next');
     const g = proGateOf(pro(), S().jobs);
     expect(g).toMatchObject({ canWork: false, left: 0, verified: false });
-    expect(g.todo).toEqual(expect.arrayContaining(['ID check', 'Guarantor', 'Skill verification']));
+    expect(g.todo).toEqual(expect.arrayContaining(['ID check', 'Guarantor']));
+    expect(g.todo).not.toContain('Proof of work');
 
-    as('customer', cid);
-    const third = S().createJob({ artisanId: aid, categoryId: 'cleaner', title: 'Help', description: 'Please help me with this job.', window: slot(6), addressIndex: 0, issuePhotos: [] });
-    expect(third.ok).toBe(false);
+    const second = book(cid, aid, 'cleaner', slot(6));
+    expect(second.ok).toBe(false);
     as('artisan', aid);
     S().setOnline(false);
     const again = S().setOnline(true);
-    expect(!again.ok && again.error).toMatch(/starter jobs/);
+    expect(!again.ok && again.error).toMatch(/first transaction/);
+    // No new listing on Sleek Services either.
+    expect(S().openShop().ok).toBe(true);
+    const listing = S().addProduct({ kind: 'product', name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3 });
+    expect(!listing.ok && listing.error).toMatch(/ID check/);
     // Withdrawals wait for the ID check.
     expect(!(await S().requestPayout(1000)).ok).toBe(true);
   });
 
+  it('artisans: a first listing on Sleek Services is the first transaction too', async () => {
+    const aid = signUp('artisan', '08036660006', 'Kemi Ade');
+    await S().completeLiveness(FRAMES, CHALLENGES);
+    S().chooseTrades(['cleaner']);
+    await S().submitSkillVideo({ categoryId: 'cleaner', uri: 'live-video-3', durationSec: 60 });
+    approve(aid, 'cleaner');
+    as('artisan', aid);
+    expect(S().setOnline(true).ok).toBe(true);
+    expect(S().openShop().ok).toBe(true);
+    const item = { kind: 'product' as const, name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3 };
+    expect(S().addProduct(item).ok).toBe(true);
+    const pro = () => S().artisans.find((a) => a.id === aid)!;
+    expect(pro().listingsMade).toBe(1);
+    expect(proGateOf(pro(), S().jobs)).toMatchObject({ canWork: false, left: 0 });
+    expect(S().addProduct({ ...item, name: 'Second listing' }).ok).toBe(false);
+    const cid = signUp('customer', '08036660007', 'Ada Nwosu');
+    useStore.setState((s) => ({ customers: s.customers.map((c) => (c.id === cid ? { ...c, identity: { nin: 'not_started', liveness: 'passed', faceMatch: 'not_started' } } : c)) }));
+    expect(book(cid, aid, 'cleaner', slot(4)).ok).toBe(false);
+  });
+
   it('artisans: the ID is matched to the face check done first', async () => {
     const aid = signUp('artisan', '08036660004', 'Tayo Eze');
-    expect((await S().completeLiveness(['f1', 'f2', 'f3', 'f4', 'f5'], ['blink', 'left', 'smile', 'q_day', 'q_colour'])).ok).toBe(true);
+    expect((await S().completeLiveness(FRAMES, CHALLENGES)).ok).toBe(true);
     const r = await S().verifyId({ idType: 'ng_nin', country: 'NG', number: '12345678901', name: 'Tayo Eze', docPhotoUri: 'doc-photo', capturedInApp: true });
     expect(r).toMatchObject({ ok: true });
     const id = S().artisans.find((a) => a.id === aid)!.identity;

@@ -193,7 +193,8 @@ export interface SkillVideo {
   id: ID;
   uri: string;
   durationSec: number;
-  recordedInApp: true;
+  /** Recorded live in the Sleek camera; false = a video they posted from their phone (face must show, the Sleek team checks it). */
+  recordedInApp: boolean;
   livenessPassed: boolean;
   faceMatchScore: number; // 0..1 vs. the identity selfie
   recordedAt: ISODate;
@@ -398,8 +399,10 @@ export interface Artisan {
   guarantor?: Guarantor;
   /** Set when every onboarding check has passed; the dashboard opens only then. */
   activatedAt?: ISODate;
-  /** Last reminder to finish verification while in the first 2 jobs. */
+  /** Last reminder to finish verification (after the first transaction, until the ID and the rest are done). */
   starterRemindedAt?: ISODate;
+  /** Listings made on Sleek Services: the first one counts as the first transaction, like a first job. */
+  listingsMade?: number;
   consents?: PolicyConsent[];
   phoneVerified?: boolean;
   emailVerified?: boolean;

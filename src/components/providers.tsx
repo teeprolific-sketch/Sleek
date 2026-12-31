@@ -62,9 +62,9 @@ export function ProviderCard({ a, categoryId, width = 168, fill }: { a: Artisan;
     <PressScale onPress={() => open(a, categoryId)} label={providerName(a)} style={{ width: fill ? undefined : width, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
       <ProviderPhoto a={a} style={{ height: 118 }} />
       <View style={{ position: 'absolute', top: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 }}>
-        {readyForWork(a) ? <Icon name="shield-checkmark" size={11} color="#0EA5E9" /> : <Icon name="sparkles-outline" size={11} color="#0B3D91" />}
+        {readyForWork(a) ? <Icon name="shield-checkmark" size={11} color="#0EA5E9" /> : null}
         <Txt v="tiny" color="#0B3D91">
-          {readyForWork(a) ? KIND_LABEL[a.accountType] : `New · ${KIND_LABEL[a.accountType]}`}
+          {KIND_LABEL[a.accountType]}
         </Txt>
       </View>
       <View style={{ padding: space.md, gap: 2 }}>

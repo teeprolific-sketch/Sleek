@@ -85,12 +85,14 @@ describe('guarantor live link (phase 2)', () => {
 
 describe('no work until the Sleek team has verified the guarantor and a skill', () => {
   const base = directoryArtisans()[0];
-  it('blocks work while the guarantor or skill is in review, but lets the account open', () => {
+  it('blocks work while the guarantor or skill is in review; the account opens only once a skill is approved', () => {
     const waiting: Artisan = { ...base, guarantor: { ...base.guarantor!, check: 'submitted' }, skills: [{ ...base.skills[0], status: 'in_review' }] };
     expect(readyForWork(waiting)).toBe(false);
     expect(workBlockers(waiting).join(' ')).toMatch(/Guarantor/);
     expect(workBlockers(waiting).join(' ')).toMatch(/review/);
-    expect(allDone(artisanSteps(waiting))).toBe(true);
+    expect(allDone(artisanSteps(waiting))).toBe(false);
+    // Guarantor still in review is fine to open: it's due after the first transaction.
+    expect(allDone(artisanSteps({ ...waiting, skills: [{ ...base.skills[0], status: 'approved' }] }))).toBe(true);
   });
   it('allows skill videos up to 10 minutes, reviewed within 24 hours', () => {
     expect(MAX_SKILL_VIDEO_SEC).toBe(600);

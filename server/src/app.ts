@@ -163,7 +163,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     const b = P(z.object({ nin: z.string(), name: z.string().min(3), workerId: id.optional() }), req.body);
     return artisans.verifyNin(deps, sess(req), b.nin, b.name, b.workerId);
   });
-  // The live face check: artisans (face first, then ID) and customers (face only, from their 3rd booking).
+  // The live face check: everyone does it first. Artisans add their ID after their first job; customers never need one.
   const FACE = { preHandler: auth(['artisan', 'customer']) };
   app.post('/v1/verification/liveness/session', FACE, async (req) => artisans.startLiveness(deps, sess(req), P(z.object({ workerId: id.optional() }), req.body ?? {}).workerId));
   app.post('/v1/verification/trades', A, async (req) => {
@@ -175,7 +175,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     return artisans.completeLiveness(deps, sess(req), b.sessionId, b.mediaIds);
   });
   app.post('/v1/verification/skills', A, async (req) => {
-    const b = P(z.object({ categoryId: z.string(), mediaId: id, durationSec: z.number().int().min(1).max(600), workerId: id.optional() }), req.body);
+    const b = P(z.object({ categoryId: z.string(), mediaId: id, durationSec: z.number().int().min(1).max(600), workerId: id.optional(), uploaded: z.boolean().optional() }), req.body);
     return artisans.submitSkillVideo(deps, sess(req), b);
   });
   // ---- guarantor (phase 1: SMS code, phase 2: live link) ---------------------------

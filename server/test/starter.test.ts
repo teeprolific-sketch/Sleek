@@ -13,7 +13,7 @@ async function signUp(h: Harness, phone: string, name: string, role: 'customer' 
   return { tok: reg.body.token as string, id: reg.body.userId as string };
 }
 
-/** A request and an agreed price: that's when a job uses one of the first 2. */
+/** A request and an agreed price: that's the professional's transaction. */
 async function agree(h: Harness, cust: string, pro: string, artisanId: string, categoryId: string, window: { start: string; end: string }) {
   const j = await h.call('POST', '/v1/jobs', cust, { artisanId, categoryId, description: 'Please help with this job.', window });
   if (j.status !== 201) return j;
@@ -21,52 +21,56 @@ async function agree(h: Harness, cust: string, pro: string, artisanId: string, c
   return h.call('POST', `/v1/jobs/${j.body.id}/price-offers/accept`, cust);
 }
 
-describe('first 2 jobs with just a face check (server)', () => {
+describe('face first; work approved before the first job; ID after the first transaction (server)', () => {
   let h: Harness;
+  let admin: string;
   before(async () => {
     h = await setup();
+    admin = h.token('adm_sleek', 'admin');
   });
   after(() => h.close());
 
-  it('customers book 2 jobs with no checks; the 3rd needs the face check (no ID card)', async () => {
+  it('customers need the face check before their first booking (no ID card)', async () => {
     const c = await signUp(h, '08035550001', 'Ife Ade', 'customer');
+    const first = await h.call('POST', '/v1/jobs', c.tok, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Please help with this job.', window: weekdayAt(h.clock.t, 10, 3, 2) });
+    assert.equal(first.status, 422);
+    assert.equal(first.body.error.code, 'face_check_required');
+    await faceCheck(h, c.tok);
     const tunde = h.token('art_tunde', 'artisan');
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const r = await agree(h, c.tok, tunde, 'art_tunde', 'mechanic', weekdayAt(h.clock.t, 9 + i * 3, 3 + i, 2));
       assert.equal(r.body.status, 'price_agreed', JSON.stringify(r.body));
     }
-    const third = await h.call('POST', '/v1/jobs', c.tok, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Please help with this job.', window: weekdayAt(h.clock.t, 10, 9, 2) });
-    assert.equal(third.status, 422);
-    assert.equal(third.body.error.code, 'face_check_required');
-    const notes = await h.call('GET', '/v1/notifications', c.tok);
-    assert.ok(JSON.stringify(notes.body).includes('Face check before your next booking'), 'a push after the 2nd booking');
-    await faceCheck(h, c.tok);
-    const ok = await h.call('POST', '/v1/jobs', c.tok, { artisanId: 'art_tunde', categoryId: 'mechanic', description: 'Please help with this job.', window: weekdayAt(h.clock.t, 10, 9, 2) });
-    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    const me = await h.call('GET', '/v1/me', c.tok);
+    assert.notEqual(me.body.identity?.nin ?? me.body.user?.identity?.nin, 'passed', 'customers never need an ID card');
   });
 
-  it('a new artisan opens with the face check and a trade, takes 2 jobs, then must finish ID, guarantor and skills', async () => {
+  it('a new artisan: face check, trades and approved work open ONE job; then the ID check', async () => {
     const pro = await signUp(h, '08035550002', 'Sade Lawal', 'artisan');
     assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).status, 422, 'nothing before the face check');
-    const live = await faceCheck(h, pro.tok);
-    assert.equal(live.activated, false, 'the account opens once a trade is chosen too');
+    await faceCheck(h, pro.tok);
     const trades = await h.call('POST', '/v1/verification/trades', pro.tok, { categoryIds: ['cleaner'] });
-    assert.equal(trades.body.activated, true, JSON.stringify(trades.body));
-    assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).body.online, true, 'online for the first 2 jobs');
+    assert.equal(trades.body.activated, false, 'a trade alone does not open the account');
+    assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).status, 422, 'no job before the work is approved');
+    const vid = await upload(h, pro.tok, 'skill_video', undefined, 'video/mp4');
+    const sk = await h.call('POST', '/v1/verification/skills', pro.tok, { categoryId: 'cleaner', mediaId: vid, durationSec: 120, uploaded: true });
+    assert.equal(sk.body.status, 'in_review', JSON.stringify(sk.body));
+    assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).status, 422, 'still waiting for the Sleek team');
+    const dec = await h.call('POST', '/v1/admin/verifications/decision', admin, { artisanId: pro.id, categoryId: 'cleaner', decision: 'approved', quality: 4 });
+    assert.equal(dec.status, 200, JSON.stringify(dec.body));
+    assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).body.online, true, 'approved work opens the first job');
 
     const cust = await signUp(h, '08035550003', 'Uche Obi', 'customer');
     await faceCheck(h, cust.tok);
-    for (let i = 0; i < 2; i++) {
-      const r = await agree(h, cust.tok, pro.tok, pro.id, 'cleaner', weekdayAt(h.clock.t, 9 + i * 4, 3, 2));
-      assert.equal(r.body.status, 'price_agreed', JSON.stringify(r.body));
-    }
+    const r = await agree(h, cust.tok, pro.tok, pro.id, 'cleaner', weekdayAt(h.clock.t, 9, 3, 2));
+    assert.equal(r.body.status, 'price_agreed', JSON.stringify(r.body));
     const notes = await h.call('GET', '/v1/notifications', pro.tok);
-    assert.ok(JSON.stringify(notes.body).includes('Finish your verification to take more jobs'), 'a push once the 2 starter jobs are used');
+    assert.ok(JSON.stringify(notes.body).includes('Do your ID check next'), 'a push after the first transaction');
 
-    const third = await h.call('POST', '/v1/jobs', cust.tok, { artisanId: pro.id, categoryId: 'cleaner', description: 'Please help with this job.', window: weekdayAt(h.clock.t, 10, 6, 2) });
-    assert.equal(third.status, 422);
-    assert.equal(third.body.error.code, 'not_verified');
-    assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).status, 422, 'no new work after the first 2');
+    const second = await h.call('POST', '/v1/jobs', cust.tok, { artisanId: pro.id, categoryId: 'cleaner', description: 'Please help with this job.', window: weekdayAt(h.clock.t, 10, 6, 2) });
+    assert.equal(second.status, 422);
+    assert.equal(second.body.error.code, 'not_verified');
+    assert.equal((await h.call('POST', '/v1/artisan/online', pro.tok, { online: true })).status, 422, 'no new work after the first');
 
     // The ID is matched to the earlier face check.
     const nin = await h.call('POST', '/v1/verification/nin', pro.tok, { nin: '22345678901', name: 'Sade Lawal' });
@@ -75,13 +79,13 @@ describe('first 2 jobs with just a face check (server)', () => {
     const me = await h.call('GET', '/v1/me', pro.tok);
     assert.equal(me.body.identity?.faceMatch ?? me.body.user?.identity?.faceMatch, 'passed');
 
-    // Daily reminder while verification isn't finished.
+    // Daily reminder while the guarantor isn't done.
     h.clock.t += 3_600_000;
     const res = await sweep(h.deps);
     assert.ok((res as { starterReminders?: number }).starterReminders! >= 1, JSON.stringify(res));
   });
 
-  it('a skill proof needs the face check, not the ID', async () => {
+  it('proof of work needs the face check, not the ID', async () => {
     const pro = await signUp(h, '08035550004', 'Tayo Eze', 'artisan');
     const vid = await upload(h, pro.tok, 'skill_video', undefined, 'video/mp4');
     assert.equal((await h.call('POST', '/v1/verification/skills', pro.tok, { categoryId: 'cleaner', mediaId: vid, durationSec: 120 })).status, 422);

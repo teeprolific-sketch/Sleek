@@ -25,7 +25,7 @@ export default function Resubmit() {
   const wq = workerId ? { workerId } : {};
 
   const checklist = [
-    { ok: true, text: 'Record inside the Sleek app (no uploads)' },
+    { ok: true, text: 'Record it live in Sleek, or post a video of you at work' },
     { ok: true, text: `At least ${MIN_SKILL_VIDEO_SEC} seconds of real, live work` },
     { ok: true, text: 'Your face clearly visible at the start and end' },
     { ok: true, text: 'Good light, steady camera, the work in frame' },
@@ -86,9 +86,9 @@ export default function Resubmit() {
           />
         </Section>
       ) : null}
-      {skill.status === 'in_review' ? null : <Button title="Record a new video" icon="videocam-outline" style={{ marginTop: space.xl }} onPress={() => router.push({ pathname: '/verify/skill', params: { categoryId, ...wq } })} />}
+      {skill.status === 'in_review' ? null : <Button title="Send a new video" icon="videocam-outline" style={{ marginTop: space.xl }} onPress={() => router.push({ pathname: '/verify/skill', params: { categoryId, ...wq } })} />}
       <Txt v="small" muted center style={{ marginTop: space.sm }}>
-        Repeated attempts with someone else’s face or pre-recorded footage lead to account suspension.
+        Videos with someone else’s face, or someone else’s work, lead to account suspension.
       </Txt>
     </Screen>
   );

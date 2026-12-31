@@ -7,6 +7,7 @@ import type { TintName } from '../../theme';
 import { Banner, Card, EmptyState, Icon, IconButton, Row, Screen, Section, Stat, Txt } from '../../components/ui';
 import { availabilityNow } from '../../domain/availability';
 import { proGateOf } from '../../domain/activation';
+import { todoList } from '../../domain/starter';
 import { displayRating, trustScore } from '../../domain/trust';
 import { balanceOf, useMyArtisan, useStore, useUnreadCount } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -109,9 +110,9 @@ export default function ArtisanDashboard() {
         <View style={{ marginTop: space.md }}>
           <Banner
             tone={gate.canWork ? 'primary' : 'warning'}
-            icon={gate.canWork ? 'sparkles-outline' : 'finger-print-outline'}
-            title={!me.identity || me.identity.liveness !== 'passed' ? 'Do your face check to start' : gate.canWork ? `${gate.left} starter job${gate.left === 1 ? '' : 's'} left` : 'Finish verification to take more jobs'}
-            body={me.identity.liveness !== 'passed' ? 'About a minute. Then you can take your first 2 jobs.' : `Before your 3rd job: ${gate.todo.join(', ').toLowerCase()}.`}
+            icon={gate.canWork ? 'rocket-outline' : 'finger-print-outline'}
+            title={me.identity.liveness !== 'passed' ? 'Do your face check to start' : gate.canWork ? 'You can take your first job' : gate.jobsTaken > 0 ? 'Do your ID check to keep working' : 'Proof of work first'}
+            body={me.identity.liveness !== 'passed' ? 'About a minute. Then a video of you at work, face showing.' : gate.canWork ? `Or make your first listing. After that: ${todoList(gate.todo)}.` : gate.jobsTaken > 0 ? `To take more jobs or list on Sleek Services: ${todoList(gate.todo)}.` : `Before your first job: ${todoList(gate.todo)}.`}
             action="Continue verification"
             onAction={() => router.push('/verify')}
           />

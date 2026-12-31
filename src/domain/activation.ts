@@ -21,7 +21,7 @@ export interface Step {
   label: string;
   done: boolean;
   optional?: boolean;
-  /** Not needed to open the account. Artisans: needed before their 3rd job. Others: before any work. */
+  /** Not needed to open the account. Artisans: needed after their first transaction. Others: before any work. */
   beforeJobs?: boolean;
   note?: string;
 }
@@ -37,32 +37,36 @@ const guarantorSteps = (g: Artisan['guarantor']): Step[] => [
 const reviewing = (k: SkillVerification) => k.status === 'in_review' || k.status === 'submitted';
 
 /**
- * Artisans, teams and agencies start with a live face check and the trades they
- * offer: that opens the account and their first 2 jobs (see starter.ts). Every
- * other check is needed before the 3rd job.
+ * Artisans, teams and agencies start with a live face check, the trades they
+ * offer and proof of work approved by the Sleek team: that opens the account
+ * for one transaction (a first job or a first listing, see starter.ts). The ID,
+ * guarantor and team/CAC details are due after that, before anything new.
  */
 export function artisanSteps(a: Artisan): Step[] {
-  const all = [...a.skills, ...a.workers.filter((w) => w.identity.faceMatch === 'passed').flatMap((w) => w.skills)];
+  const all = [...a.skills, ...a.workers.filter((w) => w.identity.liveness === 'passed').flatMap((w) => w.skills)];
   const approved = all.some((k) => k.status === 'approved');
   const submitted = approved || all.some(reviewing);
   const steps: Step[] = [
     { key: 'contact', label: 'Phone and email confirmed', done: a.phoneVerified !== false && a.emailVerified !== false && !!a.email },
     { key: 'face', label: 'Live face check', done: a.identity.liveness === 'passed' },
     { key: 'trades', label: 'Trades you offer chosen', done: a.skills.some((k) => k.status !== 'rejected') },
+  ];
+  const team = a.accountType !== 'individual';
+  steps.push({ key: 'skills', label: team ? 'Proof of work sent (video or live, face showing)' : 'Proof of your work sent (video or live, face showing)', done: submitted, note: !approved && submitted ? 'Sleek team reviewing (within 24 hours)' : undefined });
+  steps.push({ key: 'skills', label: 'Proof of work approved by the Sleek team', done: approved });
+  steps.push(
     { key: 'identity', label: a.identity.idType ? `${cap(idSummary(a.identity.idType))}, matched to your face` : 'ID check, matched to your face', done: a.identity.nin === 'passed' && a.identity.faceMatch === 'passed', beforeJobs: true },
     ...guarantorSteps(a.guarantor).map((st) => ({ ...st, beforeJobs: true })),
-  ];
+  );
   if (a.accountType === 'agency') steps.push({ key: 'business', label: 'CAC business registration', done: !!a.business?.completedOnboarding, beforeJobs: true, note: a.business?.cacPending ? 'Not registered yet: flagged for review' : undefined });
   if (a.accountType === 'team') steps.push({ key: 'business', label: 'Team details (CAC not needed)', done: !!a.business?.completedOnboarding, beforeJobs: true });
-  const team = a.accountType !== 'individual';
-  steps.push({ key: 'skills', label: team ? 'Verified workers with skill proof sent for review' : 'Proof of your skills sent for review', done: submitted, beforeJobs: true, note: !approved && submitted ? 'Sleek team reviewing (within 24 hours)' : undefined });
-  steps.push({ key: 'skills', label: 'At least one skill approved by the Sleek team', done: approved, beforeJobs: true });
   return steps;
 }
 
 export function sellerSteps(x: Seller): Step[] {
   return [
     { key: 'contact', label: 'Phone and email confirmed', done: x.phoneVerified !== false && x.emailVerified !== false && !!x.email },
+    { key: 'face', label: 'Live face check', done: x.identity.liveness === 'passed' },
     { key: 'identity', label: idLabel(x), done: x.identity.faceMatch === 'passed' },
     ...guarantorSteps(x.guarantor),
     // Sellers don't need a registered business (CAC is optional, like teams).
@@ -72,17 +76,18 @@ export function sellerSteps(x: Seller): Step[] {
 export function courierSteps(x: Courier): Step[] {
   return [
     { key: 'contact', label: 'Phone and email confirmed', done: x.phoneVerified !== false && x.emailVerified !== false && !!x.email },
+    { key: 'face', label: 'Live face check', done: x.identity.liveness === 'passed' },
     { key: 'identity', label: idLabel(x), done: x.identity.faceMatch === 'passed' },
     ...guarantorSteps(x.guarantor),
     { key: 'vehicle', label: 'Vehicle, plate and driver’s licence', done: !!x.vehicle },
   ];
 }
 
-/** Customers: nothing for the first 2 bookings; a live face check (no ID card) from the 3rd. */
+/** Customers: phone and a live face check when they join. No ID card. */
 export function customerSteps(c: Customer): Step[] {
   return [
     { key: 'contact', label: 'Phone number confirmed', done: c.phoneVerified !== false },
-    { key: 'face', label: 'Live face check (from your 3rd booking)', done: c.identity?.liveness === 'passed', beforeJobs: true },
+    { key: 'face', label: 'Live face check', done: c.identity?.liveness === 'passed', beforeJobs: true },
   ];
 }
 
@@ -115,15 +120,15 @@ export function workBlockers(u: Artisan | Seller | Courier): string[] {
   return out;
 }
 
-/** Fully verified (the Sleek Verified badge). Artisans in their first 2 jobs can work before this: see proGateOf. */
+/** Fully verified (the Sleek Verified badge). Before this, an artisan can do one transaction: see proGateOf. */
 export const readyForWork = (u: Artisan | Seller | Courier) => workBlockers(u).length === 0;
 
-/** Where an artisan stands, starter jobs included. Use this to decide if they can be booked. */
+/** Where an artisan stands, the first transaction included. Use this to decide if they can be booked. */
 export const proGateOf = (a: Artisan, jobs: Job[]) => proGate(a, jobs, readyForWork(a));
-/** Can be booked or take a new job now (fully verified, or in their first 2 jobs). */
+/** Can be booked, take a new job or list now (fully verified, or before their first transaction). */
 export const canWork = (a: Artisan, jobs: Job[]) => proGateOf(a, jobs).canWork;
 
-/** Shown to customers and bookable now, for this trade if given (fully verified, or new and in their first 2 jobs). */
+/** Shown to customers and bookable now, for this trade if given (approved trades only). */
 export function takesWork(a: Artisan, jobs: Job[], categoryId?: string): boolean {
   const g = proGateOf(a, jobs);
   if (!g.canWork) return false;

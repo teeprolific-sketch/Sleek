@@ -3,7 +3,6 @@ import { ageOn, isMinor } from '../../../src/domain/age';
 import { idSummary } from '../../../src/domain/idDocuments';
 import { category } from '../../../src/data/categories';
 import { proGateOf, readyForWork } from '../../../src/domain/activation';
-import { customerStarterLeft, STARTER_JOBS } from '../../../src/domain/starter';
 import type { Artisan, Courier, Customer, Job, Seller } from '../../../src/domain/types';
 import { useStore } from '../../../src/store';
 import { maskPhone, naira } from '../../../src/utils/format';
@@ -22,15 +21,14 @@ const local = (p: string) => {
 export function verifState(p: Person, jobs: Job[] = []): { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
   if (p.role === 'customer') {
     if (p.identity?.liveness === 'passed') return { label: 'Face checked', tone: 'good' };
-    const left = customerStarterLeft(p, jobs);
-    return left > 0 ? { label: `No face check · ${left} booking${left === 1 ? '' : 's'} left`, tone: 'neutral' } : { label: 'Face check needed to book', tone: 'warn' };
+    return { label: 'No face check · can’t book yet', tone: 'warn' };
   }
   const i = p.identity;
   if (i.postReview === 'revoked') return { label: 'Revoked', tone: 'bad' };
   if (p.role === 'artisan' && p.activatedAt && !readyForWork(p) && i.liveness === 'passed') {
-    // Starter: face check only, first 2 jobs, no Sleek Verified badge.
+    // Face check + approved work: one transaction (job or listing) before the ID check. No Sleek Verified badge yet.
     const g = proGateOf(p, jobs);
-    return g.canWork ? { label: `New · starter ${g.jobsTaken} of ${STARTER_JOBS} jobs`, tone: 'neutral' } : { label: `New · locked until: ${g.todo.join(', ')}`, tone: 'warn' };
+    return g.canWork ? { label: 'Face + work approved · first job open', tone: 'neutral' } : { label: `${g.jobsTaken > 0 ? 'First job done · ' : ''}waiting on: ${g.todo.join(', ')}`, tone: 'warn' };
   }
   if (i.faceMatch !== 'passed') return { label: i.liveness === 'passed' ? 'Face checked · onboarding unfinished' : 'Not verified', tone: 'warn' };
   if (!p.activatedAt) return { label: 'Onboarding unfinished', tone: 'warn' };

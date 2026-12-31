@@ -5,6 +5,7 @@ import type { Session } from '../auth';
 import type { Deps } from '../context';
 import { badRequest, forbidden, notFound, ruleViolation } from '../errors';
 import { audit, getArtisan, notify, saveUser } from '../repo';
+import { activateStarter } from './artisans';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 function requireAdmin(s: Session) {
@@ -37,7 +38,11 @@ export async function reviewSkill(deps: Deps, s: Session, i: { artisanId: string
     const isAudit = k?.status === "approved" && k.postReview === "pending";
     if (!k || (k.status !== "in_review" && !isAudit)) throw notFound('No skill video waiting for review.');
     Object.assign(k, { postReview: i.decision === 'approved' ? 'confirmed' : 'revoked', status: i.decision, qualityScore: i.decision === 'approved' ? Math.min(5, Math.max(1, i.quality ?? 4)) : undefined, reviewerNote: i.note.trim() || undefined, decidedAt: iso(deps), certificateProvided: k.certificateRequired ? !!i.certificateChecked : undefined });
+    // Face check + an approved skill opens the account for the first job.
+    const opened = !a.activatedAt && i.decision === 'approved';
+    if (opened) activateStarter(a, iso(deps));
     await saveUser(deps, a, c);
+    if (opened && a.activatedAt) await notify(deps, a.id, 'Your account is open', 'Take your first job. After that: your ID check, guarantor and any team or CAC details.', '/dashboard', c, 'verification');
     const msg = { approved: `You are now verified for ${cat.name}.`, rejected: `Your ${cat.name} video was not approved. ${i.note}`, needs_more: `We need another ${cat.name} video. ${i.note}` }[i.decision];
     await notify(deps, a.id, i.decision === 'approved' ? 'Skill verified' : 'Skill review update', msg, '/verify', c);
     await audit(deps, s.userId, `skill.${i.decision}`, a.id, { categoryId: i.categoryId, workerId: i.workerId }, c);

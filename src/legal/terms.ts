@@ -58,7 +58,7 @@ export const TERMS_SECTIONS: PolicySection[] = [
   {
     heading: '6. Verification',
     body: [
-      'Customers verify with a live face check (no ID card) before their 3rd booking. Professionals start with a live face check and the trades they offer, which opens their first 2 jobs. Before their 3rd job they must finish the rest: a photo of their physical ID matched to their face, a guarantor (SMS code, then a live video and their own ID), CAC or team details for teams and agencies, and proof of each skill reviewed by the Sleek team. Until then they are shown as New on Sleek, not Sleek Verified, and cannot take new work after their first 2 jobs.',
+      'Everyone on Sleek does a live face check when they join. Customers verify with that face check only (no ID card), before their first booking. Artisans, teams and agencies also choose the trades they offer and send proof of their work (a video, recorded live in Sleek or posted from their phone, with their face showing), which the Sleek team must approve before their first job. After their first transaction on Sleek (their first job, or their first listing on Sleek Services) they must finish the rest before anything new: a photo of their physical ID matched to their face, a guarantor (SMS code, then a live video and their own ID), and CAC or team details for teams and agencies. They are shown as Sleek Verified only once all of this is done.',
       'Using a fake, borrowed or altered identity, document, video or guarantor is fraud. It leads to permanent removal and may be reported to the police.',
       'Sleek may refuse, pause or revoke any verification it cannot confirm, and tells you the reason unless doing so would put someone at risk or break the law.',
     ],

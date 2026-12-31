@@ -1,73 +1,76 @@
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
-import { FadeIn, Photo, TintIcon } from '../../components/kit';
+import { Platform, View } from 'react-native';
+import { FadeIn, TintIcon } from '../../components/kit';
 import { showMessage } from '../../components/domain';
-import { Button, Icon, Row, Screen, Txt } from '../../components/ui';
+import { Button, Card, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
-import { MAX_SKILL_PHOTOS, MIN_SKILL_PHOTOS } from '../../domain/verification';
+import { MAX_SKILL_VIDEO_SEC, MIN_SKILL_VIDEO_SEC } from '../../domain/verification';
 import { useMyArtisan, useStore } from '../../store';
-import { radius, space, useTheme } from '../../theme';
-import { requestCapture } from '../../utils/captureBus';
+import { space, useTheme } from '../../theme';
+import { requestVideoCapture } from '../../utils/captureBus';
+import { DEMO_CAPTURE } from '../../utils/demo';
 
 const RULES = [
-  { icon: 'happy-outline', text: 'Your face in every photo' },
+  { icon: 'happy-outline', text: 'Your face must show' },
   { icon: 'construct-outline', text: 'You, doing the work' },
-  { icon: 'camera-outline', text: 'Taken now, in the Sleek camera' },
+  { icon: 'time-outline', text: `${MIN_SKILL_VIDEO_SEC} seconds to ${MAX_SKILL_VIDEO_SEC / 60} minutes` },
 ];
 
-/** Proof of work for ONE skill: 3–6 photos of the artisan themselves doing the work. No gallery uploads. */
+/** Length of a picked video on the web, where the picker may not report it. */
+function webDuration(uri: string): Promise<number> {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => resolve(Number.isFinite(v.duration) ? v.duration : 0);
+    v.onerror = () => resolve(0);
+    v.src = uri;
+  });
+}
+
+/**
+ * Proof of work for ONE trade: a video recorded live in Sleek, or one posted
+ * from the phone. Their face must show, or the Sleek team won't approve it.
+ * No job can start before it is approved.
+ */
 export default function SkillProof() {
   const { c } = useTheme();
   const { categoryId, workerId } = useLocalSearchParams<{ categoryId: string; workerId?: string }>();
   const cat = category(categoryId);
   const me = useMyArtisan();
-  const submit = useStore((s) => s.submitSkillPhotos);
-  const [shots, setShots] = useState<string[]>([]);
+  const submit = useStore((s) => s.submitSkillVideo);
   const [busy, setBusy] = useState(false);
   const worker = me?.workers.find((w) => w.id === workerId);
+  const who = worker ? worker.name.split(' ')[0] : 'you';
 
-  const take = () => requestCapture('skill_proof', (uri) => setShots((s) => [...s, uri].slice(0, MAX_SKILL_PHOTOS)));
-  const send = async () => {
+  const send = async (uri: string, durationSec: number, uploaded: boolean) => {
     setBusy(true);
-    const r = await submit({ categoryId, uris: shots, workerId });
+    const r = await submit({ categoryId, uri, durationSec, workerId, uploaded });
     setBusy(false);
-    if (!r.ok) {
-      showMessage('Photos not accepted', r.error);
-      return;
-    }
-    showMessage('Sent for review', `The Sleek team reviews your ${cat.name} photos within 24 hours.`);
+    if (!r.ok) return showMessage('Video not accepted', r.error);
+    showMessage('Sent for review', `The Sleek team watches your ${cat.name} video within 24 hours. Once it’s approved, you can take your first job.`);
     router.replace({ pathname: '/verify', params: workerId ? { workerId } : {} });
+  };
+  const record = () => requestVideoCapture((uri, sec) => send(uri, sec, false), MAX_SKILL_VIDEO_SEC, true);
+  const pick = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 });
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    let sec = a.duration ? a.duration / 1000 : 0;
+    if (!sec && Platform.OS === 'web') sec = await webDuration(a.uri);
+    if (!sec && DEMO_CAPTURE) sec = 45;
+    send(a.uri, Math.round(sec), true);
   };
 
   return (
-    <Screen
-      title={`${cat.name} · proof of work`}
-      subtitle={worker ? `For ${worker.name}` : undefined}
-      footer={<Button title={shots.length < MIN_SKILL_PHOTOS ? `Add ${MIN_SKILL_PHOTOS - shots.length} more photo${MIN_SKILL_PHOTOS - shots.length === 1 ? '' : 's'}` : 'Submit for review'} icon="cloud-upload-outline" disabled={shots.length < MIN_SKILL_PHOTOS} loading={busy} onPress={send} />}
-    >
+    <Screen title={`${cat.name} · proof of work`} subtitle={worker ? `For ${worker.name}` : undefined}>
       <FadeIn>
-        <Txt v="h2">Show you at work</Txt>
+        <Txt v="h2">Show {who} at work</Txt>
         <Txt muted style={{ marginTop: 4 }}>
-          {MIN_SKILL_PHOTOS}–{MAX_SKILL_PHOTOS} photos. Not random pictures: it must be you.
+          A video of {who} doing {cat.name.toLowerCase()} work. Record it live, or post one from your phone.
         </Txt>
       </FadeIn>
-
-      <Row gap={space.sm} style={{ marginTop: space.lg }}>
-        {['proof.example1', 'proof.example2', 'proof.example3'].map((k, i) => (
-          <FadeIn key={k} delay={80 + i * 60} style={{ flex: 1 }}>
-            <View style={{ borderRadius: radius.md, overflow: 'hidden' }}>
-              <Photo k={k} icon="person-outline" tint={i === 2 ? 'coral' : 'green'} style={{ height: 96 }} iconSize={26} />
-              <View style={{ position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: i === 2 ? '#E0532F' : '#16A34A', alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name={i === 2 ? 'close' : 'checkmark'} size={14} color="#FFFFFF" />
-              </View>
-            </View>
-            <Txt v="tiny" muted center style={{ marginTop: 4 }}>
-              {i === 2 ? 'No face' : 'Good'}
-            </Txt>
-          </FadeIn>
-        ))}
-      </Row>
 
       <View style={{ marginTop: space.lg, gap: space.sm }}>
         {RULES.map((r) => (
@@ -78,32 +81,20 @@ export default function SkillProof() {
         ))}
       </View>
 
-      <Txt v="h3" style={{ marginTop: space.xl, marginBottom: space.md }}>
-        Your photos ({shots.length}/{MAX_SKILL_PHOTOS})
-      </Txt>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        {shots.map((uri, i) => (
-          <View key={uri + i} style={{ width: '31.5%', aspectRatio: 0.8, borderRadius: radius.md, overflow: 'hidden', backgroundColor: c.surfaceAlt }}>
-            <Image source={{ uri }} style={{ flex: 1 }} resizeMode="cover" />
-            <Pressable onPress={() => setShots((s) => s.filter((_, j) => j !== i))} accessibilityLabel="Remove photo" hitSlop={8} style={{ position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="close" size={14} color="#FFFFFF" />
-            </Pressable>
-          </View>
-        ))}
-        {shots.length < MAX_SKILL_PHOTOS ? (
-          <Pressable onPress={take} accessibilityRole="button" accessibilityLabel="Take a photo" style={{ width: '31.5%', aspectRatio: 0.8, borderRadius: radius.md, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.primary, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-            <Icon name="camera" size={26} color={c.primary} />
-            <Txt v="tiny" color={c.primary}>
-              Take photo
-            </Txt>
-          </Pressable>
-        ) : null}
+      <View style={{ marginTop: space.xl, gap: space.md }}>
+        <Button title="Record live" icon="videocam-outline" loading={busy} onPress={record} />
+        <Button title="Post a video" variant="secondary" icon="cloud-upload-outline" disabled={busy} onPress={pick} />
       </View>
-      {cat.risk === 'high' ? (
-        <Txt v="small" muted style={{ marginTop: space.lg }}>
-          {cat.name} is a high-risk trade: the Sleek team may also ask for your certificate.
-        </Txt>
-      ) : null}
+
+      <Card tone="soft" style={{ marginTop: space.xl }}>
+        <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+          <Icon name="shield-checkmark-outline" color={c.primary} />
+          <Txt v="small" muted style={{ flex: 1 }}>
+            The Sleek team watches every video. If {worker ? 'their' : 'your'} face doesn’t show, or it isn’t {who} doing the work, it won’t be approved. No job can start until it is.
+            {cat.risk === 'high' ? ` ${cat.name} is a high-risk trade: the team may also ask for a certificate.` : ''}
+          </Txt>
+        </Row>
+      </Card>
     </Screen>
   );
 }

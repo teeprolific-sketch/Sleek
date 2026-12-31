@@ -8,9 +8,9 @@ import { space } from '../theme';
 import { resolveVideoCapture } from '../utils/captureBus';
 import { DEMO_CAPTURE } from '../utils/demo';
 
-/** Live in-app video of work for the shop page. No gallery uploads. */
+/** Live in-app video of work: for the shop page, or as proof of work (face showing). */
 export default function CaptureVideo() {
-  const { key, maxSec } = useLocalSearchParams<{ key: string; maxSec?: string }>();
+  const { key, maxSec, proof } = useLocalSearchParams<{ key: string; maxSec?: string; proof?: string }>();
   const max = Number(maxSec) || 90;
   const [cam, requestCam] = useCameraPermissions();
   const [mic, requestMic] = useMicrophonePermissions();
@@ -50,10 +50,10 @@ export default function CaptureVideo() {
         </Pressable>
         <View style={{ flex: 1 }}>
           <Txt v="bodyStrong" color="#fff">
-            Video of your work
+            {proof ? 'Proof of your work' : 'Video of your work'}
           </Txt>
           <Txt v="small" color="#9DB0CC">
-            Up to {max} seconds. Live in the app only. No phone numbers or contact details in the shot.
+            {proof ? 'Your face must show. 30 seconds to 10 minutes of you doing the work.' : `Up to ${max} seconds. Live in the app only. No phone numbers or contact details in the shot.`}
           </Txt>
         </View>
         {granted ? (
@@ -72,7 +72,7 @@ export default function CaptureVideo() {
               Allow the camera and microphone to record a video of your work.
             </Txt>
             <Button title="Allow camera & microphone" onPress={async () => { await requestCam(); await requestMic(); }} />
-            {DEMO_CAPTURE ? <Button variant="ghost" title="Use a demo clip (preview only)" onPress={() => done(`demo:video:${Date.now()}`, 6)} /> : null}
+            {DEMO_CAPTURE ? <Button variant="ghost" title="Use a demo clip (preview only)" onPress={() => done(`demo:video:${Date.now()}`, proof ? 45 : 6)} /> : null}
           </View>
         )}
       </View>

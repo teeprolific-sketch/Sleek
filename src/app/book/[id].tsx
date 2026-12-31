@@ -12,7 +12,7 @@ import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/Voice
 import { Avatar, Banner, Button, Chip, Icon, Row, Screen, Txt } from '../../components/ui';
 import { isMinor } from '../../domain/age';
 import { readyForWork } from '../../domain/activation';
-import { customerNeedsFaceCheck, STARTER_JOBS } from '../../domain/starter';
+import { customerNeedsFaceCheck } from '../../domain/starter';
 import { PriceGuide } from '../../components/PriceGuide';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
@@ -80,8 +80,8 @@ export default function Book() {
       setPhotos((p) => [...p, m]);
     });
 
-  const needsFace = customerNeedsFaceCheck(me, jobs);
-  const isNew = !readyForWork(artisan);
+  const needsFace = customerNeedsFaceCheck(me);
+  const verified = readyForWork(artisan);
   const submit = () => {
     if (needsFace) return router.push('/verify-customer');
     if (!voice && desc.trim().length < 8) return setError('Tell the artisan what you need: type a sentence or record a voice note.');
@@ -125,7 +125,7 @@ export default function Book() {
         onChange={() => setConfirming(false)}
         onClose={() => setConfirming(false)}
       />
-      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle={isNew ? 'New on Sleek · protected by Sleek Protect Pay' : 'Verified on Sleek · protected by Sleek Protect Pay'} height={120} style={{ marginBottom: tradeInfo(categoryId) ? 6 : space.lg }} />
+      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle={verified ? 'Sleek Verified · protected by Sleek Protect Pay' : 'Protected by Sleek Protect Pay'} height={120} style={{ marginBottom: tradeInfo(categoryId) ? 6 : space.lg }} />
       {tradeInfo(categoryId) ? (
         <Txt v="small" muted style={{ marginBottom: space.lg }}>
           {tradeInfo(categoryId)!.description}
@@ -133,12 +133,7 @@ export default function Book() {
       ) : null}
       {needsFace ? (
         <View style={{ marginBottom: space.md }}>
-          <Banner tone="primary" icon="scan-outline" title="Your face check" body={`Your first ${STARTER_JOBS} bookings didn’t need it. From your 3rd, a quick live face check: about a minute, no ID card.`} />
-        </View>
-      ) : null}
-      {isNew ? (
-        <View style={{ marginBottom: space.md }}>
-          <Banner tone="neutral" icon="sparkles-outline" title={`${name} is new on Sleek`} body="Their face is checked. Sleek is still verifying their ID and skills. Your money stays protected in Sleek Protect Pay until you approve the work." />
+          <Banner tone="primary" icon="scan-outline" title="Your face check" body="Before your first booking: a quick live face check. About a minute, no ID card." />
         </View>
       ) : null}
       <Row gap={space.md} style={{ alignItems: 'center' }}>
@@ -149,7 +144,7 @@ export default function Book() {
             {cat.name} · ★ {bayesianRating(artisan.stats.ratingSum, artisan.stats.ratingCount).toFixed(1)} · {artisan.area}
           </Txt>
         </View>
-        <Icon name="shield-checkmark" color={c.success} />
+        {verified ? <Icon name="shield-checkmark" color={c.success} /> : null}
       </Row>
       {me ? (
         <View style={{ marginTop: space.lg }}>

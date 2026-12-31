@@ -8,7 +8,7 @@ import { Slideshow } from '../../components/Slideshow';
 import { Icon, IconButton, Row, Screen, Txt } from '../../components/ui';
 import { approvedTrades, listedProviders } from '../../domain/directory';
 import { canWork } from '../../domain/activation';
-import { customerStarterLeft, STARTER_JOBS } from '../../domain/starter';
+import { customerNeedsFaceCheck } from '../../domain/starter';
 import { displayRating } from '../../domain/trust';
 import type { Artisan, Job } from '../../domain/types';
 import { HERO_SLIDES, PACKAGES, POPULAR_SERVICES } from '../../data/showcase';
@@ -67,8 +67,8 @@ export default function CustomerHome() {
   const top = useMemo(() => topOf(artisans, jobs, topKind), [artisans, jobs, topKind]);
   const listed = useMemo(() => listedProviders(artisans, jobs), [artisans, jobs]);
   const tradeCount = useMemo(() => new Set(listed.flatMap((a) => approvedTrades(a))).size, [listed]);
-  // Face check: needed from the 3rd booking. Shown once the first booking is in.
-  const faceLeft = me ? customerStarterLeft(me, jobs) : Infinity;
+  // Face check: done when they join, before the first booking.
+  const needsFace = me ? customerNeedsFaceCheck(me) : false;
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('home.morning') : hour < 17 ? t('home.afternoon') : t('home.evening');
@@ -175,14 +175,14 @@ export default function CustomerHome() {
         </>
       ) : null}
 
-      {/* Face check: no ID card. Needed from the 3rd booking. */}
-      {faceLeft < STARTER_JOBS ? (
+      {/* Face check: no ID card. Needed before the first booking. */}
+      {needsFace ? (
         <PressScale onPress={() => router.push('/verify-customer')} style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.tints.sky.bg, borderRadius: radius.lg, padding: space.md }}>
           <TintIcon name="scan-outline" tint="sky" size={40} />
           <View style={{ flex: 1 }}>
-            <Txt v="bodyStrong">{faceLeft === 0 ? 'Do your face check to book' : 'Do your face check'}</Txt>
+            <Txt v="bodyStrong">Do your face check to book</Txt>
             <Txt v="small" muted>
-              {faceLeft === 0 ? 'About a minute. No ID card needed.' : '1 booking left before you need it. No ID card.'}
+              About a minute. No ID card needed.
             </Txt>
           </View>
           <Icon name="chevron-forward" size={18} color={c.textMuted} />

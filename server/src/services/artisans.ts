@@ -3,7 +3,7 @@ import { category, categoryName } from '../../../src/data/categories';
 import { clampMinorHours, GUARDIAN_RELATIONSHIP, isMinor, tradeAllowedFor } from '../../../src/domain/age';
 import { bookableFor, suggestSlots } from '../../../src/domain/availability';
 import { moderateMessage } from '../../../src/domain/moderation';
-import { STARTER_JOBS } from '../../../src/domain/starter';
+import { approvedTradesOf } from '../../../src/domain/starter';
 import { assertProCanWork } from './starter';
 import { searchAvailable } from '../../../src/domain/ranking';
 import { badgesFor, displayRating, trustScore } from '../../../src/domain/trust';
@@ -147,7 +147,7 @@ export async function verifyNin(deps: Deps, s: Session, nin: string, name: strin
   return { ok: true };
 }
 
-/** The trades a new artisan offers. With the face check, they open the account and the first 2 jobs. */
+/** The trades a new artisan offers. Each needs a video of their work approved by the Sleek team before it can be booked. */
 export async function chooseTrades(deps: Deps, s: Session, categoryIds: string[], workerId?: string) {
   const ids = [...new Set(categoryIds)].filter((x) => category(x).id === x);
   if (!ids.length) throw badRequest('Choose at least one trade.');
@@ -162,9 +162,13 @@ export async function chooseTrades(deps: Deps, s: Session, categoryIds: string[]
   return { skills: a.skills.map((k) => ({ categoryId: k.categoryId, status: k.status })), activated: !!a.activatedAt };
 }
 
-/** Artisans open their account with the face check and their trades; every other check comes before the 3rd job. */
+/**
+ * Artisans open their account with the face check and at least one skill the
+ * Sleek team approved. That allows one transaction; the ID, guarantor and team
+ * or CAC details are due after it.
+ */
 export function activateStarter(a: Artisan, at: string) {
-  if (!a.activatedAt && a.identity.liveness === 'passed' && a.skills.some((k) => k.status !== 'rejected')) a.activatedAt = at;
+  if (!a.activatedAt && a.identity.liveness === 'passed' && approvedTradesOf(a).length > 0) a.activatedAt = at;
 }
 
 /** The server picks the random challenges, so the app can't replay an old recording. */
@@ -196,7 +200,7 @@ export async function completeLiveness(deps: Deps, s: Session, sessionId: string
       if (live.passed && !workerId) activateStarter(a, iso(deps));
     });
     if (!live.passed) throw ruleViolation(live.reason ?? 'Liveness check failed.', 'liveness_failed');
-    await notify(deps, s.userId, 'Face check passed', workerId ? 'Your worker can help with your first 2 jobs. Add their ID before your 3rd.' : `${a.activatedAt ? 'Your account is open.' : 'Choose your trades to open your account.'} Take your first ${STARTER_JOBS} jobs, then finish your ID, guarantor and proof of your skills before your 3rd.`, '/verify', undefined, 'verification');
+    await notify(deps, s.userId, 'Face check passed', workerId ? 'Next: a video of their work. Add their ID after your first job.' : a.activatedAt ? 'Your account is open. Take your first job.' : 'Next: a video of you at work, face showing. Once the Sleek team approves it, you can take your first job.', '/verify', undefined, 'verification');
     return { ok: true, faceMatchScore: 0, activated: !!a.activatedAt };
   }
   let score = 0;
@@ -213,7 +217,7 @@ export async function completeLiveness(deps: Deps, s: Session, sessionId: string
   return { ok: true, faceMatchScore: score };
 }
 
-/** Customers verify with their face only (no ID card): needed from their 3rd booking. */
+/** Customers verify with their face only (no ID card), before their first booking. */
 async function customerFaceCheck(deps: Deps, s: Session, mediaUris: string[], challenges: string[]) {
   const live = await deps.identity.checkLiveness({ mediaUris, challenges });
   await deps.db.tx(async (c) => {
@@ -227,11 +231,12 @@ async function customerFaceCheck(deps: Deps, s: Session, mediaUris: string[], ch
   return { ok: true, faceMatchScore: 0 };
 }
 
-export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: string; mediaId: string; durationSec: number; workerId?: string }) {
+/** Proof of work: a video recorded live in Sleek, or `uploaded` from the phone. Face must show either way; the Sleek team watches every one. */
+export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: string; mediaId: string; durationSec: number; workerId?: string; uploaded?: boolean }) {
   const cat = category(i.categoryId);
   if (cat.id !== i.categoryId) throw badRequest('Unknown trade.');
   const media = await deps.db.one<{ data: { uri: string; capturedAt: string; claimed?: boolean } }>("SELECT data FROM media WHERE id = $1 AND user_id = $2 AND purpose = 'skill_video'", [i.mediaId, s.userId]);
-  if (!media) throw badRequest('Record the video in the app first.');
+  if (!media) throw badRequest('Upload the video first.');
   const a0 = await getArtisan(deps, s.userId);
   if (!i.workerId && !tradeAllowedFor(a0, cat, deps.now())) throw ruleViolation(`${cat.name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`, 'trade_not_allowed');
   const ident = identityOf(a0, i.workerId);
@@ -239,7 +244,7 @@ export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: 
   const current = ident.skills().find((k) => k.categoryId === i.categoryId);
   if (current && ['approved', 'submitted', 'in_review'].includes(current.status)) throw ruleViolation('This skill is already verified or being reviewed.');
   const analysis = await deps.identity.analyseSkillVideo({ uri: media.data.uri, durationSec: i.durationSec, referenceRef: (ident.get() as unknown as { selfieRef?: string }).selfieRef ?? '' });
-  const video = { id: i.mediaId, uri: media.data.uri, durationSec: i.durationSec, recordedInApp: true as const, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, recordedAt: media.data.capturedAt, captureHash: sha256(media.data.uri).slice(0, 16) };
+  const video = { id: i.mediaId, uri: media.data.uri, durationSec: i.durationSec, recordedInApp: !i.uploaded, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, recordedAt: media.data.capturedAt, captureHash: sha256(media.data.uri).slice(0, 16) };
   // A recording can back exactly one skill submission.
   const reused = !!media.data.claimed;
   await deps.db.query('UPDATE media SET data = data || \'{"claimed":true}\' WHERE id = $1', [i.mediaId]);

@@ -4,7 +4,7 @@ import { PACKAGES, POPULAR_SERVICES } from '../../data/showcase';
 import { CATEGORIES } from '../../data/categories';
 import { photoUrl } from '../../data/photos';
 import { MAX_FAMILY_MEMBERS, paidCompletedJobs } from '../customerTrust';
-import { customerNeedsFaceCheck, customerStarterLeft } from '../starter';
+import { customerNeedsFaceCheck } from '../starter';
 import { cheapestMatch, matchMaterials, matchedTotal } from '../materialsMatch';
 import type { Customer, Job, ServiceItem } from '../types';
 import { checkSkillPhotos, MIN_SKILL_PHOTOS, pickQuestions } from '../verification';
@@ -44,12 +44,10 @@ describe('skill proof photos', () => {
 describe('customers', () => {
   const me = { id: 'c1', identity: { nin: 'not_started', liveness: 'not_started', faceMatch: 'not_started' } } as unknown as Customer;
   const done = (n: number) => Array.from({ length: n }, (_, i) => ({ customerId: 'c1', status: 'completed', escrow: { state: 'released', amount: 1, fundedAt: 'x' } }) as unknown as Job);
-  it('books 2 jobs freely, then needs the face check', () => {
-    expect(customerStarterLeft(me, done(1))).toBe(1);
-    expect(customerNeedsFaceCheck(me, done(1))).toBe(false);
-    expect(customerNeedsFaceCheck(me, done(2))).toBe(true);
+  it('needs the face check before the first booking, and never an ID card', () => {
+    expect(customerNeedsFaceCheck(me)).toBe(true);
     const faced = { ...me, identity: { ...me.identity!, liveness: 'passed' } } as Customer;
-    expect(customerNeedsFaceCheck(faced, done(9))).toBe(false);
+    expect(customerNeedsFaceCheck(faced)).toBe(false);
     expect(paidCompletedJobs('c1', [...done(1), { customerId: 'c1', status: 'completed', escrow: { state: 'none', amount: 0 } } as unknown as Job])).toBe(1);
   });
   it('family accounts hold up to 30 members', () => {

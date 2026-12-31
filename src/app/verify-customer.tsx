@@ -3,8 +3,8 @@ import React from 'react';
 import { View } from 'react-native';
 import { FadeIn, TintIcon } from '../components/kit';
 import { Banner, Button, Row, Screen, Spacer, Txt } from '../components/ui';
-import { customerStarterLeft, faceChecked, STARTER_JOBS } from '../domain/starter';
-import { useMyCustomer, useStore } from '../store';
+import { faceChecked } from '../domain/starter';
+import { useMyCustomer } from '../store';
 import { space } from '../theme';
 
 const POINTS = [
@@ -13,13 +13,11 @@ const POINTS = [
   { icon: 'id-card-outline', text: 'No ID card needed' },
 ];
 
-/** Customers verify with their face: a live face check, in the app or on the web. Needed from the 3rd booking. */
+/** Customers verify with their face: a live face check when they join, in the app or on the web. No ID card. */
 export default function VerifyCustomer() {
   const me = useMyCustomer();
-  const jobs = useStore((s) => s.jobs);
   if (!me) return null;
   const done = faceChecked(me.identity);
-  const left = customerStarterLeft(me, jobs);
   const close = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   return (
     <Screen
@@ -33,7 +31,7 @@ export default function VerifyCustomer() {
           <FadeIn>
             <Txt v="h2">Your face is your ID</Txt>
             <Txt muted style={{ marginTop: 4 }}>
-              {left > 0 ? `${left} booking${left === 1 ? '' : 's'} left before you need it. Doing it now takes about a minute.` : `Your first ${STARTER_JOBS} bookings are done. Do it once to keep booking.`}
+              Do it once, before your first booking. It takes about a minute.
             </Txt>
           </FadeIn>
           <View style={{ marginTop: space.lg, gap: space.sm }}>
@@ -46,7 +44,6 @@ export default function VerifyCustomer() {
           </View>
           <Spacer />
           <Banner tone="primary" icon="lock-closed" body="It proves you’re a real person and stops one person opening many accounts. Your face data goes only to our licensed verification partner. Artisans never see it." />
-          {left > 0 ? <Button variant="ghost" title="Not now" onPress={close} /> : null}
         </>
       )}
     </Screen>

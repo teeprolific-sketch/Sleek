@@ -9,7 +9,7 @@ import { stateOf } from '../data/locations';
 import { checkGuarantorSubmission, linkExpiresAt, pickQuestion } from '../domain/guarantor';
 import { checkDocPhoto, cleanIdNumber, idSummary, idType as idTypeInfo, validateIdNumber, type IdTypeId } from '../domain/idDocuments';
 import { canWork, proGateOf, readyForWork, workBlockers } from '../domain/activation';
-import { CUSTOMER_FACE_CHECK, customerNeedsFaceCheck, customerStarterLeft, faceChecked, PRO_LOCKED, PRO_NOT_TAKING, STARTER_JOBS, STARTER_REMIND_HOURS, starterMessage } from '../domain/starter';
+import { CUSTOMER_FACE_CHECK, customerNeedsFaceCheck, faceChecked, PRO_LOCKED, PRO_NOT_TAKING, STARTER_REMIND_HOURS, STARTER_TRANSACTIONS, starterMessage, todoList } from '../domain/starter';
 import { reviewDueAt } from '../domain/verification';
 import type { Lang } from '../i18n';
 import { supportAgent, supportCopy } from '../i18n/support';
@@ -396,8 +396,9 @@ export interface Actions {
   updateArtisanProfile(p: Partial<Pick<Artisan, 'bio' | 'area' | 'city' | 'yearsExperience' | 'businessName' | 'startingPrices' | 'calendarMode'>>): void;
   verifyId(input: IdInput, workerId?: ID): Promise<Result>;
   completeLiveness(frames: string[], challenges: string[], workerId?: ID): Promise<Result>;
-  submitSkillVideo(input: { categoryId: ID; uri: string; durationSec: number; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
-  /** The trades a new artisan offers. With the face check, they can take their first 2 jobs in these before proving the skills. */
+  /** Proof of work: a video recorded live in Sleek, or `uploaded` from the phone. Face must show either way. */
+  submitSkillVideo(input: { categoryId: ID; uri: string; durationSec: number; workerId?: ID; uploaded?: boolean }): Promise<Result<SkillVerification['status']>>;
+  /** The trades a new artisan offers. Each needs a proof-of-work video approved by the Sleek team before it can be booked. */
   chooseTrades(categoryIds: ID[], workerId?: ID): Result;
   /** Proof of work for one skill: 3–6 photos taken in the Sleek camera, the artisan's face visible in each. */
   submitSkillPhotos(input: { categoryId: ID; uris: string[]; workerId?: ID }): Promise<Result<SkillVerification['status']>>;
@@ -958,21 +959,14 @@ export const useStore = create<State>()(
         ...get().sellers.map((x) => ({ owner: x.id, identity: x.identity })),
         ...get().couriers.map((x) => ({ owner: x.id, identity: x.identity })),
       ];
-      /** After a price is agreed: tell a new professional or customer where they stand on their first 2 jobs (push). */
-      const starterNudges = (artisanId: ID, customerId: ID) => {
-        const jobs = get().jobs;
+      /** After a first transaction (a job's price agreed, or a first listing): tell a professional what's due before anything new (push). */
+      const starterNudges = (artisanId: ID) => {
         const a = artisanById(artisanId);
-        if (a) {
-          const g = proGateOf(a, jobs);
-          if (!g.verified && g.todo.length) {
-            notify(a.id, g.left === 0 ? 'Finish your verification to take more jobs' : `Starter job ${g.jobsTaken} of ${STARTER_JOBS}`, starterMessage(g), '/verify', 'verification');
-            patchArtisan(a.id, () => ({ starterRemindedAt: nowIso() }));
-          }
-        }
-        const c = get().customers.find((x) => x.id === customerId);
-        if (c && !faceChecked(c.identity)) {
-          const left = customerStarterLeft(c, jobs);
-          notify(c.id, left === 0 ? 'Face check before your next booking' : '1 booking left before your face check', left === 0 ? 'Your next booking needs a quick live face check. No ID card needed: it takes about a minute.' : 'From your 3rd booking you’ll need a quick live face check. No ID card needed.', '/verify-customer', 'verification');
+        if (!a) return;
+        const g = proGateOf(a, get().jobs);
+        if (!g.verified && g.todo.length && g.left === 0) {
+          notify(a.id, 'Do your ID check next', starterMessage(g), '/verify', 'verification');
+          patchArtisan(a.id, () => ({ starterRemindedAt: nowIso() }));
         }
       };
       const isOffline = () => !get().network.online;
@@ -1519,8 +1513,8 @@ export const useStore = create<State>()(
             if (hrs) return fail('This professional works between 7am and 7pm. Choose a time in that window.');
           }
           const cust0 = get().customers.find((c) => c.id === s.userId);
-          // First 2 bookings need nothing; from the 3rd, a live face check (no ID card).
-          if (cust0 && customerNeedsFaceCheck(cust0, get().jobs)) return fail(CUSTOMER_FACE_CHECK);
+          // Every customer does the live face check (no ID card) before booking.
+          if (cust0 && customerNeedsFaceCheck(cust0)) return fail(CUSTOMER_FACE_CHECK);
           const owed = owedPart(get().jobs, s.userId!, Date.now());
           if (owed) return fail(`Pay the next part of “${owed.title}” first. Its last stage was finished over ${PART_BLOCK_DAYS} days ago, and new bookings wait until it’s settled.`);
           const customer = get().customers.find((c) => c.id === s.userId)!;
@@ -1659,7 +1653,7 @@ export const useStore = create<State>()(
           const j = job(jobId);
           const party = j && myParty(j);
           if (!j || !party) return fail('Job not found.');
-          // Agreeing a price uses one of a new account's first 2 jobs.
+          // Agreeing a price is a transaction: before the ID check, a professional gets one.
           const pro = artisanById(j.artisanId);
           const cust = get().customers.find((x) => x.id === j.customerId);
           if (j.status === 'requested') {
@@ -1667,7 +1661,7 @@ export const useStore = create<State>()(
               const g = proGateOf(pro, get().jobs);
               return fail(party === 'artisan' ? PRO_LOCKED(g.todo) : PRO_NOT_TAKING);
             }
-            if (cust && customerNeedsFaceCheck(cust, get().jobs)) return fail(party === 'customer' ? CUSTOMER_FACE_CHECK : 'The customer needs to do their face check before this price can be agreed.');
+            if (cust && customerNeedsFaceCheck(cust)) return fail(party === 'customer' ? CUSTOMER_FACE_CHECK : 'The customer needs to do their face check before this price can be agreed.');
           }
           try {
             const pool = Pool.accept(j.pricePool, party, nowIso());
@@ -1678,7 +1672,7 @@ export const useStore = create<State>()(
             const bf = bookingFeeOf(j);
             if (bf && feeReleasable(bf, 'price_agreed')) releaseFee(jobId, bf.id, 'price agreed');
             notify(party === 'customer' ? j.artisanId : j.customerId, 'Price agreed', `${naira(amount)} locked for “${j.title}”.`, `/job/${jobId}`);
-            starterNudges(j.artisanId, j.customerId);
+            starterNudges(j.artisanId);
             return ok(undefined);
           } catch (e) {
             return fail((e as Error).message);
@@ -1908,7 +1902,7 @@ export const useStore = create<State>()(
           const a = artisanById(j.artisanId)!;
           const w = j.workerId ? a.workers.find((x) => x.id === j.workerId) : undefined;
           const idv = w?.identity ?? a.identity;
-          // Matched to the verified ID, or (first 2 jobs) to the live face check.
+          // Matched to the verified ID, or (before the ID check) to the live face check.
           if (idv.liveness !== 'passed') return fail('Do your live face check first. Open Verification.');
           const m = await identityProvider.faceMatch({ selfieRef: uri, referenceRef: idv.faceMatch === 'passed' ? idv.ninHash ?? 'verified_id' : idv.selfieRef ?? 'face_check' });
           logProvider('identity', 'face_match', `${providerInfo('identity').name}: arrival selfie matched to ${w ? `${w.name}’s` : 'the artisan’s'} ${idv.faceMatch === 'passed' ? 'verified ID' : 'live face check'}, ${Math.round(m.score * 100)}%`);
@@ -2220,14 +2214,14 @@ export const useStore = create<State>()(
           for (const j of get().jobs) if (Esc.dueForAutoRelease(j, now)) releaseToArtisan(j, 'auto_release');
           // No-show money: paid to the artisan once the appeal window is over (and no appeal is waiting).
           for (const j of get().jobs) if (noShowReleaseDue(j, now)) releaseNoShow(j.id, `${NO_SHOW_HOLD_DAYS}-day appeal window over`);
-          // New professionals in their first 2 jobs: a reminder each day to finish their ID, guarantor and skills.
+          // After their first transaction: a reminder each day to do the ID check (and guarantor, team or CAC details).
           for (const a of get().artisans) {
             if (!a.activatedAt || a.suspended) continue;
             const g = proGateOf(a, get().jobs);
-            if (g.verified || !g.todo.length || g.jobsTaken === 0) continue;
+            if (g.verified || !g.todo.length || g.left > 0) continue;
             if (a.starterRemindedAt && now - new Date(a.starterRemindedAt).getTime() < STARTER_REMIND_HOURS * 3_600_000) continue;
             patchArtisan(a.id, () => ({ starterRemindedAt: new Date(now).toISOString() }));
-            notify(a.id, g.left === 0 ? 'Finish your verification to take more jobs' : 'Finish your Sleek verification', starterMessage(g), '/verify', 'verification');
+            notify(a.id, 'Do your ID check to keep working', starterMessage(g), '/verify', 'verification');
           }
           // Nobody at the door: tell the artisan once the 30-minute wait is over.
           for (const j of get().jobs) {
@@ -2308,7 +2302,7 @@ export const useStore = create<State>()(
           if (online && a.identity.liveness !== 'passed') return fail('Do your live face check before going online.');
           if (online && !canWork(a, get().jobs)) {
             const g = proGateOf(a, get().jobs);
-            return fail(g.jobsTaken >= STARTER_JOBS && !g.verified && faceChecked(a.identity) ? PRO_LOCKED(g.todo) : `You can go online once: ${g.todo.join('; ').toLowerCase() || workBlockers(a).join('; ').toLowerCase()}.`);
+            return fail(g.jobsTaken >= STARTER_TRANSACTIONS && !g.verified && faceChecked(a.identity) ? PRO_LOCKED(g.todo) : `You can go online once: ${todoList(g.todo) || workBlockers(a).join('; ').toLowerCase()}.`);
           }
           patchArtisan(id, () => ({ online }));
           return ok(undefined);
@@ -2422,9 +2416,7 @@ export const useStore = create<State>()(
           const owner = identityOwner(workerId);
           if (!owner) return fail('Sign in to an artisan or seller account first.');
           if ((owner.identity.failedAttempts ?? 0) >= MAX_VERIFICATION_FAILURES) return fail('Verification is locked after 3 failed attempts. The Sleek team will review it and email you within 24 hours.');
-          // Artisans, teams and agencies start with the face check alone. Sellers and riders still verify their ID first.
-          const faceFirst = owner.kind === 'artisan' || owner.kind === 'worker';
-          if (!faceFirst && owner.identity.nin !== 'passed') return fail('Verify your ID first.');
+          // Everyone starts with the live face check; the ID (if needed) is matched to it later.
           const live = await identityProvider.checkLiveness({ frames, challenges });
           if (!live.passed) {
             patchIdentity(workerId, (i) => ({ ...i, liveness: 'failed', failedAttempts: (i.failedAttempts ?? 0) + 1 }));
@@ -2436,7 +2428,7 @@ export const useStore = create<State>()(
             // Face only for now: the ID is matched to this selfie when they add it.
             patchIdentity(workerId, (i) => ({ ...i, liveness: 'passed', selfieRef: live.selfieRef }));
             logProvider('identity', 'liveness', `${providerInfo('identity').name}: live face check passed (${Math.round(live.score * 100)}%), no duplicate faces found`);
-            notify(id, 'Face check passed', workerId ? 'Your worker can take your first 2 jobs. Add their ID before your 3rd.' : `You can take your first ${STARTER_JOBS} jobs once your account is open. Before your 3rd job: your ID, guarantor and proof of your skills.`, '/verify', 'verification');
+            notify(id, 'Face check passed', workerId ? 'Next: proof of their work. Add their ID after your first job.' : owner.kind === 'artisan' ? 'Next: proof of your work (a video or live recording, face showing). Once the Sleek team approves it, you can take your first job.' : 'Next: your ID check, matched to this face.', '/verify', 'verification');
             return ok(undefined);
           }
           const match = await identityProvider.faceMatch({ selfieRef: live.selfieRef!, referenceRef: 'nimc' });
@@ -2447,7 +2439,7 @@ export const useStore = create<State>()(
           return passed ? ok(undefined) : fail('Your face did not match your ID record photo. Try again in good light, or contact support.');
         },
 
-        submitSkillVideo: async ({ categoryId, uri, durationSec, workerId }) => {
+        submitSkillVideo: async ({ categoryId, uri, durationSec, workerId, uploaded }) => {
           const id = me().userId!;
           const a = artisanById(id);
           if (!a) return fail('Artisan accounts only.');
@@ -2457,7 +2449,7 @@ export const useStore = create<State>()(
           if (!workerId && !tradeAllowedFor(a, category(categoryId))) return fail(`${category(categoryId).name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`);
           const recordedAt = nowIso();
           const analysis = await identityProvider.analyseSkillVideo({ uri, durationSec, identityRef: id });
-          const video = { id: uid('vid'), uri, durationSec, recordedInApp: true as const, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, recordedAt, captureHash: captureHash(uri, recordedAt) };
+          const video = { id: uid('vid'), uri, durationSec, recordedInApp: !uploaded, livenessPassed: analysis.livenessPassed, faceMatchScore: analysis.faceMatchScore, recordedAt, captureHash: captureHash(uri, recordedAt) };
           const reusedVideo = get().artisans.some((x) => [...x.skills, ...x.workers.flatMap((w) => w.skills)].some((k) => k.video?.captureHash === video.captureHash && k.video.id !== video.id));
           const check = checkSkillVideo(video);
           if (reusedVideo) check.problems.push('This video was already used for another skill or account.');
@@ -2481,7 +2473,7 @@ export const useStore = create<State>()(
           else patchArtisan(id, (x) => ({ skills: upsert(x.skills) }));
           if (check.ok) {
             notify(id, `${cat.name} video received`, 'The Sleek team watches every skill video and decides within 24 hours. You can receive jobs for this skill once it’s approved.', '/verify', 'verification');
-            sendEmail(a.email, `We received your ${cat.name} video`, `Hi ${a.name.split(' ')[0]}, your ${cat.name} video passed the automatic checks (recorded live, your face matches your ID). A member of the Sleek team will watch it and decide within 24 hours. ${cat.name} shows on your profile, and customers can book you for it, as soon as it’s approved.`, id);
+            sendEmail(a.email, `We received your ${cat.name} video`, `Hi ${a.name.split(' ')[0]}, your ${cat.name} video passed the automatic checks (a live person, your face matches your face check). A member of the Sleek team will watch it and decide within 24 hours. ${cat.name} shows on your profile, and customers can book you for it, as soon as it’s approved.`, id);
             for (const adm of adminIds()) notify(adm, 'Skill video to review (due in 24h)', `${a.businessName ?? a.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, undefined, 'verification');
           }
           return check.ok ? ok(status) : fail(check.problems.join(' '));
@@ -2649,7 +2641,14 @@ export const useStore = create<State>()(
           else patchArtisan(artisanId, (a) => ({ skills: decide(a.skills) }));
           const msg = { approved: `You are now verified for ${cat.name}.`, rejected: `Your ${cat.name} video was not approved. ${note}`, needs_more: `We need another ${cat.name} video. ${note}` }[decision];
           notify(artisanId, decision === 'approved' ? 'Skill verified' : 'Skill review update', msg, '/verify');
-          const after = artisanById(artisanId);
+          let after = artisanById(artisanId);
+          // Face check + approved proof of work opens the account: the first job or listing can start.
+          if (decision === 'approved' && after && !after.activatedAt && allDone(artisanSteps(after))) {
+            const at = nowIso();
+            patchArtisan(artisanId, () => ({ activatedAt: at }));
+            after = artisanById(artisanId);
+            notify(artisanId, 'Your account is open', 'Take your first job or make your first listing on Sleek Services. After that: your ID check, guarantor and any team or CAC details.', '/dashboard', 'verification');
+          }
           sendEmail(after?.email, decision === 'approved' ? `${cat.name} approved` : `${cat.name}: review update`, `Hi ${after?.name.split(' ')[0]}, ${msg}${decision === 'approved' ? (after && readyForWork(after) ? ' You are now visible to customers and can receive jobs.' : ` Before you can receive jobs: ${after ? workBlockers(after).join('; ').toLowerCase() : ''}.`) : ''}`, artisanId);
           return ok(undefined);
         },
@@ -2906,9 +2905,9 @@ export const useStore = create<State>()(
           const ready = readyForWork({ ...u, activatedAt: at } as Artisan | Seller);
           const waiting = workBlockers({ ...u, activatedAt: at } as Artisan | Seller).join('; ').toLowerCase();
           if (a && !ready) {
-            const todo = proGateOf({ ...a, activatedAt: at }, get().jobs).todo.join(', ').toLowerCase();
-            sendEmail(email, 'Your Sleek account is open', `Hi ${u.name.split(' ')[0]}, your face check passed and your dashboard is open. Go online to take your first ${STARTER_JOBS} jobs. Before your 3rd job, finish: ${todo}. You get the Sleek Verified badge once they’re done.`, id);
-            notify(id, 'Your account is open', `Go online to take your first ${STARTER_JOBS} jobs. Before your 3rd job, finish: ${todo}.`, '/dashboard', 'verification');
+            const todo = todoList(proGateOf({ ...a, activatedAt: at }, get().jobs).todo);
+            sendEmail(email, 'Your Sleek account is open', `Hi ${u.name.split(' ')[0]}, your face check passed and the Sleek team approved your proof of work. You can take your first job or make your first listing on Sleek Services now. After that, finish: ${todo}. You get the Sleek Verified badge once it’s all done.`);
+            notify(id, 'Your account is open', `Take your first job or make your first listing. After that, finish: ${todo}.`, '/dashboard', 'verification');
             return ok(undefined);
           }
           sendEmail(email, a ? 'Your Sleek account is open' : 'Your Sleek Services store is open', `Hi ${u.name.split(' ')[0]}, your onboarding checks are done and your ${a ? 'dashboard' : 'store'} is open. ${ready ? (a ? 'Go online to start receiving jobs.' : 'Your products are visible to customers.') : `You can set everything up now. You'll ${a ? 'receive jobs' : 'be visible to customers'} as soon as these are done: ${waiting}. The Sleek team decides every review within 24 hours.`}`, id);
@@ -3135,6 +3134,12 @@ export const useStore = create<State>()(
           if (!sel) return fail('Seller accounts only.');
           if (sel.suspended) return fail(SUSPENDED);
           if (!sel.storeLive) return fail('Verify your identity first. Your store opens as soon as it passes.');
+          // A professional's listing is a transaction: before the ID check, they get one (a job or a listing).
+          const pro = sel.ownerId ? artisanById(sel.ownerId) : undefined;
+          if (pro && !canWork(pro, get().jobs)) {
+            const g = proGateOf(pro, get().jobs);
+            return fail(g.left === 0 && !g.verified ? PRO_LOCKED(g.todo) : `Finish these first: ${todoList(g.todo)}.`);
+          }
           if (p.name.trim().length < 3) return fail('Give the product a clear name.');
           if (!(p.price >= 100)) return fail('Set a price of at least ₦100.');
           if (!(p.stock >= 1)) return fail('Stock must be at least 1.');
@@ -3142,6 +3147,10 @@ export const useStore = create<State>()(
           if (!m.allowed) return fail('Listings can’t include phone numbers, emails, links or social handles.');
           const item: ServiceItem = { id: uid(p.kind === 'rental' ? 'r' : 'p'), kind: p.kind, name: p.name.trim(), group: p.group, icon: p.kind === 'rental' ? 'cube-outline' : 'pricetag-outline', price: Math.round(p.price), unit: p.unit.trim() || (p.kind === 'rental' ? 'day' : 'each'), description: p.description.trim(), vendor: sel.businessName, vendorArea: `${sel.area}, ${sel.city}`, stock: Math.round(p.stock), deposit: p.kind === 'rental' ? Math.round(p.deposit ?? 0) : undefined, relatedCategoryIds: [], sellerId: sel.id, status: 'live' };
           set((st) => ({ products: [item, ...st.products] }));
+          if (pro && !readyForWork(pro)) {
+            patchArtisan(pro.id, (a) => ({ listingsMade: (a.listingsMade ?? 0) + 1 }));
+            starterNudges(pro.id);
+          }
           logProvider('vision', 'scan', `${providerInfo('vision').name}: listing photo scanned, no contact details`);
           return ok(item.id);
         },

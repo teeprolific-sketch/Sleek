@@ -1,14 +1,14 @@
 import { categoryName } from '../data/categories';
 import { bestTrade } from './tradeSearch';
-import { canWork, readyForWork } from './activation';
-import { approvedTradesOf, chosenTrades } from './starter';
+import { canWork } from './activation';
+import { approvedTradesOf } from './starter';
 import { displayRating } from './trust';
 import type { Artisan, Job } from './types';
 
-/** Trades a provider shows: approved ones once fully verified; until then (first 2 jobs) the ones they chose. */
-export const approvedTrades = (a: Artisan): string[] => (readyForWork(a) || !a.activatedAt ? approvedTradesOf(a) : chosenTrades(a));
+/** Trades a provider shows and can be booked for: only ones the Sleek team approved. */
+export const approvedTrades = (a: Artisan): string[] => approvedTradesOf(a);
 
-/** Who shows in the "All artisans" list: can take work now (verified, or new and in their first 2 jobs), with a trade. Best first. */
+/** Who shows in the "All artisans" list: can take work now (verified, or before their first transaction), with an approved trade. Best first. */
 export function listedProviders(all: Artisan[], jobs: Job[] = []): Artisan[] {
   return all
     .filter((a) => !a.suspended && canWork(a, jobs) && approvedTrades(a).length > 0)

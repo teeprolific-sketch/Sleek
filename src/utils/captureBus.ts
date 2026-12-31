@@ -2,9 +2,9 @@ import { router } from 'expo-router';
 import type { UploadPurpose } from '../domain/types';
 
 /**
- * Controlled, system-guided uploads. There is no free file/gallery picker
- * anywhere in Sleek: a photo can only be taken live with the camera for a
- * specific purpose, and every capture is logged.
+ * Controlled, system-guided uploads. A photo can only be taken live with the
+ * camera for a specific purpose, and every capture is logged. The only picker
+ * is for a proof-of-work video (verify/skill), which the Sleek team watches.
  */
 
 type Handler = (uri: string) => void;
@@ -40,11 +40,11 @@ export function resolveCapture(key: string, uri: string) {
 type VideoHandler = (uri: string, durationSec: number) => void;
 const videoHandlers = new Map<string, VideoHandler>();
 
-/** Live in-app video (no gallery), e.g. a work video for the shop page. */
-export function requestVideoCapture(onDone: VideoHandler, maxSec = 90) {
+/** Live in-app video, e.g. a work video for the shop page, or `proof` of work (face must show). */
+export function requestVideoCapture(onDone: VideoHandler, maxSec = 90, proof = false) {
   const key = `video_${Date.now()}`;
   videoHandlers.set(key, onDone);
-  router.push({ pathname: '/capture-video', params: { key, maxSec: String(maxSec) } });
+  router.push({ pathname: '/capture-video', params: { key, maxSec: String(maxSec), ...(proof ? { proof: '1' } : {}) } });
 }
 
 export function resolveVideoCapture(key: string, uri: string, durationSec: number) {

@@ -78,6 +78,14 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sleek opens your videos only when you choose one to prove your work.",
+          "cameraPermission": "Sleek uses the camera for face checks and proof of your work.",
+          "microphonePermission": "Sleek records audio with your proof-of-work video."
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Sleek shows where you are on the live map, and shares a pro’s position with their customer only while they’re on the way to a paid job.",

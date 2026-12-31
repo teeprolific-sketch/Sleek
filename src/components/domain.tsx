@@ -52,23 +52,15 @@ const BADGE_ICON: Record<Badge['kind'], string> = {
   trusted: 'shield-checkmark',
   team: 'people-outline',
   agency: 'business-outline',
-  new: 'sparkles-outline',
 };
 
-/** Next to a name: the Sleek Verified shield, or "New" for a professional still in their first 2 jobs. */
+/** Next to a name: the Sleek Verified shield, only once every check (ID included) is done. Nothing before that. */
 export function VerifiedMark({ a, size = 14 }: { a: Artisan; size?: number }) {
   const { c } = useTheme();
-  if (readyForWork(a))
-    return (
-      <View accessibilityLabel="Sleek Verified">
-        <Icon name="shield-checkmark" size={size} color={c.primary} />
-      </View>
-    );
+  if (!readyForWork(a)) return null;
   return (
-    <View accessibilityLabel="New on Sleek: face checked, verification in progress" style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, backgroundColor: c.surfaceAlt }}>
-      <Txt v="tiny" muted style={{ fontWeight: '700' }}>
-        New
-      </Txt>
+    <View accessibilityLabel="Sleek Verified">
+      <Icon name="shield-checkmark" size={size} color={c.primary} />
     </View>
   );
 }
@@ -79,7 +71,7 @@ export function BadgeRow({ artisan, limit, only }: { artisan: Artisan; limit?: n
   return (
     <Row wrap gap={6}>
       {shown.map((b) => (
-        <Pill key={b.label} label={b.label} icon={BADGE_ICON[b.kind]} tone={b.kind === 'trusted' ? 'success' : b.kind === 'identity' ? 'primary' : b.kind === 'new' ? 'neutral' : 'info'} />
+        <Pill key={b.label} label={b.label} icon={BADGE_ICON[b.kind]} tone={b.kind === 'trusted' ? 'success' : b.kind === 'identity' ? 'primary' : 'info'} />
       ))}
     </Row>
   );

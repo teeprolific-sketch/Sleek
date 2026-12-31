@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import type { ConsoleSms } from '../src/providers/sms';
-import { fund, setup, upload, weekdayAt, type Harness } from './helpers';
+import { faceCheck, fund, setup, upload, weekdayAt, type Harness } from './helpers';
 
 const H = 3_600_000;
 /** A date of birth that makes someone `years` old today (birthday was a month ago). */
@@ -26,6 +26,8 @@ async function adultCustomer(h: Harness, phone: string, name: string) {
   const r = await signUp(h, phone, { name, role: 'customer', dateOfBirth: '1990-05-14' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   await h.call('POST', '/v1/me/addresses', r.body.token, { label: 'Home', line1: '2 Test Close', area: 'Yaba', city: 'Lagos', state: 'Lagos' });
+  // Every customer does the live face check before booking.
+  await faceCheck(h, r.body.token);
   return r.body.token as string;
 }
 

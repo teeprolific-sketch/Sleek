@@ -42,9 +42,10 @@ export function emptyIdentity(): IdentityVerification {
 
 export type IdentityStep = 'nin' | 'liveness' | 'face_match' | 'done';
 
+/** Everyone starts with the live face check; the ID (where needed) is matched to it after. */
 export function nextIdentityStep(id: IdentityVerification): IdentityStep {
-  if (id.nin !== 'passed') return 'nin';
   if (id.liveness !== 'passed') return 'liveness';
+  if (id.nin !== 'passed') return 'nin';
   if (id.faceMatch !== 'passed') return 'face_match';
   return 'done';
 }
@@ -105,18 +106,17 @@ export interface VideoCheck {
 /** Automated gate before a skill video goes to review. */
 export function checkSkillVideo(video: SkillVideo): VideoCheck {
   const problems: string[] = [];
-  if (!video.recordedInApp) problems.push('Videos must be recorded inside Sleek.');
   if (video.durationSec < MIN_SKILL_VIDEO_SEC) problems.push(`Record at least ${MIN_SKILL_VIDEO_SEC} seconds of live work.`);
   if (video.durationSec > MAX_SKILL_VIDEO_SEC) problems.push(`Keep the video to ${MAX_SKILL_VIDEO_SEC / 60} minutes or less.`);
   if (!video.livenessPassed) problems.push('We could not confirm a live person in the video.');
-  if (video.faceMatchScore < SKILL_VIDEO_FACE_THRESHOLD) problems.push('Your face must be clearly visible and match your verified identity.');
+  if (video.faceMatchScore < SKILL_VIDEO_FACE_THRESHOLD) problems.push('Your face must show clearly in the video and match your live face check.');
   return { ok: problems.length === 0, problems };
 }
 
 /**
  * Status after automated checks. A video that passes every automated check
- * (recorded live in the app, 30 seconds to 10 minutes, liveness, face match
- * with the verified identity) goes to the Sleek team, who watch it and approve
+ * (recorded live in the app or posted from the phone, 30 seconds to 10
+ * minutes, a live person, face matching the live face check) goes to the Sleek team, who watch it and approve
  * or reject it within 24 hours. The skill shows on the platform, and the
  * artisan can receive jobs for it, only after that approval.
  */

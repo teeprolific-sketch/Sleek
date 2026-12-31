@@ -74,7 +74,7 @@ export function searchAvailable(artisans: Artisan[], jobs: Job[], q: SearchQuery
   const text = q.text?.trim().toLowerCase();
   return artisans
     .filter((a) => {
-      // Fully verified artisans, plus new ones in their first 2 jobs (face checked).
+      // Fully verified artisans, plus new ones before their first transaction (face checked, work approved).
       const gate = proGateOf(a, jobs);
       if (!gate.canWork) return false;
       if (q.city && a.city !== q.city) return false;

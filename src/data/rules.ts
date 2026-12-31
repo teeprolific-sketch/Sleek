@@ -29,14 +29,14 @@ export const RULES: Record<RuleId, RuleInfo> = {
   },
   cameraOnly: {
     title: 'Why photos and videos are taken live',
-    rule: 'Photos and videos are taken with the Sleek camera, not picked from the gallery.',
+    rule: 'Photos and videos are taken with the Sleek camera, not picked from the gallery. The one exception is a proof-of-work video, which can be posted from your phone: your face must show, and the Sleek team watches every one.',
     why: 'Live pictures can’t be borrowed from the internet or someone else’s work, and they can be checked for hidden phone numbers.',
     forCustomers: 'The work, proof photos and IDs you see are real and recent.',
     forPros: 'Your genuine work can’t be copied by someone pretending to be you.',
   },
   verification: {
     title: 'Why verification is so thorough',
-    rule: 'Every professional starts with a live face check. Before their 3rd job they prove their ID (with a photo of the real card), name a guarantor and show proof of their skills, which the Sleek team reviews.',
+    rule: 'Everyone starts with a live face check. Professionals also send a video of their work, face showing, which the Sleek team must approve before their first job. After their first job or listing they prove their ID (with a photo of the real card) and name a guarantor.',
     why: 'People let professionals into their homes. Proper checks are what make that safe, and they keep fake accounts out.',
     forCustomers: 'Everyone you book is a real, checked person with someone who vouches for them.',
     forPros: 'Being verified sets you apart from unverified competitors, and customers trust you from the first job.',

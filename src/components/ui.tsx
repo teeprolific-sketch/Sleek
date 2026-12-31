@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { StatusTone } from '../domain/escrow';
 import { NetworkBanner } from './feedback';
-import { font, radius, space, useTheme, type Palette } from '../theme';
+import { font, PAGE_MAX, radius, READ_MAX, space, useTheme, useWide, type Palette } from '../theme';
 import { initials } from '../utils/format';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -71,7 +71,10 @@ export function Screen({
   footer,
   subtitle,
   backTo,
+  width = 'read',
 }: {
+  /** Web app (wide screens): 'read' centres at a comfortable reading width, 'page' uses the full page width for grids. */
+  width?: 'read' | 'page';
   title?: string;
   subtitle?: string;
   back?: boolean;
@@ -85,17 +88,20 @@ export function Screen({
 }) {
   const { c } = useTheme();
   const canGoBack = useCanGoBack();
+  const wide = useWide();
+  const centre: ViewStyle | undefined = wide ? { width: '100%', maxWidth: width === 'page' ? PAGE_MAX : READ_MAX, alignSelf: 'center' } : undefined;
+  const pad = wide ? { paddingHorizontal: space.xl, paddingTop: space.xl } : { padding: space.lg };
   const body = scroll ? (
-    <ScrollView contentContainerStyle={[padded && { padding: space.lg }, { paddingBottom: space.xxl * 2 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[padded && pad, { paddingBottom: space.xxl * 2 }, centre]} keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   ) : (
-    <View style={[{ flex: 1 }, padded && { padding: space.lg }]}>{children}</View>
+    <View style={[{ flex: 1 }, padded && pad, centre]}>{children}</View>
   );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={['top', 'left', 'right']}>
       {title !== undefined && (
-        <View style={[styles.header, { borderBottomColor: c.border }]}>
+        <View style={[styles.header, { borderBottomColor: c.border }, wide && { paddingHorizontal: space.xl, borderBottomWidth: 0 }, centre]}>
           {back && (canGoBack || backTo) ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => (canGoBack ? router.back() : router.navigate(backTo as never))} hitSlop={12} style={styles.headerBtn}>
               <Icon name="chevron-back" size={24} />
@@ -118,7 +124,11 @@ export function Screen({
       )}
       <NetworkBanner />
       <View style={{ flex: 1 }}>{body}</View>
-      {footer ? <View style={[styles.footer, { borderTopColor: c.border, backgroundColor: c.card }]}>{footer}</View> : null}
+      {footer ? (
+        <View style={[styles.footer, { borderTopColor: c.border, backgroundColor: c.card }]}>
+          <View style={[{ gap: space.sm }, centre]}>{footer}</View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -4,7 +4,7 @@ import { Modal, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RULES, type RuleId } from '../data/rules';
 import { useStore } from '../store';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useSheet, useTheme } from '../theme';
 import { Button, Icon, Row, Txt } from './ui';
 
 /** A small "Why?" link that explains a rule, so people don't feel blocked by it. */
@@ -26,14 +26,15 @@ export function WhyRule({ id, label = 'Why?', color }: { id: RuleId; label?: str
 
 export function RuleSheet({ id, onClose }: { id: RuleId | null; onClose: () => void }) {
   const { c } = useTheme();
+  const sheet = useSheet();
   const role = useStore((s) => s.session.role);
   if (!id) return null;
   const r = RULES[id];
   const pro = role === 'artisan' || role === 'seller' || role === 'rider';
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(4,20,52,0.45)' }}>
-        <SafeAreaView edges={['bottom']} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg, gap: space.md }}>
+      <View style={[{ flex: 1, backgroundColor: 'rgba(4,20,52,0.45)' }, sheet.backdrop]}>
+        <SafeAreaView edges={['bottom']} style={[{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg, gap: space.md }, sheet.panel]}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Txt v="h3" style={{ flex: 1 }}>
               {r.title}

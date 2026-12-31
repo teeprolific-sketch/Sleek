@@ -94,7 +94,7 @@ export default function Liveness() {
           </Txt>
         </View>
       </View>
-      <View style={{ padding: space.lg, gap: space.sm }}>
+      <View style={{ padding: space.lg, gap: space.sm, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
         {!camAvailable ? <Button title="Allow camera" onPress={requestPerm} /> : null}
         {camAvailable || DEMO_CAPTURE ? (
           index < 0 ? (

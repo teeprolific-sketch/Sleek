@@ -1,6 +1,6 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useSheet, useTheme } from '../theme';
 import { Button, Icon, Row, Txt } from './ui';
 
 export interface ConfirmAddress {
@@ -43,10 +43,11 @@ export function AddressConfirm({
   confirmDisabled?: boolean;
 }) {
   const { c } = useTheme();
+  const sheet = useSheet();
   return (
     <Modal visible={visible && !!address} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(5,18,45,0.55)', justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }}>
+      <Pressable onPress={onClose} accessibilityLabel="Close" style={[{ flex: 1, backgroundColor: 'rgba(5,18,45,0.55)' }, sheet.backdrop]}>
+        <Pressable onPress={() => undefined} style={[{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }, sheet.panel]}>
           <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xl, gap: space.md }} keyboardShouldPersistTaps="handled">
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border }} />
           <Txt v="h2">{title}</Txt>

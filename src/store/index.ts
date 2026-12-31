@@ -542,7 +542,7 @@ function withAuditQueue(list: Artisan[]): Artisan[] {
 
 /** Seeded professionals already passed every onboarding check (guarantor included). */
 function withOnboarding<T extends Artisan | Seller>(list: T[]): T[] {
-  return list.map((u) => (u.identity.faceMatch === 'passed' ? { ...u, activatedAt: u.joinedAt, phoneVerified: true, emailVerified: true, guarantor: { name: 'Adebayo Ogunleye', phone: `+23481${u.id.length}0000${String(u.joinedAt.length).padStart(3, '0')}`, relationship: 'Former employer', occupation: 'Trade association chairman', status: 'confirmed' as const, confirmedAt: u.joinedAt, check: 'verified' as const, reviewedAt: u.joinedAt, reviewedBy: 'Sleek Verification' } } : u));
+  return list.map((u) => (u.identity.faceMatch === 'passed' ? { ...u, activatedAt: u.joinedAt, phoneVerified: true, emailVerified: true, email: u.email ?? `${u.id.replace(/^[a-z]+_/, '')}@demo.sleek.ng`, guarantor: { name: 'Adebayo Ogunleye', phone: `+23481${u.id.length}0000${String(u.joinedAt.length).padStart(3, '0')}`, relationship: 'Former employer', occupation: 'Trade association chairman', status: 'confirmed' as const, confirmedAt: u.joinedAt, check: 'verified' as const, reviewedAt: u.joinedAt, reviewedBy: 'Sleek Verification' } } : u));
 }
 
 /** Demo stand-in for a guarantor's photo of their physical ID card (clearly marked as a sample). */

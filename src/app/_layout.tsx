@@ -9,7 +9,8 @@ import { NotificationBridge } from '../components/NotificationBridge';
 import { WelcomePermissions } from '../components/PermissionSheets';
 import { translate, type Lang } from '../i18n';
 import { useStore } from '../store';
-import { ThemeProvider, useTheme } from '../theme';
+import { WebNav } from '../components/WebNav';
+import { ThemeProvider, useTheme, useWide } from '../theme';
 
 // Web demo only: lets the preview's test scripts drive the store (e.g. to show a notification arriving).
 if (process.env.EXPO_PUBLIC_DEMO === '1' && typeof window !== 'undefined') (window as unknown as { __sleekStore?: typeof useStore }).__sleekStore = useStore;
@@ -17,6 +18,8 @@ if (process.env.EXPO_PUBLIC_DEMO === '1' && typeof window !== 'undefined') (wind
 function Shell() {
   const { c, isDark } = useTheme();
   const hydrated = useStore((s) => s.hydrated);
+  const signedIn = useStore((s) => !!s.session.role);
+  const wide = useWide();
   const tick = useStore((s) => s.tick);
   useNetworkWatcher();
 
@@ -42,6 +45,7 @@ function Shell() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      {wide && signedIn ? <WebNav /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'slide_from_right' }}>
         <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
         <Stack.Screen name="capture-video" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />

@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { FadeIn, PressScale, TradeThumb } from '../components/kit';
+import { FadeIn, Grid, PressScale, TradeThumb } from '../components/kit';
 import { KIND_LABEL, ProviderPhoto, providerName } from '../components/providers';
 import { Select, TRADE_LIST, type SelectOption } from '../components/Select';
 import { WorkStrip } from '../components/shop';
@@ -12,7 +12,7 @@ import { approvedTrades, listedProviders, matchesQuery } from '../domain/directo
 import { displayRating } from '../domain/trust';
 import type { Artisan } from '../domain/types';
 import { useStore } from '../store';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useTheme, useWide } from '../theme';
 import { naira } from '../utils/format';
 
 const PAGE = 12;
@@ -31,6 +31,7 @@ const KINDS: { k: Kind; label: string }[] = [
  */
 export default function AllArtisans() {
   const { c } = useTheme();
+  const wide = useWide();
   const params = useLocalSearchParams<{ categoryId?: string }>();
   const artisans = useStore((s) => s.artisans);
   const jobs = useStore((s) => s.jobs);
@@ -52,7 +53,7 @@ export default function AllArtisans() {
   const reset = () => setShown(PAGE);
 
   return (
-    <Screen title="All artisans" subtitle={`${listed.length} on Sleek`}>
+    <Screen title="All artisans" subtitle={`${listed.length} on Sleek`} width="page">
       {/* Search */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: radius.pill, paddingHorizontal: space.md, height: 48 }}>
         <Icon name="search-outline" size={18} color={c.textMuted} />
@@ -116,7 +117,11 @@ export default function AllArtisans() {
       </Txt>
 
       {list.length ? (
-        list.slice(0, shown).map((a, i) => <ArtisanTile key={a.id} a={a} trade={trade === 'all' ? undefined : trade} delay={Math.min(i, 6) * 40} />)
+        <Grid cols={wide ? 2 : 1} gap={wide ? space.md : 0}>
+          {list.slice(0, shown).map((a, i) => (
+            <ArtisanTile key={a.id} a={a} trade={trade === 'all' ? undefined : trade} delay={Math.min(i, 6) * 40} />
+          ))}
+        </Grid>
       ) : (
         <EmptyState icon="search-outline" title="No one matches yet" body="Try another trade or a shorter search." action="Clear filters" onAction={() => { setQ(''); setTrade('all'); setKind('all'); reset(); }} />
       )}

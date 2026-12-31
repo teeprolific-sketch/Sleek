@@ -4,7 +4,7 @@ import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { arrivalStage, codeTriesLeft, LATE_OPTIONS, maskPhone, NO_SHOW_APPEAL_DAYS, noShowReadyAt, runningLateProblem, validContact } from '../domain/arrival';
 import type { Artisan, FamilyMember, Job, MeetBy } from '../domain/types';
 import { useStore } from '../store';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useSheet, useTheme } from '../theme';
 import { day, naira, time } from '../utils/format';
 import { showMessage } from './domain';
 import { ProviderPhoto } from './providers';
@@ -71,6 +71,7 @@ export function MeetChooser({ value, onChange, family }: { value: MeetChoice; on
 /** Change who meets the artisan, after paying (until they arrive). */
 export function MeetSheet({ job, visible, onClose }: { job: Job; visible: boolean; onClose: () => void }) {
   const { c } = useTheme();
+  const sheet = useSheet();
   const setMeetPlan = useStore((s) => s.setMeetPlan);
   const family = useStore((s) => s.customers.find((x) => x.id === job.customerId)?.family);
   const [m, setM] = useState<MeetChoice>(meetFrom(job));
@@ -85,8 +86,8 @@ export function MeetSheet({ job, visible, onClose }: { job: Job; visible: boolea
   };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(5,18,45,0.55)', justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }}>
+      <Pressable onPress={onClose} accessibilityLabel="Close" style={[{ flex: 1, backgroundColor: 'rgba(5,18,45,0.55)' }, sheet.backdrop]}>
+        <Pressable onPress={() => undefined} style={[{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '92%' }, sheet.panel]}>
           <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xl, gap: space.md }} keyboardShouldPersistTaps="handled">
             <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.border }} />
             <MeetChooser value={m} onChange={setM} family={family} />

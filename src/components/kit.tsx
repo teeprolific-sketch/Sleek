@@ -296,3 +296,27 @@ export function Expandable({ children, count = 3, more = 'See more', less = 'Sho
     </View>
   );
 }
+
+/** Children laid out in rows of `cols` equal columns (the web app's wide grids). One column = a plain stack. */
+export function Grid({ cols, gap = space.md, children }: { cols: number; gap?: number; children: React.ReactNode }) {
+  const all = React.Children.toArray(children);
+  if (cols <= 1) return <View style={{ gap }}>{all}</View>;
+  const rows: React.ReactNode[][] = [];
+  for (let i = 0; i < all.length; i += cols) rows.push(all.slice(i, i + cols));
+  return (
+    <View style={{ gap }}>
+      {rows.map((row, r) => (
+        <View key={r} style={{ flexDirection: 'row', gap, alignItems: 'stretch' }}>
+          {row.map((ch, k) => (
+            <View key={k} style={{ flex: 1, minWidth: 0 }}>
+              {ch}
+            </View>
+          ))}
+          {Array.from({ length: cols - row.length }, (_, k) => (
+            <View key={`f${k}`} style={{ flex: 1 }} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}

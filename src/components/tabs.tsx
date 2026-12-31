@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router/tabs';
 import React from 'react';
-import { useTheme } from '../theme';
+import { useTheme, useWide } from '../theme';
 import { Icon } from './ui';
 
 export interface TabDef {
@@ -13,8 +13,11 @@ export interface TabDef {
 /** Shared bottom tab bar, themed for light & dark. */
 export function ThemedTabs({ tabs }: { tabs: TabDef[] }) {
   const { c } = useTheme();
+  const wide = useWide();
   return (
     <Tabs
+      // The web app's wide layout uses the top navigation bar (WebNav) instead.
+      tabBar={wide ? () => null : undefined}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.primary,

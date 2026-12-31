@@ -3,7 +3,7 @@ import { FlatList, Modal, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CATEGORIES } from '../data/categories';
 import { CITY_NAMES, areasIn, citiesIn, cityInfo, STATES, stateLabel, stateOf } from '../data/locations';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useSheet, useTheme } from '../theme';
 import { Icon, Txt } from './ui';
 
 export interface SelectOption<T extends string = string> {
@@ -40,6 +40,7 @@ const norm = <T extends string>(o: SelectOption<T> | T): SelectOption<T> => (typ
 /** The one way to pick something in Sleek: a dropdown that opens a searchable list. */
 export function Select<T extends string>(props: SingleProps<T> | MultiProps<T>) {
   const { c } = useTheme();
+  const sheet = useSheet();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [custom, setCustom] = useState('');
@@ -112,8 +113,8 @@ export function Select<T extends string>(props: SingleProps<T> | MultiProps<T>) 
       ) : null}
 
       <Modal visible={open} animationType="slide" onRequestClose={close} transparent>
-        <View style={{ flex: 1, backgroundColor: 'rgba(4,20,52,0.45)', justifyContent: 'flex-end' }}>
-          <SafeAreaView edges={['bottom']} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '88%', minHeight: '45%' }}>
+        <View style={[{ flex: 1, backgroundColor: 'rgba(4,20,52,0.45)' }, sheet.backdrop]}>
+          <SafeAreaView edges={['bottom']} style={[{ backgroundColor: c.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: '88%', minHeight: '45%' }, sheet.panel]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', padding: space.lg, paddingBottom: space.sm }}>
               <Txt v="h3" style={{ flex: 1 }}>
                 {props.title ?? props.label ?? 'Choose'}

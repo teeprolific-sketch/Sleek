@@ -7,7 +7,7 @@ import { jobTimeline } from '../domain/timeline';
 import type { Job } from '../domain/types';
 import { useT, type TKey } from '../i18n';
 import { useStore } from '../store';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useSheet, useTheme } from '../theme';
 import { day, time, windowLabel } from '../utils/format';
 import { confirmAction, showMessage } from './domain';
 import { Button, Field, Icon, ListItem, Row, Txt } from './ui';
@@ -105,6 +105,7 @@ export function SafetyButton({ job, compact }: { job?: Job; compact?: boolean })
 
 export function SafetySheet({ visible, onClose, job }: { visible: boolean; onClose: () => void; job?: Job }) {
   const { c } = useTheme();
+  const sheet = useSheet();
   const t = useT();
   const raise = useStore((s) => s.raiseSafetyAlert);
   const me = useStore((s) => s.customers.find((x) => x.id === s.session.userId) ?? s.artisans.find((x) => x.id === s.session.userId));
@@ -138,8 +139,8 @@ export function SafetySheet({ visible, onClose, job }: { visible: boolean; onClo
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: c.overlay, justifyContent: 'flex-end' }}>
-        <SafeAreaView edges={['bottom']} style={{ backgroundColor: c.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg }}>
+      <View style={[{ flex: 1, backgroundColor: c.overlay }, sheet.backdrop]}>
+        <SafeAreaView edges={['bottom']} style={[{ backgroundColor: c.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg }, sheet.panel]}>
           <Row style={{ justifyContent: 'space-between', marginBottom: space.sm }}>
             <Row gap={6}>
               <Icon name="shield" color="#DC2626" />

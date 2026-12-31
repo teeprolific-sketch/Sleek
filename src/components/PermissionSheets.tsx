@@ -4,7 +4,7 @@ import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { locationPermission, notificationPermission, type PermState, requestLocation, requestNotifications } from '../services/permissions';
 import { useStore } from '../store';
-import { radius, space, useTheme } from '../theme';
+import { radius, space, useSheet, useTheme } from '../theme';
 import { Gradient } from './kit';
 import { LogoMark } from './Logo';
 import { Button, Icon, Txt } from './ui';
@@ -58,6 +58,7 @@ function PermRow({ icon, title, body, state, onAllow, busy }: { icon: string; ti
  */
 export function WelcomePermissions() {
   const { c } = useTheme();
+  const sheet = useSheet();
   const pathname = usePathname();
   const session = useStore((s) => s.session);
   const welcomed = useStore((s) => s.settings.welcomed);
@@ -99,8 +100,8 @@ export function WelcomePermissions() {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={done}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,10,20,0.55)' }}>
-        <SafeAreaView edges={['bottom']} style={{ backgroundColor: c.card, borderTopLeftRadius: radius.xxl, borderTopRightRadius: radius.xxl, overflow: 'hidden' }}>
+      <View style={[{ flex: 1, backgroundColor: 'rgba(6,10,20,0.55)' }, sheet.backdrop]}>
+        <SafeAreaView edges={['bottom']} style={[{ backgroundColor: c.card, borderTopLeftRadius: radius.xxl, borderTopRightRadius: radius.xxl, overflow: 'hidden' }, sheet.panel]}>
           <View style={{ height: 148, justifyContent: 'flex-end', padding: space.lg, overflow: 'hidden' }}>
             <Gradient colors={['#111827', INK, '#0B2A55']} angle={160} />
             <View style={{ position: 'absolute', right: -30, top: -40, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(14,165,233,0.16)' }} />

@@ -59,7 +59,7 @@ export const MOMENTS: Moment[] = [
   { id: 'moved', title: 'Just moved in?', photo: 'moment.moved', icon: 'home-outline', tint: 'gold', packageId: 'moving_in' },
   { id: 'carpenter', title: 'You need a carpenter', photo: 'svc.carpenter', icon: 'hammer-outline', tint: 'gold', categoryId: 'carpenter' },
   { id: 'nepa', title: 'Light gone again?', photo: 'svc.generator', icon: 'flash-outline', tint: 'coral', categoryId: 'generator_tech' },
-  { id: 'owambe', title: 'Oblee this weekend?', photo: 'moment.owambe', icon: 'sparkles-outline', tint: 'rose', packageId: 'owambe' },
+  { id: 'owambe', title: 'Oblee this weekend?', photo: 'moment.oblee', icon: 'sparkles-outline', tint: 'rose', packageId: 'owambe' },
   { id: 'car', title: 'Car acting up?', photo: 'svc.mechanic', icon: 'car-outline', tint: 'deep', categoryId: 'mechanic' },
 ];
 
@@ -87,7 +87,7 @@ export const HERO_SLIDES: Slide[] = [
   { id: 'v_grace', kind: 'video', title: 'Grace’s deep clean', subtitle: 'Cleaner · Port Harcourt · 4.7★', photo: 'svc.cleaning', icon: 'sparkles-outline', tint: 'teal', to: '/artisan/art_grace' },
   { id: 'm_event', kind: 'photo', title: 'Planning an event?', subtitle: 'Stage, sound, décor and logistics in one booking', photo: 'moment.event_setup', icon: 'easel-outline', tint: 'deep', badge: 'PACKAGE', to: '/package/event_setup' },
   { id: 'm_food', kind: 'photo', title: 'Cooking for a crowd?', subtitle: 'Chef, culinary team and all the kitchen kit', photo: 'moment.event_food', icon: 'restaurant-outline', tint: 'gold', badge: 'PACKAGE', to: '/package/event_food' },
-  { id: 'm_owambe', kind: 'photo', title: 'Oblee this weekend?', subtitle: 'Glam, gele, DJ and small chops', photo: 'moment.owambe', icon: 'sparkles-outline', tint: 'rose', badge: 'PACKAGE', to: '/package/owambe' },
+  { id: 'm_owambe', kind: 'photo', title: 'Oblee this weekend?', subtitle: 'Glam, gele, DJ and small chops', photo: 'moment.oblee', icon: 'sparkles-outline', tint: 'rose', badge: 'PACKAGE', to: '/package/owambe' },
   { id: 'v_swift', kind: 'video', title: 'SwiftMove Crew on a move', subtitle: 'Team of 5 · Ikeja, Lagos · 4.8★', photo: 'svc.movers', icon: 'cube-outline', tint: 'gold', to: '/artisan/art_swiftmove' },
 ];
 

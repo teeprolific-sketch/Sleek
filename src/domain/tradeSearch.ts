@@ -4,6 +4,7 @@
  * description, with rarer words counting more (so "TV" beats "repair").
  * Runs offline on the phone; used by search, All services and Go Live.
  */
+import { TRADE_FAMILIES } from '../data/tradeFamilies';
 import { CATEGORIES } from '../data/categories';
 import { tradeInfo } from '../data/tradeInfo';
 
@@ -114,10 +115,11 @@ export function bestTrade(query: string): string | undefined {
 }
 
 /**
- * Trades close to one an artisan does ("Can you also do these?"): shared words
- * in the name, keywords and description (rarer words count more), plus a nudge
- * for the same group. House Cleaning → office cleaning, deep cleaning…; Rodent
- * Control → bed bug treatment, fumigation…. Best first.
+ * The closest trades to one someone already does, for "Can you also do these?".
+ * Hand-picked families come first (rodent control → fumigation, bed bugs,
+ * termites), ranked by how many families they share and how alike the trades
+ * read. A trade in no family gets only strong word matches from its own group.
+ * Never padded with loose fits: some trades get fewer than `limit`.
  */
 export function relatedTrades(categoryId: string, limit = 15): string[] {
   const { entries, idf } = index();
@@ -130,23 +132,36 @@ export function relatedTrades(categoryId: string, limit = 15): string[] {
   add(src.desc, 1);
   add(src.keys, 2);
   add(src.name, 3);
-  const scored = entries
-    .filter((e) => e.id !== categoryId)
-    .map((e) => {
-      let score = 0;
-      for (const [w, weight] of mine) {
-        const theirs = e.name.has(w) ? 3 : e.keys.has(w) ? 2 : e.desc.has(w) ? 1 : 0;
-        // Rare shared words ("rodent", "drain") matter far more than common ones.
-        if (theirs) score += Math.min(weight, theirs) * (idf.get(w) ?? 1) ** 2;
-      }
-      return { id: e.id, score, same: groupOf(e.id) === group };
-    });
-  const top = Math.max(0, ...scored.map((x) => x.score));
-  // 1. Strong matches from any group (same group first on a tie).
-  const strong = scored.filter((x) => x.score > 0 && x.score >= top * 0.25).sort((a, b) => b.score * (b.same ? 1.5 : 1) - a.score * (a.same ? 1.5 : 1));
-  // 2. Then the closest trades in the same group.
-  const fill = scored.filter((x) => x.same && !strong.includes(x)).sort((a, b) => b.score - a.score);
-  return [...strong, ...fill].slice(0, limit).map((x) => x.id);
+  const words = new Map<string, number>();
+  for (const e of entries) {
+    if (e.id === categoryId) continue;
+    let score = 0;
+    for (const [w, weight] of mine) {
+      const theirs = e.name.has(w) ? 3 : e.keys.has(w) ? 2 : e.desc.has(w) ? 1 : 0;
+      // Rare shared words ("rodent", "drain") matter far more than common ones.
+      if (theirs) score += Math.min(weight, theirs) * (idf.get(w) ?? 1) ** 2;
+    }
+    words.set(e.id, score);
+  }
+  const top = Math.max(0, ...words.values()) || 1;
+  const family = new Map<string, number>();
+  for (const f of TRADE_FAMILIES) {
+    if (!f.includes(categoryId)) continue;
+    // Its own family (where it is listed first) counts most.
+    const w = f[0] === categoryId ? 3 : 1;
+    for (const id of f) if (id !== categoryId && CATEGORIES.some((c) => c.id === id)) family.set(id, (family.get(id) ?? 0) + w);
+  }
+  if (family.size)
+    return [...family.entries()]
+      .map(([id, f]) => ({ id, score: f + (words.get(id) ?? 0) / top }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((x) => x.id);
+  return [...words.entries()]
+    .filter(([id, sc]) => groupOf(id) === group && sc > 0 && sc >= top * 0.35)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([id]) => id);
 }
 
 /** Words too general to say two trades are alike. */

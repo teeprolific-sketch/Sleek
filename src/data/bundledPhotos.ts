@@ -133,6 +133,7 @@ export const BUNDLED_PHOTOS: Record<string, number> = {
   'photo-1532622785990-d2c36a76f5a6': require('../../assets/photos/photo-1532622785990-d2c36a76f5a6.jpg'),
   'photo-1532938911079-1b06ac7ceec7': require('../../assets/photos/photo-1532938911079-1b06ac7ceec7.jpg'),
   'photo-1533750349088-cd871a92f312': require('../../assets/photos/photo-1533750349088-cd871a92f312.jpg'),
+  'photo-1534789266363-adfa086f3f63': require('../../assets/photos/photo-1534789266363-adfa086f3f63.jpg'),
   'photo-1535525153412-5a42439a210d': require('../../assets/photos/photo-1535525153412-5a42439a210d.jpg'),
   'photo-1538108149393-fbbd81895907': require('../../assets/photos/photo-1538108149393-fbbd81895907.jpg'),
   'photo-1540339832862-474599807836': require('../../assets/photos/photo-1540339832862-474599807836.jpg'),
@@ -341,4 +342,5 @@ export const BUNDLED_PHOTOS: Record<string, number> = {
   'photo-1632759145351-1d592919f522': require('../../assets/photos/photo-1632759145351-1d592919f522.jpg'),
   'photo-1635070041078-e363dbe005cb': require('../../assets/photos/photo-1635070041078-e363dbe005cb.jpg'),
   'photo-1666214280391-8ff5bd3c0bf0': require('../../assets/photos/photo-1666214280391-8ff5bd3c0bf0.jpg'),
+  'photo-1789589724989-700a09d0d08c': require('../../assets/photos/photo-1789589724989-700a09d0d08c.jpg'),
 };

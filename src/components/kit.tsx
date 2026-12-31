@@ -5,7 +5,7 @@
  */
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { category } from '../data/categories';
 import { tradePhotoKey } from '../data/photos';
@@ -97,14 +97,21 @@ export function Pulse({ children, style }: { children?: React.ReactNode; style?:
 }
 
 /** A photo by key from data/photos, falling back to a tinted brand gradient with an icon. */
-export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number }) {
+/**
+ * A photo by key. `focus` (web) keeps a part of the photo in view when it is cropped,
+ * e.g. '30% 30%' keeps a face on the left; phones crop from the centre.
+ */
+export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w, focus }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number; focus?: string }) {
   const { c } = useTheme();
   const src = photoSource(k, w);
   const [failed, setFailed] = useState(false);
   const t = c.tints[tint];
+  const webUri = Platform.OS === 'web' && focus && src && typeof src === 'object' && 'uri' in src ? (src as { uri?: string }).uri : undefined;
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: t.bg }, style]}>
-      {src && !failed ? (
+      {webUri && !failed ? (
+        React.createElement('img', { src: webUri, alt: '', onError: () => setFailed(true), style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: focus } })
+      ) : src && !failed ? (
         <Image source={src} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
       ) : (
         <>

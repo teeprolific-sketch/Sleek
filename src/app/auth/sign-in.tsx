@@ -221,7 +221,7 @@ export default function SignIn() {
     return (
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
         <View style={{ flex: 1.15, margin: space.lg, borderRadius: 28, overflow: 'hidden' }}>
-          <Photo k="onb.artisan" icon="construct-outline" tint="sky" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Photo k="onb.artisan" icon="construct-outline" tint="sky" focus="32% 30%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           <Gradient colors={['rgba(5,18,45,0.15)', 'rgba(8,30,72,0.88)']} angle={180} stops={[0.25, 1]} />
           <View style={{ position: 'absolute', top: 24, left: 24, right: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 }}>
@@ -264,8 +264,8 @@ export default function SignIn() {
     <Screen back={false}>
       {stage === 'choose' ? (
         <FadeIn>
-          <View style={{ height: 190, borderRadius: radius.xl, overflow: 'hidden', marginBottom: space.lg }}>
-            <Photo k="onb.artisan" icon="construct-outline" tint="sky" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ height: 220, borderRadius: radius.xl, overflow: 'hidden', marginBottom: space.lg }}>
+            <Photo k="onb.artisan" icon="construct-outline" tint="sky" focus="35% 30%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
             <Gradient colors={['rgba(5,18,45,0)', 'rgba(11,61,145,0.85)']} angle={180} stops={[0.3, 1]} />
             <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 }}>
               <Logo height={20} />

@@ -3,7 +3,8 @@ import { WhyRule } from '../../components/WhyRule';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Select } from '../../components/Select';
-import { Banner, Button, Card, Field, Icon, ListItem, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { Banner, Button, Card, Chip, Field, Icon, ListItem, Pill, Row, Screen, Section, Steps, Txt } from '../../components/ui';
+import { relatedToAll } from '../../domain/tradeSearch';
 import { guarantorStage, hoursLeft, linkExpired } from '../../domain/guarantor';
 import { idSummary } from '../../domain/idDocuments';
 import type { Guarantor } from '../../domain/types';
@@ -85,7 +86,7 @@ export default function VerifyHub() {
             tone={gate.left === 0 ? 'warning' : 'primary'}
             icon={gate.left === 0 ? 'lock-closed-outline' : 'rocket-outline'}
             title={gate.left === 0 ? 'Next: your ID check' : 'You can take your first job'}
-            body={gate.left === 0 ? `Finish these to take more jobs or list on Sleek Services, and to get the Sleek Verified badge: ${todoList(gate.todo)}.` : `Or make your first listing on Sleek Services. After that: ${todoList(gate.todo)}.`}
+            body={gate.left === 0 ? `Finish these to take more jobs or list on Sleek Services, and to get the Sleek Verified badge: ${todoList(gate.todo)}.` : `After that: ${todoList(gate.todo)}. Listing on Sleek Services needs your ID first.`}
           />
         </View>
       ) : null}
@@ -176,6 +177,7 @@ export default function VerifyHub() {
             <Txt muted>No trades yet. Choose your first below.</Txt>
           </Card>
         )}
+        {skills.length ? <AlsoDo have={skills.map((k) => k.categoryId)} minor={minor} workerId={workerId} /> : null}
         <View style={{ marginTop: space.sm }}>
           {minor ? <Banner tone="info" icon="information-circle-outline" body="You’re under 18, so high-risk trades (for example electrical, gas, roofing, security and driving) aren’t available yet. You can work between 7am and 7pm." /> : null}
           <Select label="Add a trade" placeholder={`Choose a trade (${tradeOptions.length - 1} available)`} title="Choose a trade" options={tradeOptions} value="" searchable onChange={addTrade} />
@@ -247,6 +249,44 @@ export default function VerifyHub() {
         <Banner tone="primary" icon="lock-closed" body="Your ID, ID photo and face data are encrypted, sent only to our licensed verification partner and the Sleek team, and never shown to customers. Sleek keeps only the results." />
       </View>
     </Screen>
+  );
+}
+
+/**
+ * "Can you also do these?": the closest trades to the ones they chose (cleaning → office
+ * cleaning, move-out cleaning…). They tick only what they really do; each one then needs
+ * its own proof-of-work video, face matching their live face check.
+ */
+function AlsoDo({ have, minor, workerId }: { have: string[]; minor: boolean; workerId?: string }) {
+  const { c } = useTheme();
+  const chooseTrades = useStore((s) => s.chooseTrades);
+  const [picked, setPicked] = useState<string[]>([]);
+  const options = useMemo(() => relatedToAll(have, 15).filter((id) => !(minor && category(id).risk === 'high')), [have, minor]);
+  if (!options.length) return null;
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 10 ? p : [...p, id]));
+  const add = () => {
+    const r = chooseTrades(picked, workerId);
+    if (!r.ok) return showMessage('Not added', r.error);
+    setPicked([]);
+  };
+  return (
+    <Card style={{ marginTop: space.sm }}>
+      <Row gap={8}>
+        <Icon name="git-branch-outline" size={18} color={c.primary} />
+        <Txt v="bodyStrong" style={{ flex: 1 }}>
+          Can {workerId ? 'they' : 'you'} also do these?
+        </Txt>
+      </Row>
+      <Txt v="small" muted style={{ marginTop: 4 }}>
+        Close to what {workerId ? 'they do' : 'you do'}. Tick only the ones {workerId ? 'they' : 'you'} really do: each needs its own video, face showing.
+      </Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.md }}>
+        {options.map((id) => (
+          <Chip key={id} label={category(id).name} icon={picked.includes(id) ? 'checkmark' : undefined} selected={picked.includes(id)} onPress={() => toggle(id)} />
+        ))}
+      </View>
+      {picked.length ? <Button style={{ marginTop: space.md }} icon="add" title={`Add ${picked.length} trade${picked.length === 1 ? '' : 's'}`} onPress={add} /> : null}
+    </Card>
   );
 }
 
@@ -325,7 +365,7 @@ function Checklist({ steps, active, kind, blockers }: { steps: Step[]; active: b
             const rest = blockers.filter((b) => b !== 'Finish verification');
             showMessage(
               kind === 'seller' ? 'Your store is open' : 'Your account is open',
-              !rest.length ? 'Every check passed. We’ve emailed you a confirmation.' : kind === 'artisan' ? 'Go online to take your first job, or make your first listing. After that, your ID check and the rest. We’ll remind you.' : `You can set everything up now. You can ${work} once the Sleek team has approved: ${rest.join('; ').toLowerCase()}.`,
+              !rest.length ? 'Every check passed. We’ve emailed you a confirmation.' : kind === 'artisan' ? 'Go online to take your first job. After that, your ID check and the rest. We’ll remind you.' : `You can set everything up now. You can ${work} once the Sleek team has approved: ${rest.join('; ').toLowerCase()}.`,
             );
             router.replace(kind === 'artisan' ? '/dashboard' : kind === 'seller' ? '/seller' : '/rider');
           }}

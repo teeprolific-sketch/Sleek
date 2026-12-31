@@ -2,6 +2,7 @@ import { Redirect, router } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { showMessage } from '../../components/domain';
+import { idChecked } from '../../domain/starter';
 import { Banner, Button, Card, EmptyState, Field, Icon, IconButton, KeyValue, Pill, Row, Screen, Segmented, Stat, Txt } from '../../components/ui';
 import { useMyShop, useStore, useUnreadCount } from '../../store';
 import { FadeIn, GradientCard } from '../../components/kit';
@@ -69,6 +70,8 @@ export default function SellerHome() {
     );
   }
   if (!me.activatedAt) return <Redirect href="/verify" />;
+  // Listing needs the owner's ID (one check per person, shared with their shop).
+  const idOk = idChecked(me.identity);
 
   const mineTotal = (o: (typeof orders)[number]) => o.lines.reduce((sum, l) => {
     const p = products.find((x) => x.id === l.itemId);
@@ -90,7 +93,8 @@ export default function SellerHome() {
       }
     >
       {me.suspended ? <Banner tone="danger" icon="ban-outline" title="Store suspended" body={me.suspendedReason ?? 'Contact Sleek Support.'} action="Get help" onAction={() => router.push('/support')} /> : null}
-      {!me.storeLive && !me.suspended ? <Banner tone="warning" icon="id-card-outline" title="Verify to open your store" body="NIN and face check, about 3 minutes. Your store goes live the moment it passes." action="Start verification" onAction={() => router.push('/verify')} /> : null}
+      {!me.storeLive && !me.suspended ? <Banner tone="warning" icon="id-card-outline" title="Verify to open your store" body="Face check, then your ID, about 3 minutes. Your store goes live the moment it passes." action="Start verification" onAction={() => router.push('/verify')} /> : null}
+      {me.storeLive && !idOk && !me.suspended ? <Banner tone="primary" icon="id-card-outline" title="Verify your ID to list" body="Everyone listing on Sleek Services verifies their ID once. It’s matched to your face check and then counts everywhere on Sleek." action="Verify my ID" onAction={() => router.push('/verify/nin')} /> : null}
 
       <Row gap={space.sm} style={{ marginTop: space.md }}>
         <View style={{ flex: 1 }}>
@@ -170,7 +174,7 @@ export default function SellerHome() {
         </View>
       ) : (
         <View style={{ marginTop: space.md, gap: space.sm }}>
-          <Button icon="add" title="Add a product or rental" disabled={!me.storeLive || me.suspended} onPress={() => router.push('/seller/new-product')} />
+          <Button icon="add" title="Add a product or rental" disabled={!me.storeLive || !idOk || me.suspended} onPress={() => router.push('/seller/new-product')} />
           {products.map((p) => (
             <Card key={p.id}>
               <Row gap={space.md}>

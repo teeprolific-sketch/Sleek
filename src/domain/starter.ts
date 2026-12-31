@@ -11,12 +11,19 @@ import type { Artisan, Customer, IdentityVerification, Job, JobStatus } from './
  * Artisans, teams and agencies: the face check, the trades they offer and
  * proof of work approved by the Sleek team (a video or live recording with
  * their face showing) open the account. Then they can do ONE transaction: a
- * first job, or a first listing on Sleek Services. Before anything new, they
+ * first job, or a first listing on Sleek Services (listing always needs the
+ * ID, see LIST_NEEDS_ID). Before anything new, they
  * must finish the rest: their ID (matched to their face), their guarantor and,
  * for teams and agencies, the team or CAC details. Sleek reminds them. The
  * Sleek Verified badge shows only once that's all done.
  */
 export const STARTER_TRANSACTIONS = 1;
+
+/** ID checked and matched to the live face check. One check per person: it counts everywhere on Sleek. */
+export const idChecked = (i?: Pick<IdentityVerification, 'nin' | 'faceMatch'>) => i?.nin === 'passed' && i?.faceMatch === 'passed';
+
+/** Listing on Sleek Services always needs the ID (riders and sellers too). */
+export const LIST_NEEDS_ID = 'Verify your ID to list on Sleek Services. It’s matched to your face check, takes about 3 minutes, and then counts everywhere on Sleek.';
 
 
 /** A job counts as a transaction once the price is agreed (cancelled and declined jobs don't count). */
@@ -105,7 +112,7 @@ export function starterMessage(gate: ProGate): string {
   const list = todoList(gate.todo);
   if (gate.verified) return '';
   if (gate.left === 0) return `You’ve done your first transaction on Sleek. To do more, finish: ${list}.`;
-  return `You can take your first job or make your first listing now. After that, finish: ${list}.`;
+  return `You can take your first job now. After that, finish: ${list}.`;
 }
 
 export const PRO_LOCKED = (todo: string[]) => `You’ve done your first transaction on Sleek. Finish your verification to do more: ${todoList(todo)}.`;

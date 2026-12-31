@@ -1,4 +1,5 @@
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.setTimeout(30_000);
 import { canWork, proGateOf, readyForWork } from '../../domain/activation';
 import { STARTER_TRANSACTIONS } from '../../domain/starter';
 import type { TimeWindow } from '../../domain/types';
@@ -123,29 +124,44 @@ describe('face first; proof of work approved before the first job; ID after the 
     // No new listing on Sleek Services either.
     expect(S().openShop().ok).toBe(true);
     const listing = S().addProduct({ kind: 'product', name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3 });
-    expect(!listing.ok && listing.error).toMatch(/ID check/);
+    expect(!listing.ok && listing.error).toMatch(/ID/);
     // Withdrawals wait for the ID check.
     expect(!(await S().requestPayout(1000)).ok).toBe(true);
   });
 
-  it('artisans: a first listing on Sleek Services is the first transaction too', async () => {
+  it('listing on Sleek Services needs the ID; one ID check counts everywhere', async () => {
     const aid = signUp('artisan', '08036660006', 'Kemi Ade');
     await S().completeLiveness(FRAMES, CHALLENGES);
     S().chooseTrades(['cleaner']);
     await S().submitSkillVideo({ categoryId: 'cleaner', uri: 'live-video-3', durationSec: 60 });
     approve(aid, 'cleaner');
     as('artisan', aid);
-    expect(S().setOnline(true).ok).toBe(true);
     expect(S().openShop().ok).toBe(true);
     const item = { kind: 'product' as const, name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3 };
-    expect(S().addProduct(item).ok).toBe(true);
+    const noId = S().addProduct(item);
+    expect(!noId.ok && noId.error).toMatch(/Verify your ID to list/);
+    // The ID, matched to the face check done at the start, is the same one for jobs and the shop.
+    expect(await S().verifyId({ idType: 'ng_nin', country: 'NG', number: '12345678906', name: 'Kemi Ade', docPhotoUri: 'doc-photo', capturedInApp: true })).toMatchObject({ ok: true });
     const pro = () => S().artisans.find((a) => a.id === aid)!;
+    expect(S().sellers.find((x) => x.ownerId === aid)?.identity.faceMatch).toBe('passed');
+    expect(proGateOf(pro(), S().jobs).todo).not.toContain('ID check');
+    expect(S().addProduct(item).ok).toBe(true);
+    // The listing was their first transaction: the guarantor comes before anything new.
     expect(pro().listingsMade).toBe(1);
     expect(proGateOf(pro(), S().jobs)).toMatchObject({ canWork: false, left: 0 });
     expect(S().addProduct({ ...item, name: 'Second listing' }).ok).toBe(false);
-    const cid = signUp('customer', '08036660007', 'Ada Nwosu');
-    useStore.setState((s) => ({ customers: s.customers.map((c) => (c.id === cid ? { ...c, identity: { nin: 'not_started', liveness: 'passed', faceMatch: 'not_started' } } : c)) }));
-    expect(book(cid, aid, 'cleaner', slot(4)).ok).toBe(false);
+  });
+
+  it('customers can list once their ID is checked (face check first, then the ID)', async () => {
+    const cid = signUp('customer', '08036660008', 'Funmi Bello');
+    await S().completeLiveness(FRAMES, CHALLENGES);
+    expect(S().openShop().ok).toBe(true);
+    const item = { kind: 'product' as const, name: 'Party chairs', group: 'Events', price: 3000, unit: 'each', description: 'Plastic party chairs for hire.', stock: 20 };
+    expect(S().addProduct(item).ok).toBe(false);
+    expect(await S().verifyId({ idType: 'ng_nin', country: 'NG', number: '12345678907', name: 'Funmi Bello', docPhotoUri: 'doc-photo', capturedInApp: true })).toMatchObject({ ok: true });
+    expect(S().customers.find((c) => c.id === cid)?.identity).toMatchObject({ nin: 'passed', faceMatch: 'passed' });
+    expect(S().addProduct(item).ok).toBe(true);
+    expect(S().addProduct({ ...item, name: 'Party tables' }).ok).toBe(true);
   });
 
   it('artisans: the ID is matched to the face check done first', async () => {

@@ -22,8 +22,12 @@ export default function IdStep() {
     const r = await verifyId({ ...form, capturedInApp: true }, workerId);
     setLoading(false);
     if (!r.ok) return setError(r.error);
-    // Artisans did the face check first: their ID was just matched to it, so go back to the checklist.
+    // Everyone did the face check first: the ID was just matched to it.
     const st = useStore.getState();
+    if (who?.kind === 'customer') {
+      const ci = st.customers.find((x) => x.id === st.session.userId)?.identity;
+      return router.replace(ci?.faceMatch === 'passed' ? '/seller' : '/verify-customer');
+    }
     const a = st.artisans.find((x) => x.id === st.session.userId);
     const ident = workerId ? a?.workers.find((w) => w.id === workerId)?.identity : a?.identity;
     router.replace({ pathname: ident?.faceMatch === 'passed' ? '/verify' : '/verify/liveness', params: workerId ? { workerId } : {} });

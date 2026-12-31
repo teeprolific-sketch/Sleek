@@ -112,7 +112,7 @@ export default function ArtisanDashboard() {
             tone={gate.canWork ? 'primary' : 'warning'}
             icon={gate.canWork ? 'rocket-outline' : 'finger-print-outline'}
             title={me.identity.liveness !== 'passed' ? 'Do your face check to start' : gate.canWork ? 'You can take your first job' : gate.jobsTaken > 0 ? 'Do your ID check to keep working' : 'Proof of work first'}
-            body={me.identity.liveness !== 'passed' ? 'About a minute. Then a video of you at work, face showing.' : gate.canWork ? `Or make your first listing. After that: ${todoList(gate.todo)}.` : gate.jobsTaken > 0 ? `To take more jobs or list on Sleek Services: ${todoList(gate.todo)}.` : `Before your first job: ${todoList(gate.todo)}.`}
+            body={me.identity.liveness !== 'passed' ? 'About a minute. Then a video of you at work, face showing.' : gate.canWork ? `After that: ${todoList(gate.todo)}.` : gate.jobsTaken > 0 ? `To take more jobs or list on Sleek Services: ${todoList(gate.todo)}.` : `Before your first job: ${todoList(gate.todo)}.`}
             action="Continue verification"
             onAction={() => router.push('/verify')}
           />

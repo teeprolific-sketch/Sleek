@@ -9,7 +9,7 @@ import { stateOf } from '../data/locations';
 import { checkGuarantorSubmission, linkExpiresAt, pickQuestion } from '../domain/guarantor';
 import { checkDocPhoto, cleanIdNumber, idSummary, idType as idTypeInfo, validateIdNumber, type IdTypeId } from '../domain/idDocuments';
 import { canWork, proGateOf, readyForWork, workBlockers } from '../domain/activation';
-import { CUSTOMER_FACE_CHECK, customerNeedsFaceCheck, faceChecked, PRO_LOCKED, PRO_NOT_TAKING, STARTER_REMIND_HOURS, STARTER_TRANSACTIONS, starterMessage, todoList } from '../domain/starter';
+import { CUSTOMER_FACE_CHECK, customerNeedsFaceCheck, faceChecked, idChecked, LIST_NEEDS_ID, proTransactions, PRO_LOCKED, PRO_NOT_TAKING, STARTER_REMIND_HOURS, STARTER_TRANSACTIONS, starterMessage, todoList } from '../domain/starter';
 import { reviewDueAt } from '../domain/verification';
 import type { Lang } from '../i18n';
 import { supportAgent, supportCopy } from '../i18n/support';
@@ -908,10 +908,12 @@ export const useStore = create<State>()(
           sendEmail(owner.email, 'Action needed: your guarantor', `Hi ${owner.name.split(' ')[0]}, the Sleek team could not accept ${owner.guarantor?.name}'s live check. Reason: ${note}. Open Verification in the app to send a new link or choose another guarantor.`, id);
         }
       };
-      /** Identity of whoever is verifying: the artisan, one of their workers, or a seller. */
-      const identityOwner = (workerId?: ID): { kind: 'artisan' | 'worker' | 'seller' | 'rider'; name: string; identity: IdentityVerification; email?: string } | null => {
+      /** Identity of whoever is verifying: the artisan, one of their workers, a seller, a rider, or a customer listing on Sleek Services. */
+      const identityOwner = (workerId?: ID): { kind: 'artisan' | 'worker' | 'seller' | 'rider' | 'customer'; name: string; identity: IdentityVerification; email?: string } | null => {
         const id = me().userId;
         if (!id) return null;
+        const cu = get().customers.find((x) => x.id === id);
+        if (cu) return { kind: 'customer', name: cu.name, identity: cu.identity ?? emptyIdentity(), email: cu.email };
         const cr = courierById(id);
         if (cr) return { kind: 'rider', name: cr.name, identity: cr.identity, email: cr.email };
         const sel = sellerById(id);
@@ -929,6 +931,7 @@ export const useStore = create<State>()(
         const id = me().userId!;
         if (owner.kind === 'rider') return notify(id, 'Identity verified', 'Next: your guarantor and vehicle details.', '/verify', 'verification');
         if (owner.kind === 'seller') return notify(id, 'Identity verified', 'Next: your guarantor and business registration.', '/verify', 'verification');
+        if (owner.kind === 'customer') return notify(id, 'ID verified', 'Your ID matches your face. You can list on Sleek Services now, and you won’t need to verify it again.', '/seller', 'verification');
         notify(id, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'Your ID matches your face. Next: your guarantor and proof of your skills, if they’re not done yet.', '/verify', 'verification');
         if (!workerId) sendEmail(owner.email, 'Identity verified', `Hi ${owner.name.split(' ')[0]}, your ID matches your live face check. If they’re not done yet, finish your guarantor and the proof of your skills to get the Sleek Verified badge.`, id);
       };
@@ -951,13 +954,19 @@ export const useStore = create<State>()(
         const id = me().userId!;
         if (sellerById(id)) return set((s) => ({ sellers: s.sellers.map((x) => (x.id === id ? { ...x, identity: fn(x.identity) } : x)) }));
         if (courierById(id)) return patchCourier(id, (x) => ({ identity: fn(x.identity) }));
-        if (workerId) patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: fn(w.identity) } : w)) }));
+        if (get().customers.some((x) => x.id === id)) set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, identity: fn(x.identity ?? emptyIdentity()) } : x)) }));
+        else if (workerId) return patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: fn(w.identity) } : w)) }));
         else patchArtisan(id, (a) => ({ identity: fn(a.identity) }));
+        // One ID per person: the shop on their profile always carries the same identity.
+        const ident = get().customers.find((x) => x.id === id)?.identity ?? artisanById(id)?.identity;
+        if (ident) set((s) => ({ sellers: s.sellers.map((x) => (x.ownerId === id ? { ...x, identity: ident } : x)) }));
       };
       const allIdentities = () => [
         ...get().artisans.flatMap((a) => [{ owner: a.id, identity: a.identity }, ...a.workers.map((w) => ({ owner: `${a.id}/${w.id}`, identity: w.identity }))]),
-        ...get().sellers.map((x) => ({ owner: x.id, identity: x.identity })),
+        // Shops on a profile carry their owner's identity, so they're not counted twice.
+        ...get().sellers.filter((x) => !x.ownerId).map((x) => ({ owner: x.id, identity: x.identity })),
         ...get().couriers.map((x) => ({ owner: x.id, identity: x.identity })),
+        ...get().customers.filter((x) => x.identity).map((x) => ({ owner: x.id, identity: x.identity! })),
       ];
       /** After a first transaction (a job's price agreed, or a first listing): tell a professional what's due before anything new (push). */
       const starterNudges = (artisanId: ID) => {
@@ -2647,7 +2656,7 @@ export const useStore = create<State>()(
             const at = nowIso();
             patchArtisan(artisanId, () => ({ activatedAt: at }));
             after = artisanById(artisanId);
-            notify(artisanId, 'Your account is open', 'Take your first job or make your first listing on Sleek Services. After that: your ID check, guarantor and any team or CAC details.', '/dashboard', 'verification');
+            notify(artisanId, 'Your account is open', 'Take your first job. After that: your ID check, guarantor and any team or CAC details.', '/dashboard', 'verification');
           }
           sendEmail(after?.email, decision === 'approved' ? `${cat.name} approved` : `${cat.name}: review update`, `Hi ${after?.name.split(' ')[0]}, ${msg}${decision === 'approved' ? (after && readyForWork(after) ? ' You are now visible to customers and can receive jobs.' : ` Before you can receive jobs: ${after ? workBlockers(after).join('; ').toLowerCase() : ''}.`) : ''}`, artisanId);
           return ok(undefined);
@@ -2906,8 +2915,8 @@ export const useStore = create<State>()(
           const waiting = workBlockers({ ...u, activatedAt: at } as Artisan | Seller).join('; ').toLowerCase();
           if (a && !ready) {
             const todo = todoList(proGateOf({ ...a, activatedAt: at }, get().jobs).todo);
-            sendEmail(email, 'Your Sleek account is open', `Hi ${u.name.split(' ')[0]}, your face check passed and the Sleek team approved your proof of work. You can take your first job or make your first listing on Sleek Services now. After that, finish: ${todo}. You get the Sleek Verified badge once it’s all done.`);
-            notify(id, 'Your account is open', `Take your first job or make your first listing. After that, finish: ${todo}.`, '/dashboard', 'verification');
+            sendEmail(email, 'Your Sleek account is open', `Hi ${u.name.split(' ')[0]}, your face check passed and the Sleek team approved your proof of work. You can take your first job now. After that, finish: ${todo}. You get the Sleek Verified badge once it’s all done.`);
+            notify(id, 'Your account is open', `Take your first job. After that, finish: ${todo}.`, '/dashboard', 'verification');
             return ok(undefined);
           }
           sendEmail(email, a ? 'Your Sleek account is open' : 'Your Sleek Services store is open', `Hi ${u.name.split(' ')[0]}, your onboarding checks are done and your ${a ? 'dashboard' : 'store'} is open. ${ready ? (a ? 'Go online to start receiving jobs.' : 'Your products are visible to customers.') : `You can set everything up now. You'll ${a ? 'receive jobs' : 'be visible to customers'} as soon as these are done: ${waiting}. The Sleek team decides every review within 24 hours.`}`, id);
@@ -3134,12 +3143,12 @@ export const useStore = create<State>()(
           if (!sel) return fail('Seller accounts only.');
           if (sel.suspended) return fail(SUSPENDED);
           if (!sel.storeLive) return fail('Verify your identity first. Your store opens as soon as it passes.');
-          // A professional's listing is a transaction: before the ID check, they get one (a job or a listing).
+          // Listing always needs the ID, matched to the face check. It's the owner's ID: one check counts everywhere.
           const pro = sel.ownerId ? artisanById(sel.ownerId) : undefined;
-          if (pro && !canWork(pro, get().jobs)) {
-            const g = proGateOf(pro, get().jobs);
-            return fail(g.left === 0 && !g.verified ? PRO_LOCKED(g.todo) : `Finish these first: ${todoList(g.todo)}.`);
-          }
+          const ownerIdentity = sel.ownerId ? (pro?.identity ?? get().customers.find((x) => x.id === sel.ownerId)?.identity) : sel.identity;
+          if (!idChecked(ownerIdentity)) return fail(LIST_NEEDS_ID);
+          // A professional's listing is a transaction: after their first one (a job or a listing), the rest of their checks come first.
+          if (pro && !readyForWork(pro) && proTransactions(pro, get().jobs) >= STARTER_TRANSACTIONS) return fail(PRO_LOCKED(proGateOf(pro, get().jobs).todo));
           if (p.name.trim().length < 3) return fail('Give the product a clear name.');
           if (!(p.price >= 100)) return fail('Set a price of at least ₦100.');
           if (!(p.stock >= 1)) return fail('Stock must be at least 1.');
@@ -3193,7 +3202,7 @@ export const useStore = create<State>()(
             area: owner.area,
             city: owner.city,
             joinedAt: at,
-            // Artisans are already verified; customers only need their profile photo.
+            // The owner's own identity: listing needs their ID check (done once, it counts everywhere).
             identity: ar ? ar.identity : cu!.identity ?? emptyIdentity(),
             storeLive: true,
             avatarColor: ar?.avatarColor ?? '#0EA5E9',
@@ -3201,7 +3210,7 @@ export const useStore = create<State>()(
             activatedAt: at,
           };
           set((st) => ({ sellers: [...st.sellers, shop] }));
-          notify(uid0, 'Your shop is open', 'List anything to sell or rent on Sleek Services. Buyers pay through Sleek Protect Pay.', '/seller');
+          notify(uid0, 'Your shop is open', idChecked(owner.identity) ? 'List anything to sell or rent on Sleek Services. Buyers pay through Sleek Protect Pay.' : 'Verify your ID to start listing. It’s matched to your face check and counts everywhere on Sleek.', '/seller');
           return ok(shop.id);
         },
         setSellerDeliveryFee: (amount) => {
@@ -3603,11 +3612,13 @@ export function useMyShop(): Seller | undefined {
 }
 
 /** The person whose identity is being verified: an artisan (or one of their workers) or a seller. */
-export function useVerifiable(workerId?: string): { name: string; identity: IdentityVerification; kind: 'artisan' | 'worker' | 'seller' } | undefined {
+export function useVerifiable(workerId?: string): { name: string; identity: IdentityVerification; kind: 'artisan' | 'worker' | 'seller' | 'customer' } | undefined {
   const session = useStore((s) => s.session);
   const seller = useStore((s) => (s.session.role === 'seller' ? s.sellers.find((a) => a.id === s.session.userId) : undefined));
   const artisan = useStore((s) => s.artisans.find((x) => x.id === s.session.userId));
+  const customer = useStore((s) => s.customers.find((x) => x.id === s.session.userId));
   if (session.role === 'seller') return seller ? { name: seller.name, identity: seller.identity, kind: 'seller' } : undefined;
+  if (customer) return { name: customer.name, identity: customer.identity ?? emptyIdentity(), kind: 'customer' };
   if (!artisan) return undefined;
   const w = workerId ? artisan.workers.find((x) => x.id === workerId) : undefined;
   return w ? { name: w.name, identity: w.identity, kind: 'worker' } : { name: artisan.name, identity: artisan.identity, kind: 'artisan' };

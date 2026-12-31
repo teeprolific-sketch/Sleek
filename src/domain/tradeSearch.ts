@@ -112,3 +112,50 @@ export function findTrades(query: string, limit = 8): TradeMatch[] {
 export function bestTrade(query: string): string | undefined {
   return findTrades(query, 1)[0]?.categoryId;
 }
+
+/**
+ * Trades close to one an artisan does ("Can you also do these?"): shared words
+ * in the name, keywords and description (rarer words count more), plus a nudge
+ * for the same group. House Cleaning → office cleaning, deep cleaning…; Rodent
+ * Control → bed bug treatment, fumigation…. Best first.
+ */
+export function relatedTrades(categoryId: string, limit = 15): string[] {
+  const { entries, idf } = index();
+  const src = entries.find((e) => e.id === categoryId);
+  if (!src) return [];
+  const groupOf = (id: string) => CATEGORIES.find((c) => c.id === id)?.group;
+  const group = groupOf(categoryId);
+  const mine = new Map<string, number>();
+  const add = (set: Set<string>, w: number) => set.forEach((x) => !GENERIC.has(x) && mine.set(x, Math.max(mine.get(x) ?? 0, w)));
+  add(src.desc, 1);
+  add(src.keys, 2);
+  add(src.name, 3);
+  const scored = entries
+    .filter((e) => e.id !== categoryId)
+    .map((e) => {
+      let score = 0;
+      for (const [w, weight] of mine) {
+        const theirs = e.name.has(w) ? 3 : e.keys.has(w) ? 2 : e.desc.has(w) ? 1 : 0;
+        // Rare shared words ("rodent", "drain") matter far more than common ones.
+        if (theirs) score += Math.min(weight, theirs) * (idf.get(w) ?? 1) ** 2;
+      }
+      return { id: e.id, score, same: groupOf(e.id) === group };
+    });
+  const top = Math.max(0, ...scored.map((x) => x.score));
+  // 1. Strong matches from any group (same group first on a tie).
+  const strong = scored.filter((x) => x.score > 0 && x.score >= top * 0.25).sort((a, b) => b.score * (b.same ? 1.5 : 1) - a.score * (a.same ? 1.5 : 1));
+  // 2. Then the closest trades in the same group.
+  const fill = scored.filter((x) => x.same && !strong.includes(x)).sort((a, b) => b.score - a.score);
+  return [...strong, ...fill].slice(0, limit).map((x) => x.id);
+}
+
+/** Words too general to say two trades are alike. */
+const GENERIC = new Set(['control', 'design', 'designer', 'engineer', 'home', 'house', 'office', 'service', 'specialist', 'install', 'installer', 'installation', 'technician', 'agent', 'class', 'training', 'work', 'job', 'help', 'expert', 'pro', 'professional', 'get', 'gets', 'make', 'makes', 'fix', 'fixes', 'new', 'all', 'any'].map(stem));
+
+/** Suggestions for everything someone already offers, minus what they have: each trade's closest ones first, taken in turn. */
+export function relatedToAll(have: string[], limit = 15): string[] {
+  const lists = have.map((id) => relatedTrades(id, limit).filter((x) => !have.includes(x)));
+  const out: string[] = [];
+  for (let i = 0; out.length < limit && lists.some((l) => i < l.length); i++) for (const l of lists) if (l[i] && !out.includes(l[i]) && out.length < limit) out.push(l[i]);
+  return out;
+}

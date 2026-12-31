@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { Logo } from '../../components/Logo';
 import { FadeIn, Gradient, Photo } from '../../components/kit';
 import { Banner, Button, Card, Divider, Field, Icon, ListItem, Row, Screen, Spacer, Txt } from '../../components/ui';
 import type { AuthProvider } from '../../domain/types';
 import { useStore } from '../../store';
-import { radius, space, useTheme } from '../../theme';
+import { radius, space, useTheme, useWide } from '../../theme';
 
 type Stage = 'choose' | 'phone' | 'phone_code' | 'email' | 'email_code' | 'google' | 'apple';
 
@@ -19,6 +19,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
  */
 export default function SignIn() {
   const { c } = useTheme();
+  const wide = useWide();
   const [stage, setStage] = useState<Stage>('choose');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -78,22 +79,8 @@ export default function SignIn() {
     </Pressable>
   );
 
-  return (
-    <Screen back={false}>
-      {stage === 'choose' ? (
-        <FadeIn>
-          <View style={{ height: 190, borderRadius: radius.xl, overflow: 'hidden', marginBottom: space.lg }}>
-            <Photo k="onb.artisan" icon="construct-outline" tint="sky" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-            <Gradient colors={['rgba(5,18,45,0)', 'rgba(11,61,145,0.85)']} angle={180} stops={[0.3, 1]} />
-            <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 }}>
-              <Logo height={20} />
-            </View>
-            <Txt v="h3" color="#FFFFFF" style={{ position: 'absolute', left: space.lg, bottom: space.md, right: space.lg }}>
-              Verified pros. Protected pay.
-            </Txt>
-          </View>
-        </FadeIn>
-      ) : null}
+  const body = (
+    <>
       <View style={{ alignItems: 'flex-start' }}>
         {stage !== 'choose' ? (
           <>
@@ -226,6 +213,70 @@ export default function SignIn() {
           </Txt>
         </Pressable>
       </Row>
+    </>
+  );
+
+  // Web, wide window: a two-column page. The photo and promise on the left, signing in on the right.
+  if (wide)
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
+        <View style={{ flex: 1.15, margin: space.lg, borderRadius: 28, overflow: 'hidden' }}>
+          <Photo k="onb.artisan" icon="construct-outline" tint="sky" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <Gradient colors={['rgba(5,18,45,0.15)', 'rgba(8,30,72,0.88)']} angle={180} stops={[0.25, 1]} />
+          <View style={{ position: 'absolute', top: 24, left: 24, right: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 }}>
+              <Logo height={24} />
+            </View>
+            <Txt color="#FFFFFF" style={{ fontFamily: Platform.OS === 'web' ? 'Georgia, "Times New Roman", serif' : undefined, fontStyle: 'italic', fontWeight: '600', fontSize: 16 }}>
+              by Me AI
+            </Txt>
+          </View>
+          <View style={{ position: 'absolute', left: 48, right: 48, bottom: 48 }}>
+            <Txt color="#FFFFFF" style={{ fontSize: 44, lineHeight: 50, fontWeight: '800', letterSpacing: -0.8 }}>
+              Verified pros.{'\n'}Protected pay.
+            </Txt>
+            <Txt color="rgba(255,255,255,0.86)" style={{ fontSize: 17, lineHeight: 25, marginTop: space.md, maxWidth: 460 }}>
+              Book checked artisans in Lagos and Abuja. The money is protected until you approve the work.
+            </Txt>
+            <Row gap={space.lg} style={{ marginTop: space.xl }}>
+              {[
+                ['scan-outline', 'Live face checks'],
+                ['ribbon-outline', 'Work reviewed by Sleek'],
+                ['shield-checkmark-outline', 'Sleek Protect Pay'],
+              ].map(([icon, label]) => (
+                <Row key={label} gap={6}>
+                  <Icon name={icon} size={16} color="#7DD3FC" />
+                  <Txt v="small" color="#FFFFFF" style={{ fontWeight: '600' }}>
+                    {label}
+                  </Txt>
+                </Row>
+              ))}
+            </Row>
+          </View>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 48, paddingVertical: 40 }}>
+          <View style={{ width: '100%', maxWidth: 440 }}>{body}</View>
+        </ScrollView>
+      </View>
+    );
+
+  return (
+    <Screen back={false}>
+      {stage === 'choose' ? (
+        <FadeIn>
+          <View style={{ height: 190, borderRadius: radius.xl, overflow: 'hidden', marginBottom: space.lg }}>
+            <Photo k="onb.artisan" icon="construct-outline" tint="sky" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+            <Gradient colors={['rgba(5,18,45,0)', 'rgba(11,61,145,0.85)']} angle={180} stops={[0.3, 1]} />
+            <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 }}>
+              <Logo height={20} />
+            </View>
+            <Txt v="h3" color="#FFFFFF" style={{ position: 'absolute', left: space.lg, bottom: space.md, right: space.lg }}>
+              Verified pros. Protected pay.
+            </Txt>
+          </View>
+        </FadeIn>
+      ) : null}
+      {body}
     </Screen>
   );
 }

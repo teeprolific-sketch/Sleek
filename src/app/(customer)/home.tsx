@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { WebFooter } from '../../components/WebFooter';
 import { Expandable, FadeIn, Gradient, Grid, Photo, PhotoTile, PressScale, Pulse, Rail, RailHeader, TintIcon } from '../../components/kit';
 import { JobCard } from '../../components/domain';
 import { ProviderPhoto, ProviderRow, providerName } from '../../components/providers';
@@ -107,7 +108,7 @@ export default function CustomerHome() {
   );
   const slideshow = (
     <FadeIn delay={60} style={wide ? { flex: 1.25 } : { marginTop: space.md }}>
-      <Slideshow slides={HERO_SLIDES} height={wide ? 380 : 230} />
+      <Slideshow slides={HERO_SLIDES} height={wide ? 420 : 230} />
     </FadeIn>
   );
   const introBottom = (
@@ -148,10 +149,57 @@ export default function CustomerHome() {
   return (
     <Screen back={false} width="page">
       {wide ? (
-        <View style={{ flexDirection: 'row', gap: space.xl, alignItems: 'stretch' }}>
+        // Web, wide window: a headline and a big search on the left, the slideshow on the right.
+        <View style={{ flexDirection: 'row', gap: 40, alignItems: 'stretch', paddingTop: space.md }}>
           <View style={{ flex: 1, justifyContent: 'center' }}>
-            {introTop}
-            {introBottom}
+            <Row gap={space.sm}>
+              <Txt muted style={{ fontSize: 15 }}>
+                {greet} {me?.name.split(' ')[0] ?? 'there'}
+              </Txt>
+              <Pressable onPress={() => router.push('/guarantee')} accessibilityRole="button" accessibilityLabel="How Sleek protects you" style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.tints.green.bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Icon name="shield-checkmark" size={13} color={c.tints.green.fg} />
+                <Txt v="tiny" color={c.tints.green.fg}>
+                  Protected
+                </Txt>
+              </Pressable>
+            </Row>
+            <Txt style={{ fontSize: 40, lineHeight: 46, fontWeight: '800', letterSpacing: -0.8, marginTop: space.sm, color: c.text }}>Book a verified pro, today.</Txt>
+            <Pressable onPress={() => router.push('/search')} accessibilityRole="search" style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: radius.pill, paddingLeft: 20, paddingRight: 8, height: 58, shadowColor: '#0B1B3A', shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } }}>
+              <Icon name="search-outline" size={20} color={c.textMuted} />
+              <Txt muted style={{ flex: 1, fontSize: 16 }} numberOfLines={1}>
+                {t('home.searchPlaceholder')}
+              </Txt>
+              <Pressable onPress={() => router.push('/go-live')} accessibilityRole="button" accessibilityLabel="Say what you need" hitSlop={6} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="mic" size={19} color="#FFFFFF" />
+              </Pressable>
+            </Pressable>
+            <Row gap={space.sm} style={{ marginTop: space.md }}>
+              <PressScale onPress={() => router.push('/go-live')} label="Go live: say what you need" style={{ flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: c.heroBg, borderRadius: radius.pill, paddingVertical: 11, paddingHorizontal: 18 }}>
+                <Pulse>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#F87171' }} />
+                </Pulse>
+                <Icon name="mic" size={15} color="#FFFFFF" />
+                <Txt v="small" color="#FFFFFF" style={{ fontWeight: '700' }}>
+                  Go live
+                </Txt>
+              </PressScale>
+              <PressScale onPress={() => router.push('/match')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.tints.coral.bg, borderRadius: radius.pill, paddingVertical: 11, paddingHorizontal: 18 }}>
+                <Icon name="moon-outline" size={15} color={c.tints.coral.fg} />
+                <Txt v="small" color={c.tints.coral.fg} style={{ fontWeight: '700' }}>
+                  Emergency & night
+                </Txt>
+              </PressScale>
+            </Row>
+            <Row gap={space.sm} style={{ marginTop: space.lg, flexWrap: 'wrap' }}>
+              {QUICK.map((x) => (
+                <PressScale key={x.label} onPress={() => router.push(x.to as never)} label={x.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: radius.pill, paddingVertical: 7, paddingLeft: 7, paddingRight: 14 }}>
+                  <TintIcon name={x.icon} tint={x.tint} size={28} />
+                  <Txt v="small" style={{ fontWeight: '600' }}>
+                    {x.label}
+                  </Txt>
+                </PressScale>
+              ))}
+            </Row>
           </View>
           {slideshow}
         </View>
@@ -341,6 +389,7 @@ export default function CustomerHome() {
         </View>
         <Icon name="chevron-forward" size={18} color={c.textMuted} />
       </PressScale>
+      {wide ? <WebFooter /> : null}
     </Screen>
   );
 }

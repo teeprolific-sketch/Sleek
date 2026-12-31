@@ -98,19 +98,20 @@ export function Pulse({ children, style }: { children?: React.ReactNode; style?:
 
 /** A photo by key from data/photos, falling back to a tinted brand gradient with an icon. */
 /**
- * A photo by key. `focus` (web) keeps a part of the photo in view when it is cropped,
- * e.g. '30% 30%' keeps a face on the left; phones crop from the centre.
+ * A photo by key, scaled to cover its frame. `focus` (web) keeps a part of the photo
+ * in view when it is cropped, e.g. '30% 30%' keeps a face on the left; phones crop from the centre.
  */
 export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w, focus }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number; focus?: string }) {
   const { c } = useTheme();
   const src = photoSource(k, w);
   const [failed, setFailed] = useState(false);
   const t = c.tints[tint];
-  const webUri = Platform.OS === 'web' && focus && src && typeof src === 'object' && 'uri' in src ? (src as { uri?: string }).uri : undefined;
+  // Web: a plain <img> with object-fit, so every photo is scaled to cover its frame (and `focus` stays in view).
+  const webUri = Platform.OS === 'web' && src && typeof src === 'object' && 'uri' in src ? (src as { uri?: string }).uri : undefined;
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: t.bg }, style]}>
       {webUri && !failed ? (
-        React.createElement('img', { src: webUri, alt: '', onError: () => setFailed(true), style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: focus } })
+        React.createElement('img', { src: webUri, alt: '', onError: () => setFailed(true), style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: focus ?? 'center' } })
       ) : src && !failed ? (
         <Image source={src} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
       ) : (

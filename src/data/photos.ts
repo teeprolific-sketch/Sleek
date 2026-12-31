@@ -31,11 +31,12 @@ const IDS: Record<string, string> = {
   // Moments and packages
   'moment.moved': 'photo-1600566753086-00f18fb6b3ea',
   'moment.owambe': 'photo-1530103862676-de8c9debad1d',
-  'moment.oblee': 'photo-1789589724989-700a09d0d08c',
+  'moment.oblee': 'photo-1600288480699-0b0d8a456dd8',
   'moment.event_setup': 'photo-1519167758481-83f550bb49b3',
   'moment.event_food': 'photo-1555244162-803834f70033',
   // Onboarding and sign-up
   'onb.artisan': 'photo-1534789266363-adfa086f3f63',
+  'onb.skill': 'photo-1688241320695-6ca991df8818',
   'onb.protect': 'photo-1600880292089-90a7e086ee0c',
   'onb.track': 'photo-1568605114967-8130f3a36994',
   'onb.services': 'photo-1586528116311-ad8dd3c8310d',

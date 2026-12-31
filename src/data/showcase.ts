@@ -406,7 +406,7 @@ export function servicePackage(id: string) {
 
 /** Onboarding slides (photo + one line). */
 export const ONBOARDING = [
-  { photo: 'onb.artisan', title: 'Real people. Real skill.', body: 'Every artisan, team and agency is face checked, then ID and skill verified.', tint: 'sky' as TintName, icon: 'shield-checkmark-outline' },
+  { photo: 'onb.skill', title: 'Real people. Real skill.', body: 'Every artisan, team and agency is face checked, then ID and skill verified.', tint: 'sky' as TintName, icon: 'shield-checkmark-outline' },
   { photo: 'onb.protect', title: 'Your money is protected', body: 'Pay into Sleek Protect Pay. It’s released only when you approve the work.', tint: 'deep' as TintName, icon: 'lock-closed-outline' },
   { photo: 'onb.track', title: 'Track them to your door', body: 'Live map from “on my way” to “I’m here”.', tint: 'teal' as TintName, icon: 'navigate-outline' },
   { photo: 'onb.services', title: 'Buy, sell or rent anything', body: 'Tools and materials on Sleek Services, delivered.', tint: 'gold' as TintName, icon: 'bag-handle-outline' },

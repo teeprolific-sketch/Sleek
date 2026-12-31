@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Gradient, PressScale } from '../components/kit';
 import { Icon, Row, Txt } from '../components/ui';
 import { category, categoryName } from '../data/categories';
-import { readyForWork } from '../domain/activation';
+import { takesWork } from '../domain/activation';
 import { moderateMessage } from '../domain/moderation';
 import { detectNeed, isNightHour, urgencyDays, urgencyLabel } from '../domain/voiceIntent';
 import { type Listening, startListening, voiceMode } from '../services/voice';
@@ -99,6 +99,7 @@ function Wave({ on }: { on: boolean }) {
 export default function GoLive() {
 
   const artisans = useStore((s) => s.artisans);
+  const jobs = useStore((s) => s.jobs);
   const [phase, setPhase] = useState<Phase>('idle');
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
@@ -111,11 +112,11 @@ export default function GoLive() {
   const catId = pick ?? need.categoryId;
   const night = isNightHour(new Date());
   const available = useMemo(
-    () => (catId ? artisans.filter((a) => !a.suspended && readyForWork(a) && [...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.categoryId === catId && k.status === 'approved')).length : 0),
-    [artisans, catId],
+    () => (catId ? artisans.filter((a) => takesWork(a, jobs, catId)).length : 0),
+    [artisans, jobs, catId],
   );
 
-  const readyNow = useMemo(() => artisans.filter((a) => !a.suspended && readyForWork(a)).length, [artisans]);
+  const readyNow = useMemo(() => artisans.filter((a) => takesWork(a, jobs)).length, [artisans, jobs]);
 
   useEffect(() => () => listening.current?.stop(), []);
 

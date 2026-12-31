@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { takesWork } from '../../domain/activation';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { FadeIn, Gradient, Photo, TintIcon, TradeThumb } from '../../components/kit';
@@ -6,8 +7,8 @@ import { KIND_LABEL, ProviderPhoto, providerName } from '../../components/provid
 import { Button, EmptyState, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
 import { servicePackage } from '../../data/showcase';
-import { displayRating, identityVerified } from '../../domain/trust';
-import type { Artisan } from '../../domain/types';
+import { displayRating } from '../../domain/trust';
+import type { Artisan, Job } from '../../domain/types';
 import { useMyCustomer, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { naira } from '../../utils/format';
@@ -26,10 +27,10 @@ const EVENT_DATES = [
 ];
 
 /** Teams and agencies lead packages (they can cover several trades); individuals are the fallback. */
-function leaders(all: Artisan[], categoryId: string, city?: string) {
+function leaders(all: Artisan[], jobs: Job[], categoryId: string, city?: string) {
   const kindRank = { agency: 2, team: 2, individual: 0 } as const;
   return all
-    .filter((a) => !a.suspended && identityVerified(a.identity) && a.skills.some((s) => s.categoryId === categoryId && s.status === 'approved'))
+    .filter((a) => takesWork(a, jobs, categoryId))
     .sort((x, y) => kindRank[y.accountType] - kindRank[x.accountType] || Number(y.city === city) - Number(x.city === city) || displayRating(y) - displayRating(x))
     .slice(0, 3);
 }
@@ -41,7 +42,8 @@ export default function PackagePage() {
   const p = servicePackage(id);
   const me = useMyCustomer();
   const artisans = useStore((s) => s.artisans);
-  const lead = useMemo(() => (p ? leaders(artisans, p.items[0].categoryId, me?.city) : []), [artisans, p, me?.city]);
+  const jobs = useStore((s) => s.jobs);
+  const lead = useMemo(() => (p ? leaders(artisans, jobs, p.items[0].categoryId, me?.city) : []), [artisans, jobs, p, me?.city]);
   const [pick, setPick] = useState(0);
   const products = useStore((s) => s.products);
   const addToCart = useStore((s) => s.addToCart);

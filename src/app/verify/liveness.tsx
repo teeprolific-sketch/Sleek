@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { showMessage } from '../../components/domain';
 import { Button, Icon, Row, Txt } from '../../components/ui';
@@ -13,8 +13,9 @@ import { DEMO_CAPTURE } from '../../utils/demo';
 /**
  * Live face check, then live random questions: a random sequence of movements,
  * then two random questions answered out loud on camera. Frames are captured at
- * each step with the front camera, then server-side liveness + face match
- * against the ID record photo. No recordings can pass, and no bots.
+ * each step with the front camera, then server-side liveness (and a face
+ * match against the ID record photo once there is one). Works in the app and
+ * on the web (browser camera). No recordings can pass, and no bots.
  */
 export default function Liveness() {
   const { workerId } = useLocalSearchParams<{ workerId?: string }>();
@@ -55,6 +56,8 @@ export default function Liveness() {
       setFrames([]);
       return;
     }
+    // Customers go back to where they were (a booking, or Home).
+    if (useStore.getState().session.role === 'customer') return router.canGoBack() ? router.back() : router.replace('/home');
     router.replace({ pathname: '/verify', params: workerId ? { workerId } : {} });
   };
 
@@ -64,7 +67,9 @@ export default function Liveness() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
       <Row style={{ padding: space.lg, justifyContent: 'space-between' }}>
-        <Icon name="close" color="#fff" size={26} style={{ opacity: 0.9 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
+          <Icon name="close" color="#fff" size={26} style={{ opacity: 0.9 }} />
+        </Pressable>
         <Txt v="bodyStrong" color="#fff">
           {current?.kind === 'question' ? 'Live question' : 'Live face check'}
         </Txt>

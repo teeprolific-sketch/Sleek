@@ -1,15 +1,17 @@
 import { categoryName } from '../data/categories';
 import { bestTrade } from './tradeSearch';
-import { displayRating, identityVerified } from './trust';
-import type { Artisan } from './types';
+import { canWork, readyForWork } from './activation';
+import { approvedTradesOf, chosenTrades } from './starter';
+import { displayRating } from './trust';
+import type { Artisan, Job } from './types';
 
-/** Approved trades of a provider, in the order they were added. */
-export const approvedTrades = (a: Artisan): string[] => a.skills.filter((s) => s.status === 'approved').map((s) => s.categoryId);
+/** Trades a provider shows: approved ones once fully verified; until then (first 2 jobs) the ones they chose. */
+export const approvedTrades = (a: Artisan): string[] => (readyForWork(a) || !a.activatedAt ? approvedTradesOf(a) : chosenTrades(a));
 
-/** Who shows in the "All artisans" list: verified, not suspended, at least one approved skill. Best first. */
-export function listedProviders(all: Artisan[]): Artisan[] {
+/** Who shows in the "All artisans" list: can take work now (verified, or new and in their first 2 jobs), with a trade. Best first. */
+export function listedProviders(all: Artisan[], jobs: Job[] = []): Artisan[] {
   return all
-    .filter((a) => !a.suspended && identityVerified(a.identity) && approvedTrades(a).length > 0)
+    .filter((a) => !a.suspended && canWork(a, jobs) && approvedTrades(a).length > 0)
     .sort((x, y) => displayRating(y) * Math.log(2 + y.stats.completedJobs) - displayRating(x) * Math.log(2 + x.stats.completedJobs));
 }
 

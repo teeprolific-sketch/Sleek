@@ -6,10 +6,11 @@ import { JobCard } from '../../components/domain';
 import { ProviderPhoto, ProviderRow, providerName } from '../../components/providers';
 import { Slideshow } from '../../components/Slideshow';
 import { Icon, IconButton, Row, Screen, Txt } from '../../components/ui';
-import { listedProviders } from '../../domain/directory';
-import { customerVerifyOffer } from '../../domain/customerTrust';
-import { displayRating, identityVerified } from '../../domain/trust';
-import type { Artisan } from '../../domain/types';
+import { approvedTrades, listedProviders } from '../../domain/directory';
+import { canWork } from '../../domain/activation';
+import { customerStarterLeft, STARTER_JOBS } from '../../domain/starter';
+import { displayRating } from '../../domain/trust';
+import type { Artisan, Job } from '../../domain/types';
 import { HERO_SLIDES, PACKAGES, POPULAR_SERVICES } from '../../data/showcase';
 import { useT } from '../../i18n';
 import { useMyCustomer, useStore, useUnreadCount } from '../../store';
@@ -38,10 +39,10 @@ const TOP_TABS: { k: Kind; label: string }[] = [
   { k: 'agency', label: 'Agencies' },
 ];
 
-/** Best first: rating weighted by finished jobs. Only verified, active providers with an approved skill. */
-function topOf(all: Artisan[], kind: Kind, n = 8) {
+/** Best first: rating weighted by finished jobs. Providers who can take work now, with a trade. */
+function topOf(all: Artisan[], jobs: Job[], kind: Kind, n = 8) {
   return all
-    .filter((a) => a.accountType === kind && !a.suspended && identityVerified(a.identity) && a.skills.some((s) => s.status === 'approved'))
+    .filter((a) => a.accountType === kind && !a.suspended && canWork(a, jobs) && approvedTrades(a).length > 0)
     .sort((x, y) => displayRating(y) * Math.log(2 + y.stats.completedJobs) - displayRating(x) * Math.log(2 + x.stats.completedJobs))
     .slice(0, n);
 }
@@ -60,10 +61,11 @@ export default function CustomerHome() {
     [jobs, me?.id],
   );
   const saved = useMemo(() => artisans.filter((a) => me?.favourites?.includes(a.id)), [artisans, me?.favourites]);
-  const top = useMemo(() => topOf(artisans, topKind), [artisans, topKind]);
-  const listed = useMemo(() => listedProviders(artisans), [artisans]);
-  const tradeCount = useMemo(() => new Set(listed.flatMap((a) => a.skills.filter((s) => s.status === 'approved').map((s) => s.categoryId))).size, [listed]);
-  const verifyOffer = me ? customerVerifyOffer(me, jobs) : null;
+  const top = useMemo(() => topOf(artisans, jobs, topKind), [artisans, jobs, topKind]);
+  const listed = useMemo(() => listedProviders(artisans, jobs), [artisans, jobs]);
+  const tradeCount = useMemo(() => new Set(listed.flatMap((a) => approvedTrades(a))).size, [listed]);
+  // Face check: needed from the 3rd booking. Shown once the first booking is in.
+  const faceLeft = me ? customerStarterLeft(me, jobs) : Infinity;
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('home.morning') : hour < 17 ? t('home.afternoon') : t('home.evening');
@@ -144,14 +146,14 @@ export default function CustomerHome() {
         </>
       ) : null}
 
-      {/* Optional verification, offered after a few paid jobs */}
-      {verifyOffer ? (
+      {/* Face check: no ID card. Needed from the 3rd booking. */}
+      {faceLeft < STARTER_JOBS ? (
         <PressScale onPress={() => router.push('/verify-customer')} style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.tints.sky.bg, borderRadius: radius.lg, padding: space.md }}>
-          <TintIcon name="ribbon-outline" tint="sky" size={40} />
+          <TintIcon name="scan-outline" tint="sky" size={40} />
           <View style={{ flex: 1 }}>
-            <Txt v="bodyStrong">Get your verified badge</Txt>
+            <Txt v="bodyStrong">{faceLeft === 0 ? 'Do your face check to book' : 'Do your face check'}</Txt>
             <Txt v="small" muted>
-              {verifyOffer.jobs} jobs done. Optional, takes 2 minutes.
+              {faceLeft === 0 ? 'About a minute. No ID card needed.' : '1 booking left before you need it. No ID card.'}
             </Txt>
           </View>
           <Icon name="chevron-forward" size={18} color={c.textMuted} />

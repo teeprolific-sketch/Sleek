@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Select, TRADE_LIST } from '../components/Select';
-import { readyForWork } from '../domain/activation';
+import { takesWork } from '../domain/activation';
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { AddressConfirm } from '../components/AddressConfirm';
@@ -82,7 +82,7 @@ export default function Match() {
   const rank = (): Candidate[] => {
     return artisans
       .filter((a) => !a.suspended && a.identity.faceMatch === 'passed' && a.identity.postReview !== 'revoked')
-      .filter((a) => readyForWork(a) && [...a.skills, ...a.workers.flatMap((w) => w.skills)].some((k) => k.categoryId === catId && k.status === 'approved'))
+      .filter((a) => takesWork(a, jobs, catId))
       .map((a) => {
         const slot = firstSlot(a);
         return slot ? { artisan: a, slot, score: rankScore(a, catId, Date.now()).total, km: areaDistanceKm(me, a) } : null;

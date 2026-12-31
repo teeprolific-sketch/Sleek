@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { expireUnansweredFees, remindUnpaidParts } from '../src/services/bigJobs';
-import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn, faceCheck } from './helpers';
 
 const DAY = 86_400_000;
 
@@ -11,6 +11,7 @@ async function register(h: Harness, phone: string, name: string) {
   const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role: 'customer', city: 'Lagos', area: 'Yaba', dateOfBirth: '1990-05-14' });
   assert.equal(reg.status, 200, JSON.stringify(reg.body));
   await h.call('POST', '/v1/me/addresses', reg.body.token, { label: 'Home', line1: '2 Test Close', area: 'Yaba', city: 'Lagos', state: 'Lagos' });
+  await faceCheck(h, reg.body.token); // these tests book more than 2 jobs
   return reg.body.token as string;
 }
 

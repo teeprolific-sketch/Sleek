@@ -3,16 +3,17 @@ import { category, categoryName } from '../../../src/data/categories';
 import { clampMinorHours, GUARDIAN_RELATIONSHIP, isMinor, tradeAllowedFor } from '../../../src/domain/age';
 import { bookableFor, suggestSlots } from '../../../src/domain/availability';
 import { moderateMessage } from '../../../src/domain/moderation';
-import { readyForWork, workBlockers } from '../../../src/domain/activation';
+import { STARTER_JOBS } from '../../../src/domain/starter';
+import { assertProCanWork } from './starter';
 import { searchAvailable } from '../../../src/domain/ranking';
 import { badgesFor, displayRating, trustScore } from '../../../src/domain/trust';
-import type { Artisan, IdentityVerification, Review, SkillVerification, TimeWindow, Worker } from '../../../src/domain/types';
+import type { Artisan, Customer, IdentityVerification, Review, SkillVerification, TimeWindow, Worker } from '../../../src/domain/types';
 import { checkSkillVideo, emptyIdentity, FACE_MATCH_THRESHOLD, isValidNIN, pickChallenges, reviewDueAt, statusAfterAutoCheck } from '../../../src/domain/verification';
 import type { Session } from '../auth';
 import type { Deps } from '../context';
 import { badRequest, forbidden, notFound, ruleViolation } from '../errors';
 import { newId, sha256 } from '../ids';
-import { adminIds, audit, capacityJobs, getArtisan, listArtisans, notify, saveUser } from '../repo';
+import { adminIds, audit, capacityJobs, getArtisan, getUser, listArtisans, notify, saveUser } from '../repo';
 
 const iso = (deps: Deps) => new Date(deps.now()).toISOString();
 
@@ -81,10 +82,10 @@ async function mutate(deps: Deps, s: Session, fn: (a: Artisan) => void | Promise
 }
 
 export const setOnline = (deps: Deps, s: Session, online: boolean) =>
-  mutate(deps, s, (a) => {
-    if (online && a.identity.faceMatch !== 'passed') throw ruleViolation('Complete identity verification before going online.', 'not_verified');
-    // No work until the Sleek team has verified the guarantor's live check and approved a skill.
-    if (online && !readyForWork(a)) throw ruleViolation(`You can go online once: ${workBlockers(a).join('; ').toLowerCase()}.`, 'not_verified');
+  mutate(deps, s, async (a) => {
+    if (online && a.identity.liveness !== 'passed') throw ruleViolation('Do your live face check before going online.', 'not_verified');
+    // First 2 jobs with the face check; after that, only once fully verified (ID, guarantor, approved skill).
+    if (online) await assertProCanWork(deps, a, true);
     a.online = online;
   });
 
@@ -129,12 +130,47 @@ export async function verifyNin(deps: Deps, s: Session, nin: string, name: strin
     throw ruleViolation('This NIN is already linked to another Sleek account. Contact support.', 'nin_in_use');
   }
   if (!res.ok) throw ruleViolation(res.error ?? 'NIN verification failed.', 'nin_failed');
+  // New artisans do the face check first: match the NIN record photo to that selfie now.
+  const after = identityOf(await getArtisan(deps, s.userId), workerId).get() as IdentityVerification & { selfieRef?: string };
+  if (after.liveness === 'passed' && after.selfieRef) {
+    const score = (await deps.identity.faceMatch({ selfieRef: after.selfieRef, referenceRef: res.recordPhotoRef ?? '' })).score;
+    const passed = score >= FACE_MATCH_THRESHOLD;
+    await mutate(deps, s, (a) => {
+      const id = identityOf(a, workerId);
+      // A mismatch means the face check must be done again, matched to this ID.
+      id.set({ ...id.get(), faceMatch: passed ? 'passed' : 'failed', faceMatchScore: score, verifiedAt: passed ? iso(deps) : undefined, ...(passed ? {} : { liveness: 'not_started', selfieRef: undefined }) } as IdentityVerification);
+    });
+    if (!passed) throw ruleViolation('Your face didn’t match the photo on your NIN record. Do the face check again in good light.', 'face_mismatch');
+    await notify(deps, s.userId, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'Your ID matches your face. Next: your guarantor and proof of your skills, if they’re not done yet.', '/verify');
+    return { ok: true, faceMatchScore: score };
+  }
   return { ok: true };
+}
+
+/** The trades a new artisan offers. With the face check, they open the account and the first 2 jobs. */
+export async function chooseTrades(deps: Deps, s: Session, categoryIds: string[], workerId?: string) {
+  const ids = [...new Set(categoryIds)].filter((x) => category(x).id === x);
+  if (!ids.length) throw badRequest('Choose at least one trade.');
+  if (ids.length > 10) throw badRequest('Choose up to 10 trades. You can add more later.');
+  const a = await mutate(deps, s, (a) => {
+    const bad = ids.find((x) => !workerId && !tradeAllowedFor(a, category(x), deps.now()));
+    if (bad) throw ruleViolation(`${category(bad).name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`, 'trade_not_allowed');
+    const id = identityOf(a, workerId);
+    id.setSkills([...id.skills(), ...ids.filter((x) => !id.skills().some((k) => k.categoryId === x)).map((categoryId): SkillVerification => ({ categoryId, status: 'not_started' }))]);
+    activateStarter(a, iso(deps));
+  });
+  return { skills: a.skills.map((k) => ({ categoryId: k.categoryId, status: k.status })), activated: !!a.activatedAt };
+}
+
+/** Artisans open their account with the face check and their trades; every other check comes before the 3rd job. */
+export function activateStarter(a: Artisan, at: string) {
+  if (!a.activatedAt && a.identity.liveness === 'passed' && a.skills.some((k) => k.status !== 'rejected')) a.activatedAt = at;
 }
 
 /** The server picks the random challenges, so the app can't replay an old recording. */
 export async function startLiveness(deps: Deps, s: Session, workerId?: string) {
-  if (s.role !== 'artisan') throw forbidden();
+  if (s.role !== 'artisan' && s.role !== 'customer') throw forbidden();
+  if (s.role === 'customer' && workerId) throw forbidden();
   const id = newId('liv');
   const challenges = pickChallenges(Number.parseInt(sha256(id).slice(0, 8), 16));
   await deps.db.query('INSERT INTO liveness_sessions (id, user_id, worker_id, challenges, expires_at) VALUES ($1, $2, $3, $4, $5)', [id, s.userId, workerId ?? null, JSON.stringify(challenges), new Date(deps.now() + 10 * 60_000)]);
@@ -148,21 +184,47 @@ export async function completeLiveness(deps: Deps, s: Session, sessionId: string
   await deps.db.query('UPDATE liveness_sessions SET used = TRUE WHERE id = $1', [sessionId]);
   const media = await deps.db.query<{ data: { uri: string } }>("SELECT data FROM media WHERE id = ANY($1) AND user_id = $2 AND purpose = 'liveness_frame'", [mediaIds, s.userId]);
   const workerId = sess.worker_id ?? undefined;
+  if (s.role === 'customer') return customerFaceCheck(deps, s, media.map((m) => m.data.uri), sess.challenges.map((c) => c.id));
   const a0 = await getArtisan(deps, s.userId);
   const before = identityOf(a0, workerId).get();
-  if (before.nin !== 'passed') throw ruleViolation('Verify your NIN first.', 'nin_required');
   const live = await deps.identity.checkLiveness({ mediaUris: media.map((m) => m.data.uri), challenges: sess.challenges.map((c) => c.id) });
+  if (before.nin !== 'passed') {
+    // Face first: no ID yet. It's matched to this selfie when the ID is added.
+    const a = await mutate(deps, s, (a) => {
+      const id = identityOf(a, workerId);
+      id.set({ ...id.get(), liveness: live.passed ? 'passed' : 'failed', ...(live.passed ? { selfieRef: live.selfieRef } : {}) } as IdentityVerification);
+      if (live.passed && !workerId) activateStarter(a, iso(deps));
+    });
+    if (!live.passed) throw ruleViolation(live.reason ?? 'Liveness check failed.', 'liveness_failed');
+    await notify(deps, s.userId, 'Face check passed', workerId ? 'Your worker can help with your first 2 jobs. Add their ID before your 3rd.' : `${a.activatedAt ? 'Your account is open.' : 'Choose your trades to open your account.'} Take your first ${STARTER_JOBS} jobs, then finish your ID, guarantor and proof of your skills before your 3rd.`, '/verify', undefined, 'verification');
+    return { ok: true, faceMatchScore: 0, activated: !!a.activatedAt };
+  }
   let score = 0;
   if (live.passed) score = (await deps.identity.faceMatch({ selfieRef: live.selfieRef!, referenceRef: (before as unknown as { recordPhotoRef?: string }).recordPhotoRef ?? '' })).score;
   const passed = live.passed && score >= FACE_MATCH_THRESHOLD;
   await mutate(deps, s, (a) => {
     const id = identityOf(a, workerId);
     id.set({ ...id.get(), liveness: live.passed ? 'passed' : 'failed', faceMatch: passed ? 'passed' : 'failed', faceMatchScore: score || undefined, verifiedAt: passed ? iso(deps) : undefined, ...({ selfieRef: live.selfieRef } as object) });
+    if (passed && !workerId) activateStarter(a, iso(deps));
   });
   if (!live.passed) throw ruleViolation(live.reason ?? 'Liveness check failed.', 'liveness_failed');
   if (!passed) throw ruleViolation('Your face did not match your NIN record photo.', 'face_mismatch');
   await notify(deps, s.userId, 'Identity verified', workerId ? 'Your worker’s identity is verified.' : 'You now have the Identity Verified badge. Next: verify your skills.', '/verify');
   return { ok: true, faceMatchScore: score };
+}
+
+/** Customers verify with their face only (no ID card): needed from their 3rd booking. */
+async function customerFaceCheck(deps: Deps, s: Session, mediaUris: string[], challenges: string[]) {
+  const live = await deps.identity.checkLiveness({ mediaUris, challenges });
+  await deps.db.tx(async (c) => {
+    const cu = await getUser<Customer>(deps, s.userId, c, true);
+    const before = cu.identity ?? emptyIdentity();
+    cu.identity = { ...before, liveness: live.passed ? 'passed' : 'failed', verifiedAt: live.passed ? iso(deps) : before.verifiedAt, failedAttempts: live.passed ? before.failedAttempts : (before.failedAttempts ?? 0) + 1, ...(live.passed ? { selfieRef: live.selfieRef } : {}) };
+    await saveUser(deps, cu, c);
+  });
+  if (!live.passed) throw ruleViolation(live.reason ?? 'Face check failed. Try again in good light.', 'liveness_failed');
+  await notify(deps, s.userId, 'Face check passed', 'You can book any artisan on Sleek.', '/home', undefined, 'verification');
+  return { ok: true, faceMatchScore: 0 };
 }
 
 export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: string; mediaId: string; durationSec: number; workerId?: string }) {
@@ -173,7 +235,7 @@ export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: 
   const a0 = await getArtisan(deps, s.userId);
   if (!i.workerId && !tradeAllowedFor(a0, cat, deps.now())) throw ruleViolation(`${cat.name} is a high-risk trade. Professionals under 18 can offer any trade that isn’t high-risk.`, 'trade_not_allowed');
   const ident = identityOf(a0, i.workerId);
-  if (ident.get().faceMatch !== 'passed') throw ruleViolation('Finish identity verification first.', 'not_verified');
+  if (ident.get().liveness !== 'passed') throw ruleViolation('Do your live face check first.', 'not_verified');
   const current = ident.skills().find((k) => k.categoryId === i.categoryId);
   if (current && ['approved', 'submitted', 'in_review'].includes(current.status)) throw ruleViolation('This skill is already verified or being reviewed.');
   const analysis = await deps.identity.analyseSkillVideo({ uri: media.data.uri, durationSec: i.durationSec, referenceRef: (ident.get() as unknown as { selfieRef?: string }).selfieRef ?? '' });
@@ -198,6 +260,7 @@ export async function submitSkillVideo(deps: Deps, s: Session, i: { categoryId: 
   await mutate(deps, s, (a) => {
     const id = identityOf(a, i.workerId);
     id.setSkills([...id.skills().filter((k) => k.categoryId !== i.categoryId), entry]);
+    if (!i.workerId) activateStarter(a, iso(deps));
   });
   if (!ok) throw ruleViolation(check.problems.join(' '), 'video_rejected');
   for (const admin of await adminIds(deps)) await notify(deps, admin, 'Skill video to review (due in 24h)', `${a0.businessName ?? a0.name} — ${cat.name}${cat.risk === 'high' ? ' (high-risk)' : ''}`, '/admin/verifications');

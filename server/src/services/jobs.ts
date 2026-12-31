@@ -18,6 +18,7 @@ import { creditTip, qualifyReferral } from './features';
 import * as Big from './bigJobs';
 import { isMinor, minorHoursProblem } from '../../../src/domain/age';
 import * as Arr from './arrival';
+import { assertCustomerCanBook, assertProCanWork, starterNudges } from './starter';
 import { arrivalCleared, artisanArrivalView, codeInMessage, DOOR_CODE_IN_CHAT } from '../../../src/domain/arrival';
 import { detectKind, newUpfrontFee, upfrontRule } from '../../../src/domain/fees';
 import { validDays, windowForDays } from '../../../src/domain/longJob';
@@ -104,6 +105,9 @@ export async function createJob(deps: Deps, s: Session, input: CreateJobInput): 
     const artisan = await getArtisan(deps, input.artisanId, c, true); // lock: serialises bookings per artisan
     if ((artisan as Artisan & { suspended?: boolean }).suspended) throw ruleViolation('This artisan is not available.');
     const customer = await getUser<Customer>(deps, s.userId, c);
+    // First 2 jobs: a face check is enough. From the 3rd: the customer's face check; the professional fully verified.
+    await assertProCanWork(deps, artisan, false, c);
+    await assertCustomerCanBook(deps, customer, true, c);
     const jobs = await capacityJobs(deps, [artisan.id], c);
     const days = input.days ?? 1;
     const badDays = validDays(days);
@@ -237,6 +241,13 @@ export async function proposePrice(deps: Deps, s: Session, jobId: string, amount
 export async function acceptPrice(deps: Deps, s: Session, jobId: string) {
   return withJob(deps, jobId, async (job, c) => {
     const party = partyOf(job, s);
+    // Agreeing a price uses one of a new account's first 2 jobs.
+    const pro = await getArtisan(deps, job.artisanId, c);
+    const cust = await getUser<Customer>(deps, job.customerId, c);
+    if (job.status === 'requested') {
+      await assertProCanWork(deps, pro, party === 'artisan', c);
+      await assertCustomerCanBook(deps, cust, party === 'customer', c);
+    }
     try {
       job.pricePool = Pool.accept(job.pricePool, party, iso(deps));
     } catch (e) {
@@ -250,6 +261,7 @@ export async function acceptPrice(deps: Deps, s: Session, jobId: string) {
     await Big.priceAgreedInTx(deps, c, job);
     await systemMessage(deps, jobId, `Price locked at ${naira(amount)}. This is now permanent for this job. Next: the customer pays into Sleek Protect Pay.`, c);
     await notify(deps, party === 'customer' ? job.artisanId : job.customerId, 'Price agreed', `${naira(amount)} locked for “${job.title}”.`, `/job/${jobId}`, c);
+    await starterNudges(deps, pro, cust, c);
     return jobView(job, s);
   });
 }

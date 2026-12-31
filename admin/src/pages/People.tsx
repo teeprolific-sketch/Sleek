@@ -2,7 +2,9 @@ import React from 'react';
 import { ageOn, isMinor } from '../../../src/domain/age';
 import { idSummary } from '../../../src/domain/idDocuments';
 import { category } from '../../../src/data/categories';
-import type { Artisan, Courier, Customer, Seller } from '../../../src/domain/types';
+import { proGateOf, readyForWork } from '../../../src/domain/activation';
+import { customerStarterLeft, STARTER_JOBS } from '../../../src/domain/starter';
+import type { Artisan, Courier, Customer, Job, Seller } from '../../../src/domain/types';
 import { useStore } from '../../../src/store';
 import { maskPhone, naira } from '../../../src/utils/format';
 import { runOp } from '../ops';
@@ -17,11 +19,20 @@ const local = (p: string) => {
   return l.length === 11 ? `${l.slice(0, 4)} ${l.slice(4, 7)} ${l.slice(7)}` : p;
 };
 
-export function verifState(p: Person): { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
-  if (p.role === 'customer') return p.identity?.nin === 'passed' ? { label: 'NIN verified', tone: 'good' } : { label: 'Not verified', tone: 'warn' };
+export function verifState(p: Person, jobs: Job[] = []): { label: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
+  if (p.role === 'customer') {
+    if (p.identity?.liveness === 'passed') return { label: 'Face checked', tone: 'good' };
+    const left = customerStarterLeft(p, jobs);
+    return left > 0 ? { label: `No face check · ${left} booking${left === 1 ? '' : 's'} left`, tone: 'neutral' } : { label: 'Face check needed to book', tone: 'warn' };
+  }
   const i = p.identity;
   if (i.postReview === 'revoked') return { label: 'Revoked', tone: 'bad' };
-  if (i.faceMatch !== 'passed') return { label: 'Not verified', tone: 'warn' };
+  if (p.role === 'artisan' && p.activatedAt && !readyForWork(p) && i.liveness === 'passed') {
+    // Starter: face check only, first 2 jobs, no Sleek Verified badge.
+    const g = proGateOf(p, jobs);
+    return g.canWork ? { label: `New · starter ${g.jobsTaken} of ${STARTER_JOBS} jobs`, tone: 'neutral' } : { label: `New · locked until: ${g.todo.join(', ')}`, tone: 'warn' };
+  }
+  if (i.faceMatch !== 'passed') return { label: i.liveness === 'passed' ? 'Face checked · onboarding unfinished' : 'Not verified', tone: 'warn' };
   if (!p.activatedAt) return { label: 'Onboarding unfinished', tone: 'warn' };
   return i.postReview === 'pending' ? { label: 'Verified · audit due', tone: 'warn' } : { label: 'Verified', tone: 'good' };
 }
@@ -55,7 +66,7 @@ export function People() {
             </thead>
             <tbody>
               {list.map((p) => {
-                const v = verifState(p);
+                const v = verifState(p, s.jobs);
                 return (
                   <tr key={p.id} className="click" onClick={() => setOpen(p.id)}>
                     <td>
@@ -90,7 +101,7 @@ function PersonDrawer({ p, onClose }: { p: Person; onClose: () => void }) {
   const tickets = useStore((s) => s.tickets).filter((t) => t.userId === p.id);
   const [revealed, setRevealed] = React.useState(false);
   const [ask, setAsk] = React.useState<'suspend' | 'reveal' | null>(null);
-  const v = verifState(p);
+  const v = verifState(p, jobs);
   const display = 'businessName' in p && p.businessName ? p.businessName : p.name;
   return (
     <Drawer title={display} sub={`${p.role === 'artisan' ? 'Artisan account' : p.role === 'seller' ? 'Sleek Services seller' : p.role === 'rider' ? 'Sleek Services delivery' : 'Customer'} · ${p.id}`} onClose={onClose}>
@@ -122,6 +133,7 @@ function PersonDrawer({ p, onClose }: { p: Person; onClose: () => void }) {
           ...(p.role === 'seller' ? ([['CAC', p.cacNumber ?? 'Not needed']] as [string, React.ReactNode][]) : []),
           ['Policies agreed', p.consents?.length ? p.consents.map((c) => `${c.policyId} v${c.version}`).join(', ') : 'Before policy consent was recorded'],
           ['Verification', <Badge tone={v.tone}>{v.label}</Badge>],
+          ...(p.role === 'customer' && p.identity?.nin === 'passed' ? ([['ID (before face-first checks)', 'NIN verified']] as [string, React.ReactNode][]) : []),
           ...(p.role !== 'customer' && p.identity.ninLast4 ? ([['ID', `${idSummary(p.identity.idType, p.identity.ninLast4)} · face match ${Math.round((p.identity.faceMatchScore ?? 0) * 100)}%`]] as [string, React.ReactNode][]) : []),
           ['Jobs', String(jobs.length)],
           ['Off-app attempts', String(violations.length)],

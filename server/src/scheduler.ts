@@ -5,6 +5,7 @@ import { notifyNoShowReady, releaseHeldNoShows } from './services/arrival';
 import { runScheduledPayouts } from './services/features';
 import { expireUnansweredFees, remindUnpaidParts } from './services/bigJobs';
 import { expireUnpaid, issueRefund, runAutoRelease } from './services/jobs';
+import { remindStarters } from './services/starter';
 
 const LOCK_KEY = 7_331_001; // pg advisory lock: only one instance runs the sweep at a time
 
@@ -29,7 +30,9 @@ export async function sweep(deps: Deps) {
       const noShowPaid = await releaseHeldNoShows(deps);
       const suspended = await autoSuspendRepeatOffenders(deps);
       const payouts = await runScheduledPayouts(deps);
-      return { released, expired, feeRefunds: unanswered.ids, partReminders, noShowReady, noShowPaid, suspended, payouts };
+      // New professionals in their first 2 jobs: a daily reminder to finish their ID, guarantor and skills.
+      const starterReminders = await remindStarters(deps);
+      return { released, expired, feeRefunds: unanswered.ids, partReminders, noShowReady, noShowPaid, suspended, payouts, starterReminders };
     } finally {
       await c.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
     }

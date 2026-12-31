@@ -2,6 +2,8 @@
  * Cards for artisans, teams and agencies in the redesigned screens: a photo of
  * the person (or crew) at work, their trade, rating and one-tap booking.
  */
+import { readyForWork } from '../domain/activation';
+import { VerifiedMark } from './domain';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
@@ -60,9 +62,9 @@ export function ProviderCard({ a, categoryId, width = 168, fill }: { a: Artisan;
     <PressScale onPress={() => open(a, categoryId)} label={providerName(a)} style={{ width: fill ? undefined : width, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
       <ProviderPhoto a={a} style={{ height: 118 }} />
       <View style={{ position: 'absolute', top: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 }}>
-        <Icon name="shield-checkmark" size={11} color="#0EA5E9" />
+        {readyForWork(a) ? <Icon name="shield-checkmark" size={11} color="#0EA5E9" /> : <Icon name="sparkles-outline" size={11} color="#0B3D91" />}
         <Txt v="tiny" color="#0B3D91">
-          {KIND_LABEL[a.accountType]}
+          {readyForWork(a) ? KIND_LABEL[a.accountType] : `New · ${KIND_LABEL[a.accountType]}`}
         </Txt>
       </View>
       <View style={{ padding: space.md, gap: 2 }}>
@@ -100,7 +102,7 @@ export function ProviderRow({ a, categoryId }: { a: Artisan; categoryId: string 
           <Txt v="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {providerName(a)}
           </Txt>
-          <Icon name="shield-checkmark" size={14} color={c.primary} />
+          <VerifiedMark a={a} />
         </Row>
         <Row gap={4}>
           <Icon name="star" size={12} color={c.star} />

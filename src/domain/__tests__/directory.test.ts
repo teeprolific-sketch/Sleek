@@ -4,8 +4,11 @@ import { PACKAGES } from '../../data/showcase';
 import { visiblePolicies, policiesFor } from '../../legal/policies';
 import { approvedTrades, listedProviders, matchesQuery } from '../directory';
 
+/** Seeded professionals as the app loads them: every onboarding check done, guarantor verified. */
+const onboarded = () => seedArtisans().map((a) => (a.identity.faceMatch === 'passed' ? { ...a, activatedAt: a.joinedAt, guarantor: { name: 'G', phone: '+2348100000000', relationship: 'Employer', occupation: 'Chair', status: 'confirmed' as const, check: 'verified' as const } } : a));
+
 describe('All artisans directory', () => {
-  const all = seedArtisans();
+  const all = onboarded();
   const listed = listedProviders(all);
 
   it('lists only verified, active providers with an approved skill, best first', () => {
@@ -36,7 +39,7 @@ describe('Chef, Culinary Specialist and the event food package', () => {
   });
 
   it('a verified chef offers both', () => {
-    const bayo = listedProviders(seedArtisans()).find((a) => a.id === 'art_bayo')!;
+    const bayo = listedProviders(onboarded()).find((a) => a.id === 'art_bayo')!;
     expect(approvedTrades(bayo)).toEqual(expect.arrayContaining(['chef', 'culinary']));
   });
 

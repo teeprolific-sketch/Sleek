@@ -112,6 +112,8 @@ function artisan(
     stats: s,
     workers: opts.workers ?? [],
     calendarMode: opts.accountType && opts.accountType !== 'individual' ? 'shared' : undefined,
+    // Seeded teams and agencies already finished their business details.
+    business: opts.accountType && opts.accountType !== 'individual' ? { serviceAreas: [area], teamSize: (opts.workers ?? []).length || 1, cacNumber: opts.accountType === 'agency' ? `RC ${1_200_000 + id.length * 7919}` : undefined, completedOnboarding: true } : undefined,
     workingHours: opts.hours ?? weekHours(),
     joinedAt: iso(Date.now() - 300 * DAY),
     avatarColor: COLORS[id.length % COLORS.length],
@@ -273,7 +275,7 @@ export function seedCustomers(): Customer[] {
         { label: 'Office', line1: '3 Herbert Macaulay Way', area: 'Yaba', city: 'Lagos', state: 'Lagos' },
       ],
       email: 'amaka.johnson@example.com',
-      identity: { nin: 'passed', ninLast4: '4821', liveness: 'not_started', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 59 * DAY), ninHash: 'demo-amaka' },
+      identity: { nin: 'passed', ninLast4: '4821', liveness: 'passed', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 59 * DAY), ninHash: 'demo-amaka' },
       authProvider: 'google',
     },
     {
@@ -287,7 +289,7 @@ export function seedCustomers(): Customer[] {
       credit: 0,
       addresses: [{ label: 'Home', line1: '22 Adeniran Ogunsanya Street', area: 'Surulere', city: 'Lagos', state: 'Lagos' }],
       email: 'tobi.adeleke@example.com',
-      identity: { nin: 'passed', ninLast4: '7730', liveness: 'not_started', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 40 * DAY), ninHash: 'demo-tobi' },
+      identity: { nin: 'passed', ninLast4: '7730', liveness: 'passed', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 40 * DAY), ninHash: 'demo-tobi' },
     },
     {
       id: 'cus_ngozi',
@@ -298,6 +300,8 @@ export function seedCustomers(): Customer[] {
       city: 'Lagos',
       joinedAt: iso(Date.now() - 18 * DAY),
       credit: 0,
+      // Did the live face check (customers verify with their face, no ID card).
+      identity: { nin: 'not_started', liveness: 'passed', faceMatch: 'not_started', verifiedAt: iso(Date.now() - 17 * DAY) },
       addresses: [{ label: 'Home', line1: '5 Admiralty Way', area: 'Lekki', city: 'Lagos', state: 'Lagos', landmark: 'Lekki Phase 1' }],
     },
   ];

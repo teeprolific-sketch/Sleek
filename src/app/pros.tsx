@@ -1,10 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
+import { takesWork } from '../domain/activation';
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { FadeIn } from '../components/kit';
 import { ProviderCard } from '../components/providers';
 import { Screen } from '../components/ui';
-import { displayRating, identityVerified } from '../domain/trust';
+import { displayRating } from '../domain/trust';
 import type { Artisan } from '../domain/types';
 import { useStore } from '../store';
 import { space } from '../theme';
@@ -15,12 +16,13 @@ const TITLE: Record<Artisan['accountType'], string> = { individual: 'Top artisan
 export default function Pros() {
   const { kind = 'individual' } = useLocalSearchParams<{ kind?: Artisan['accountType'] }>();
   const artisans = useStore((s) => s.artisans);
+  const jobs = useStore((s) => s.jobs);
   const list = useMemo(
     () =>
       artisans
-        .filter((a) => a.accountType === kind && !a.suspended && identityVerified(a.identity) && a.skills.some((s) => s.status === 'approved'))
+        .filter((a) => a.accountType === kind && takesWork(a, jobs))
         .sort((x, y) => displayRating(y) * Math.log(2 + y.stats.completedJobs) - displayRating(x) * Math.log(2 + x.stats.completedJobs)),
-    [artisans, kind],
+    [artisans, jobs, kind],
   );
   return (
     <Screen title={TITLE[kind] ?? 'Top artisans'}>

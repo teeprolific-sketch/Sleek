@@ -4,7 +4,9 @@ import { shopTheme } from '../data/shop';
 import React from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { category, categoryName } from '../data/categories';
+import { readyForWork } from '../domain/activation';
 import { AVAILABILITY_LABEL, type AvailabilityState } from '../domain/availability';
+import { approvedTrades } from '../domain/directory';
 import { STATUS_LABEL, STATUS_TONE } from '../domain/escrow';
 import { canTrack } from '../domain/tracking';
 import { badgesFor, displayRating, type Badge } from '../domain/trust';
@@ -50,7 +52,26 @@ const BADGE_ICON: Record<Badge['kind'], string> = {
   trusted: 'shield-checkmark',
   team: 'people-outline',
   agency: 'business-outline',
+  new: 'sparkles-outline',
 };
+
+/** Next to a name: the Sleek Verified shield, or "New" for a professional still in their first 2 jobs. */
+export function VerifiedMark({ a, size = 14 }: { a: Artisan; size?: number }) {
+  const { c } = useTheme();
+  if (readyForWork(a))
+    return (
+      <View accessibilityLabel="Sleek Verified">
+        <Icon name="shield-checkmark" size={size} color={c.primary} />
+      </View>
+    );
+  return (
+    <View accessibilityLabel="New on Sleek: face checked, verification in progress" style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, backgroundColor: c.surfaceAlt }}>
+      <Txt v="tiny" muted style={{ fontWeight: '700' }}>
+        New
+      </Txt>
+    </View>
+  );
+}
 
 export function BadgeRow({ artisan, limit, only }: { artisan: Artisan; limit?: number; only?: string }) {
   const badges = badgesFor(artisan, Date.now(), categoryName).filter((b) => !only || b.kind !== 'skill' || b.categoryId === only);
@@ -58,7 +79,7 @@ export function BadgeRow({ artisan, limit, only }: { artisan: Artisan; limit?: n
   return (
     <Row wrap gap={6}>
       {shown.map((b) => (
-        <Pill key={b.label} label={b.label} icon={BADGE_ICON[b.kind]} tone={b.kind === 'trusted' ? 'success' : b.kind === 'identity' ? 'primary' : 'info'} />
+        <Pill key={b.label} label={b.label} icon={BADGE_ICON[b.kind]} tone={b.kind === 'trusted' ? 'success' : b.kind === 'identity' ? 'primary' : b.kind === 'new' ? 'neutral' : 'info'} />
       ))}
     </Row>
   );
@@ -85,7 +106,7 @@ export function ArtisanCard({ artisan, categoryId, rank, freeWorkers, distanceKm
             <FavouriteButton artisanId={artisan.id} size={20} />
           </Row>
           <Txt v="small" muted numberOfLines={1}>
-            {artisan.skills.filter((s) => s.status === 'approved').map((s) => categoryName(s.categoryId)).join(' · ')}
+            {approvedTrades(artisan).map(categoryName).join(' · ')}
           </Txt>
           <Row gap={6}>
             <Stars value={rating} size={13} />

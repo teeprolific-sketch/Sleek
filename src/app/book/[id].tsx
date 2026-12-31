@@ -11,6 +11,8 @@ import { showMessage } from '../../components/domain';
 import { VoiceChip, VoiceRecorder, type VoiceClip } from '../../components/VoiceNote';
 import { Avatar, Banner, Button, Chip, Icon, Row, Screen, Txt } from '../../components/ui';
 import { isMinor } from '../../domain/age';
+import { readyForWork } from '../../domain/activation';
+import { customerNeedsFaceCheck, STARTER_JOBS } from '../../domain/starter';
 import { PriceGuide } from '../../components/PriceGuide';
 import { category } from '../../data/categories';
 import { suggestSlots } from '../../domain/availability';
@@ -78,7 +80,10 @@ export default function Book() {
       setPhotos((p) => [...p, m]);
     });
 
+  const needsFace = customerNeedsFaceCheck(me, jobs);
+  const isNew = !readyForWork(artisan);
   const submit = () => {
+    if (needsFace) return router.push('/verify-customer');
     if (!voice && desc.trim().length < 8) return setError('Tell the artisan what you need: type a sentence or record a voice note.');
     if (desc.trim()) {
       const mod = moderateMessage(desc);
@@ -103,7 +108,7 @@ export default function Book() {
       title={rebook ? `Book ${name} again` : `Book ${name}`}
       footer={
         <View style={{ gap: 6 }}>
-          <Button title="Send request" icon="paper-plane" onPress={submit} />
+          <Button title={needsFace ? 'Do your face check to book' : 'Send request'} icon={needsFace ? 'scan-outline' : 'paper-plane'} onPress={submit} />
           <Txt v="tiny" muted center>
             {rule && rule.type !== 'none' ? `Nothing is charged until ${name} accepts.` : 'Nothing to pay first. The price is agreed in the chat.'}
           </Txt>
@@ -120,11 +125,21 @@ export default function Book() {
         onChange={() => setConfirming(false)}
         onClose={() => setConfirming(false)}
       />
-      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle="Verified on Sleek · protected by Sleek Protect Pay" height={120} style={{ marginBottom: tradeInfo(categoryId) ? 6 : space.lg }} />
+      <PhotoTile k={tradePhotoKey(categoryId)} icon={cat.icon} title={cat.name} subtitle={isNew ? 'New on Sleek · protected by Sleek Protect Pay' : 'Verified on Sleek · protected by Sleek Protect Pay'} height={120} style={{ marginBottom: tradeInfo(categoryId) ? 6 : space.lg }} />
       {tradeInfo(categoryId) ? (
         <Txt v="small" muted style={{ marginBottom: space.lg }}>
           {tradeInfo(categoryId)!.description}
         </Txt>
+      ) : null}
+      {needsFace ? (
+        <View style={{ marginBottom: space.md }}>
+          <Banner tone="primary" icon="scan-outline" title="Your face check" body={`Your first ${STARTER_JOBS} bookings didn’t need it. From your 3rd, a quick live face check: about a minute, no ID card.`} />
+        </View>
+      ) : null}
+      {isNew ? (
+        <View style={{ marginBottom: space.md }}>
+          <Banner tone="neutral" icon="sparkles-outline" title={`${name} is new on Sleek`} body="Their face is checked. Sleek is still verifying their ID and skills. Your money stays protected in Sleek Protect Pay until you approve the work." />
+        </View>
       ) : null}
       <Row gap={space.md} style={{ alignItems: 'center' }}>
         <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} />

@@ -207,7 +207,8 @@ export async function arrivalSelfie(deps: Deps, s: Session, jobId: string, media
     const artisan = await getArtisan(deps, job.artisanId, c);
     const w = job.workerId ? artisan.workers.find((x) => x.id === job.workerId) : undefined;
     const idv = (w?.identity ?? artisan.identity) as Artisan['identity'] & { selfieRef?: string; recordPhotoRef?: string };
-    if (idv.faceMatch !== 'passed') throw ruleViolation('Your identity isn’t verified. Open Verification first.', 'not_verified');
+    // Matched to the live face check (and the ID once it's added): new artisans' first 2 jobs have only the face check.
+    if (idv.liveness !== 'passed') throw ruleViolation('Do your live face check first. Open Verification.', 'not_verified');
     return { uri: m.uri, ref: idv.selfieRef ?? idv.recordPhotoRef ?? 'verified_id', workerId: w?.id };
   });
   // 2. Ask the identity provider (outside the transaction: it's a network call).

@@ -169,6 +169,8 @@ export interface IdentityVerification {
   faceMatchScore?: number; // 0..1
   verifiedAt?: ISODate;
   fullNameOnRecord?: string;
+  /** Reference to the live face check selfie, kept so the ID can be matched to the face later. */
+  selfieRef?: string;
   /** One-way hash of the full NIN, used only to stop one NIN opening several accounts. */
   ninHash?: string;
   /** Failed NIN / face attempts. 3 failures lock self-service verification until Trust reviews it. */
@@ -396,6 +398,8 @@ export interface Artisan {
   guarantor?: Guarantor;
   /** Set when every onboarding check has passed; the dashboard opens only then. */
   activatedAt?: ISODate;
+  /** Last reminder to finish verification while in the first 2 jobs. */
+  starterRemindedAt?: ISODate;
   consents?: PolicyConsent[];
   phoneVerified?: boolean;
   emailVerified?: boolean;

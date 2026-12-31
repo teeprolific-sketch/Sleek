@@ -6,7 +6,8 @@ import { FadeIn, GradientCard, PressScale, TintIcon } from '../../components/kit
 import type { TintName } from '../../theme';
 import { Banner, Card, EmptyState, Icon, IconButton, Row, Screen, Section, Stat, Txt } from '../../components/ui';
 import { availabilityNow } from '../../domain/availability';
-import { displayRating, identityVerified, trustScore } from '../../domain/trust';
+import { proGateOf } from '../../domain/activation';
+import { displayRating, trustScore } from '../../domain/trust';
 import { balanceOf, useMyArtisan, useStore, useUnreadCount } from '../../store';
 import { radius, space, useTheme } from '../../theme';
 import { naira } from '../../utils/format';
@@ -28,8 +29,7 @@ export default function ArtisanDashboard() {
   const pendingApproval = mine.filter((j) => j.status === 'proof_submitted');
   const requests = mine.filter((j) => j.status === 'requested' || j.status === 'price_agreed');
   const inEscrow = mine.filter((j) => j.escrow.state === 'held' || j.escrow.state === 'frozen').reduce((s, j) => s + j.escrow.amount, 0);
-  const verified = identityVerified(me.identity);
-  const hasSkill = me.skills.some((s) => s.status === 'approved') || me.workers.some((w) => w.skills.some((s) => s.status === 'approved'));
+  const gate = proGateOf(me, jobs);
   const name = (id: string) => customers.find((x) => x.id === id)?.name;
   const quick: { label: string; icon: string; tint: TintName; to: string }[] = [
     { label: 'Live map', icon: 'map-outline', tint: 'sky', to: '/track/next' },
@@ -105,9 +105,16 @@ export default function ArtisanDashboard() {
           </PressScale>
         ))}
       </Row>
-      {!verified || !hasSkill ? (
+      {!gate.verified ? (
         <View style={{ marginTop: space.md }}>
-          <Banner tone="warning" icon="finger-print-outline" title="Finish verification to get jobs" body={!verified ? 'Verify your ID and face first. It takes about 3 minutes.' : 'Add proof-of-work photos for at least one skill.'} action="Continue verification" onAction={() => router.push('/verify')} />
+          <Banner
+            tone={gate.canWork ? 'primary' : 'warning'}
+            icon={gate.canWork ? 'sparkles-outline' : 'finger-print-outline'}
+            title={!me.identity || me.identity.liveness !== 'passed' ? 'Do your face check to start' : gate.canWork ? `${gate.left} starter job${gate.left === 1 ? '' : 's'} left` : 'Finish verification to take more jobs'}
+            body={me.identity.liveness !== 'passed' ? 'About a minute. Then you can take your first 2 jobs.' : `Before your 3rd job: ${gate.todo.join(', ').toLowerCase()}.`}
+            action="Continue verification"
+            onAction={() => router.push('/verify')}
+          />
         </View>
       ) : null}
 

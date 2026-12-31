@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { sweep } from '../src/scheduler';
-import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn, faceCheck } from './helpers';
 
 const H = 3_600_000;
 
@@ -10,6 +10,7 @@ async function newCustomer(h: Harness, phone: string, name = 'Test Customer') {
   const ver = await h.call('POST', '/v1/auth/verify', undefined, { phone, code: otp.body.devCode });
   const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role: 'customer', city: 'Lagos', area: 'Surulere', dateOfBirth: '1990-05-14' });
   await h.call('POST', '/v1/me/addresses', reg.body.token, { label: 'Home', line1: '1 Test Street', area: 'Surulere', city: 'Lagos', state: 'Lagos' });
+  await faceCheck(h, reg.body.token); // these tests book more than 2 jobs
   return reg.body.token as string;
 }
 
@@ -169,7 +170,8 @@ describe('trust rules on the server', () => {
     const vid = await upload(h, a, 'skill_video', undefined, 'video/mp4');
     const sk = await h.call('POST', '/v1/verification/skills', a, { categoryId: 'cleaner', mediaId: vid, durationSec: 540 });
     assert.equal(sk.body.status, 'in_review', 'a video that passes the automatic checks (up to 10 minutes) goes to the Sleek team');
-    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 422, 'no work before the Sleek team approves');
+    // Face check + a trade open the first 2 jobs, before the Sleek team has approved anything.
+    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 200, 'starter: the first 2 jobs open with the face check and a trade');
     // Guarantor phase 1 (SMS code) then phase 2 (48-hour live link: video + photo of their physical ID)
     const g = await h.call('POST', '/v1/verification/guarantor', a, { name: 'Musa Danjuma', phone: '08051112222', relationship: 'Former employer', occupation: 'Engineer' });
     assert.ok(g.body.devCode);
@@ -192,12 +194,11 @@ describe('trust rules on the server', () => {
     const mine = gq.body.find((q: any) => q.userId === reg.body.userId);
     assert.ok(mine?.videoUrl && mine.idPhotoUrl, 'the reviewer gets short-lived links to watch the video and see the ID photo');
     assert.equal((await h.call('POST', '/v1/admin/guarantors/decision', admin, { userId: reg.body.userId, decision: 'verified' })).status, 200);
-    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).status, 422, 'still waiting for the skill review');
     const queue = await h.call('GET', '/v1/admin/verifications', admin);
     const sv = queue.body.find((q: any) => q.artisanId === reg.body.userId);
     assert.ok(sv?.videoUrl, 'the Sleek team watches every skill video (signed link)');
     assert.equal((await h.call('POST', '/v1/admin/verifications/decision', admin, { artisanId: reg.body.userId, categoryId: 'cleaner', decision: 'approved', quality: 4 })).status, 200);
-    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).body.online, true, 'live once the guarantor and a skill are approved');
+    assert.equal((await h.call('POST', '/v1/artisan/online', a, { online: true })).body.online, true, 'fully verified once the guarantor and a skill are approved');
     // a second account with the same NIN is refused
     const otp2 = await h.call('POST', '/v1/auth/otp', undefined, { phone: '07031234568' });
     const ver2 = await h.call('POST', '/v1/auth/verify', undefined, { phone: '07031234568', code: otp2.body.devCode });

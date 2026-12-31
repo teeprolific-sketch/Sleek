@@ -1,42 +1,52 @@
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { emptyIdForm, IdForm, idFormProblem } from '../components/IdForm';
-import { Banner, Button, Screen, Spacer, Steps, Txt } from '../components/ui';
-import { idSummary } from '../domain/idDocuments';
+import React from 'react';
+import { View } from 'react-native';
+import { FadeIn, TintIcon } from '../components/kit';
+import { Banner, Button, Row, Screen, Spacer, Txt } from '../components/ui';
+import { customerStarterLeft, faceChecked, STARTER_JOBS } from '../domain/starter';
 import { useMyCustomer, useStore } from '../store';
+import { space } from '../theme';
 
-/** Optional for customers: offered after a few paid jobs. Any accepted ID with a matching name, plus a photo of the card, earns the verified badge. */
+const POINTS = [
+  { icon: 'scan-outline', text: 'A few random movements' },
+  { icon: 'chatbubble-ellipses-outline', text: 'Two quick questions, out loud' },
+  { icon: 'id-card-outline', text: 'No ID card needed' },
+];
+
+/** Customers verify with their face: a live face check, in the app or on the web. Needed from the 3rd booking. */
 export default function VerifyCustomer() {
   const me = useMyCustomer();
-  const verifyCustomer = useStore((s) => s.verifyCustomer);
-  const [form, setForm] = useState(() => emptyIdForm(me?.name ?? ''));
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const jobs = useStore((s) => s.jobs);
   if (!me) return null;
-  const done = me.identity?.nin === 'passed';
-  const submit = async () => {
-    const p = idFormProblem(form);
-    if (p) return setError(p);
-    setLoading(true);
-    const r = await verifyCustomer({ ...form, capturedInApp: true });
-    setLoading(false);
-    if (!r.ok) return setError(r.error);
-    router.replace('/home');
-  };
+  const done = faceChecked(me.identity);
+  const left = customerStarterLeft(me, jobs);
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   return (
-    <Screen title="Get your verified badge" footer={done ? <Button title="Done" onPress={() => router.replace('/home')} /> : <Button title="Check my ID" loading={loading} onPress={submit} />}>
-      <Steps current={done ? 2 : 1} steps={['Jobs done', 'ID check', 'Verified badge']} />
-      <Spacer />
+    <Screen
+      title="Face check"
+      footer={done ? <Button title="Done" onPress={close} /> : <Button title="Start face check" icon="scan-outline" onPress={() => router.push('/verify/liveness')} />}
+    >
       {done ? (
-        <Banner tone="success" icon="checkmark-circle" title="You’re verified" body={`${idSummary(me.identity?.idType, me.identity?.ninLast4)}. Artisans now see your verified badge.`} />
+        <Banner tone="success" icon="checkmark-circle" title="You’re verified" body="Your face check passed. You can book any artisan on Sleek." />
       ) : (
         <>
-          <Txt muted>Optional. A verified badge shows artisans you’re a trusted customer. Use NIN, passport, driver’s licence or voter’s card.</Txt>
+          <FadeIn>
+            <Txt v="h2">Your face is your ID</Txt>
+            <Txt muted style={{ marginTop: 4 }}>
+              {left > 0 ? `${left} booking${left === 1 ? '' : 's'} left before you need it. Doing it now takes about a minute.` : `Your first ${STARTER_JOBS} bookings are done. Do it once to keep booking.`}
+            </Txt>
+          </FadeIn>
+          <View style={{ marginTop: space.lg, gap: space.sm }}>
+            {POINTS.map((p) => (
+              <Row key={p.text} gap={space.md}>
+                <TintIcon name={p.icon} tint="sky" size={34} />
+                <Txt>{p.text}</Txt>
+              </Row>
+            ))}
+          </View>
           <Spacer />
-          <IdForm value={form} onChange={setForm} error={error} />
-          <Spacer />
-          <Banner tone="primary" icon="lock-closed" body="We check it with the issuing authority through our licensed partner and keep only the last 4 characters. One ID can only be used for one customer account." />
-          <Button variant="ghost" title="Not now" onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
+          <Banner tone="primary" icon="lock-closed" body="It proves you’re a real person and stops one person opening many accounts. Your face data goes only to our licensed verification partner. Artisans never see it." />
+          {left > 0 ? <Button variant="ghost" title="Not now" onPress={close} /> : null}
         </>
       )}
     </Screen>

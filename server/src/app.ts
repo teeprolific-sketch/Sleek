@@ -163,8 +163,14 @@ export function buildApp(deps: Deps): FastifyInstance {
     const b = P(z.object({ nin: z.string(), name: z.string().min(3), workerId: id.optional() }), req.body);
     return artisans.verifyNin(deps, sess(req), b.nin, b.name, b.workerId);
   });
-  app.post('/v1/verification/liveness/session', A, async (req) => artisans.startLiveness(deps, sess(req), P(z.object({ workerId: id.optional() }), req.body ?? {}).workerId));
-  app.post('/v1/verification/liveness', A, async (req) => {
+  // The live face check: artisans (face first, then ID) and customers (face only, from their 3rd booking).
+  const FACE = { preHandler: auth(['artisan', 'customer']) };
+  app.post('/v1/verification/liveness/session', FACE, async (req) => artisans.startLiveness(deps, sess(req), P(z.object({ workerId: id.optional() }), req.body ?? {}).workerId));
+  app.post('/v1/verification/trades', A, async (req) => {
+    const b = P(z.object({ categoryIds: z.array(z.string().max(40)).min(1).max(10), workerId: id.optional() }), req.body);
+    return artisans.chooseTrades(deps, sess(req), b.categoryIds, b.workerId);
+  });
+  app.post('/v1/verification/liveness', FACE, async (req) => {
     const b = P(z.object({ sessionId: id, mediaIds: z.array(id).min(1).max(10) }), req.body);
     return artisans.completeLiveness(deps, sess(req), b.sessionId, b.mediaIds);
   });

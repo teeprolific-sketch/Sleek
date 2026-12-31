@@ -1,4 +1,5 @@
-import { readyForWork } from './activation';
+import { proGateOf } from './activation';
+import { bookableTrades, offersTrade } from './starter';
 import { availabilityNow, bookableFor } from './availability';
 import { approvedSkills, bayesianRating, identityVerified, recentViolation } from './trust';
 import type { Artisan, Job, TimeWindow } from './types';
@@ -73,16 +74,15 @@ export function searchAvailable(artisans: Artisan[], jobs: Job[], q: SearchQuery
   const text = q.text?.trim().toLowerCase();
   return artisans
     .filter((a) => {
-      // Only artisans the Sleek team has finished verifying (guarantor live check + an approved skill) are shown.
-      if (!readyForWork(a)) return false;
+      // Fully verified artisans, plus new ones in their first 2 jobs (face checked).
+      const gate = proGateOf(a, jobs);
+      if (!gate.canWork) return false;
       if (q.city && a.city !== q.city) return false;
-      const hasSkill = (cid: string) =>
-        a.skills.some((s) => s.categoryId === cid && s.status === 'approved') ||
-        a.workers.some((w) => w.active && w.skills.some((s) => s.categoryId === cid && s.status === 'approved'));
-      if (q.categoryId && !hasSkill(q.categoryId)) return false;
-      if (!q.categoryId && approvedSkills(a.skills).length === 0 && !a.workers.some((w) => approvedSkills(w.skills).length)) return false;
+      const trades = bookableTrades(a, gate);
+      if (q.categoryId && !offersTrade(a, q.categoryId, gate)) return false;
+      if (!trades.length) return false;
       if (text) {
-        const skillNames = a.skills.filter((s) => s.status === 'approved').map((s) => q.categoryName?.(s.categoryId) ?? s.categoryId);
+        const skillNames = bookableTrades(a, proGateOf(a, jobs)).map((id) => q.categoryName?.(id) ?? id);
         const hay = [a.name, a.businessName, a.area, a.city, ...skillNames].join(' ').toLowerCase();
         if (!hay.includes(text)) return false;
       }

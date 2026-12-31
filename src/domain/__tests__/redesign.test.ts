@@ -1,6 +1,10 @@
-import { seedArtisans } from '../../data/seed';
-import { PACKAGES } from '../../data/showcase';
-import { customerVerifyOffer, MAX_FAMILY_MEMBERS, paidCompletedJobs } from '../customerTrust';
+import { seedArtisans, serviceItem } from '../../data/seed';
+import { directoryArtisans } from '../../data/directory';
+import { PACKAGES, POPULAR_SERVICES } from '../../data/showcase';
+import { CATEGORIES } from '../../data/categories';
+import { photoUrl } from '../../data/photos';
+import { MAX_FAMILY_MEMBERS, paidCompletedJobs } from '../customerTrust';
+import { customerNeedsFaceCheck, customerStarterLeft } from '../starter';
 import { cheapestMatch, matchMaterials, matchedTotal } from '../materialsMatch';
 import type { Customer, Job, ServiceItem } from '../types';
 import { checkSkillPhotos, MIN_SKILL_PHOTOS, pickQuestions } from '../verification';
@@ -40,9 +44,12 @@ describe('skill proof photos', () => {
 describe('customers', () => {
   const me = { id: 'c1', identity: { nin: 'not_started', liveness: 'not_started', faceMatch: 'not_started' } } as unknown as Customer;
   const done = (n: number) => Array.from({ length: n }, (_, i) => ({ customerId: 'c1', status: 'completed', escrow: { state: 'released', amount: 1, fundedAt: 'x' } }) as unknown as Job);
-  it('offers optional verification only after 3 paid jobs', () => {
-    expect(customerVerifyOffer(me, done(2))).toBeNull();
-    expect(customerVerifyOffer(me, done(3))).toEqual({ jobs: 3 });
+  it('books 2 jobs freely, then needs the face check', () => {
+    expect(customerStarterLeft(me, done(1))).toBe(1);
+    expect(customerNeedsFaceCheck(me, done(1))).toBe(false);
+    expect(customerNeedsFaceCheck(me, done(2))).toBe(true);
+    const faced = { ...me, identity: { ...me.identity!, liveness: 'passed' } } as Customer;
+    expect(customerNeedsFaceCheck(faced, done(9))).toBe(false);
     expect(paidCompletedJobs('c1', [...done(1), { customerId: 'c1', status: 'completed', escrow: { state: 'none', amount: 0 } } as unknown as Job])).toBe(1);
   });
   it('family accounts hold up to 30 members', () => {
@@ -52,7 +59,24 @@ describe('customers', () => {
 
 describe('packages', () => {
   it('every package can be led by a verified provider in the demo data', () => {
-    const arts = seedArtisans();
+    const arts = [...seedArtisans(), ...directoryArtisans()];
     for (const p of PACKAGES) expect(arts.some((a) => a.skills.some((s) => s.categoryId === p.items[0].categoryId && s.status === 'approved'))).toBe(true);
+  });
+  it('every package and popular service points at a real trade, a real photo and real Sleek Services items', () => {
+    const trades = new Set(CATEGORIES.map((c) => c.id));
+    expect(POPULAR_SERVICES.length).toBeGreaterThanOrEqual(24);
+    expect(POPULAR_SERVICES.length % 3).toBe(0); // full rows of 3 on Home
+    expect(PACKAGES.length).toBeGreaterThanOrEqual(17);
+    expect(new Set(PACKAGES.map((p) => p.id)).size).toBe(PACKAGES.length);
+    expect(new Set(POPULAR_SERVICES.map((p) => p.categoryId)).size).toBe(POPULAR_SERVICES.length);
+    for (const s of POPULAR_SERVICES) {
+      expect(trades.has(s.categoryId)).toBe(true);
+      expect(photoUrl(s.photo)).toBeTruthy();
+    }
+    for (const p of PACKAGES) {
+      expect(photoUrl(p.photo)).toBeTruthy();
+      for (const i of p.items) expect(trades.has(i.categoryId)).toBe(true);
+      for (const x of p.services ?? []) expect(serviceItem(x.itemId)).toBeTruthy();
+    }
   });
 });

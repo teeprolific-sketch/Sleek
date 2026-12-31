@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { makeReferralCode } from '../../src/domain/referrals';
-import { fund, setup, upload, weekdayAt, type Harness, checkIn } from './helpers';
+import { fund, setup, upload, weekdayAt, type Harness, checkIn, faceCheck } from './helpers';
 
 const H = 3_600_000;
 
@@ -11,6 +11,7 @@ async function register(h: Harness, phone: string, name: string, role: 'customer
   const reg = await h.call('POST', '/v1/auth/register', undefined, { registrationToken: ver.body.registrationToken, name, role, city: 'Lagos', area: 'Yaba', dateOfBirth: '1990-05-14', ...extra });
   assert.equal(reg.status, 200, JSON.stringify(reg.body));
   if (role === 'customer') await h.call('POST', '/v1/me/addresses', reg.body.token, { label: 'Home', line1: '2 Test Close', area: 'Yaba', city: 'Lagos', state: 'Lagos' });
+  if (role === 'customer' && !extra.noFaceCheck) await faceCheck(h, reg.body.token); // these tests book more than 2 jobs
   return { token: reg.body.token as string, id: reg.body.userId as string };
 }
 

@@ -6,6 +6,7 @@ import { KIND_LABEL, ProviderPhoto, providerName } from '../components/providers
 import { Select, TRADE_LIST, type SelectOption } from '../components/Select';
 import { WorkStrip } from '../components/shop';
 import { EmptyState, Icon, Row, Screen, Txt } from '../components/ui';
+import { VerifiedMark } from '../components/domain';
 import { categoryName } from '../data/categories';
 import { approvedTrades, listedProviders, matchesQuery } from '../domain/directory';
 import { displayRating } from '../domain/trust';
@@ -32,25 +33,26 @@ export default function AllArtisans() {
   const { c } = useTheme();
   const params = useLocalSearchParams<{ categoryId?: string }>();
   const artisans = useStore((s) => s.artisans);
+  const jobs = useStore((s) => s.jobs);
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(params.categoryId || 'all');
   const [kind, setKind] = useState<Kind>('all');
   const [shown, setShown] = useState(PAGE);
 
-  const listed = useMemo(() => listedProviders(artisans), [artisans]);
+  const listed = useMemo(() => listedProviders(artisans, jobs), [artisans, jobs]);
   // Only trades someone actually offers, so the dropdown never leads to an empty list.
   const tradeOptions: SelectOption[] = useMemo(() => {
-    const offered = new Set(listed.flatMap(approvedTrades));
+    const offered = new Set(listed.flatMap((a) => approvedTrades(a)));
     return [{ value: 'all', label: 'All trades' }, ...TRADE_LIST.filter((o) => offered.has(o.value))];
-  }, [listed]);
+  }, [listed, jobs]);
   const list = useMemo(
-    () => listed.filter((a) => (kind === 'all' || a.accountType === kind) && (trade === 'all' || a.skills.some((s) => s.status === 'approved' && s.categoryId === trade)) && matchesQuery(a, q)),
-    [listed, kind, trade, q],
+    () => listed.filter((a) => (kind === 'all' || a.accountType === kind) && (trade === 'all' || approvedTrades(a).includes(trade)) && matchesQuery(a, q)),
+    [listed, kind, trade, q, jobs],
   );
   const reset = () => setShown(PAGE);
 
   return (
-    <Screen title="All artisans" subtitle={`${listed.length} verified on Sleek`}>
+    <Screen title="All artisans" subtitle={`${listed.length} on Sleek`}>
       {/* Search */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: radius.pill, paddingHorizontal: space.md, height: 48 }}>
         <Icon name="search-outline" size={18} color={c.textMuted} />
@@ -151,7 +153,7 @@ function ArtisanTile({ a, trade, delay }: { a: Artisan; trade?: string; delay: n
               <Txt v="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {providerName(a)}
               </Txt>
-              <Icon name="shield-checkmark" size={14} color={c.primary} />
+              <VerifiedMark a={a} />
             </Row>
             <Row gap={4}>
               <Icon name="star" size={12} color={c.star} />

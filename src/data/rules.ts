@@ -36,7 +36,7 @@ export const RULES: Record<RuleId, RuleInfo> = {
   },
   verification: {
     title: 'Why verification is so thorough',
-    rule: 'Every professional proves their ID (with a photo of the real card), does a live face check, names a guarantor and records live skill videos that the Sleek team reviews.',
+    rule: 'Every professional starts with a live face check. Before their 3rd job they prove their ID (with a photo of the real card), name a guarantor and show proof of their skills, which the Sleek team reviews.',
     why: 'People let professionals into their homes. Proper checks are what make that safe, and they keep fake accounts out.',
     forCustomers: 'Everyone you book is a real, checked person with someone who vouches for them.',
     forPros: 'Being verified sets you apart from unverified competitors, and customers trust you from the first job.',

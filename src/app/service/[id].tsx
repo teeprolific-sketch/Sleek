@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { takesWork } from '../../domain/activation';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { FadeIn, Gradient, Photo, PhotoTile, Rail, RailHeader } from '../../components/kit';
@@ -6,7 +7,7 @@ import { KIND_LABEL, ProviderRow } from '../../components/providers';
 import { EmptyState, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
 import { PACKAGES, serviceTile } from '../../data/showcase';
-import { displayRating, identityVerified } from '../../domain/trust';
+import { displayRating } from '../../domain/trust';
 import type { Artisan } from '../../domain/types';
 import { useMyCustomer, useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -26,6 +27,7 @@ export default function ServicePage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const me = useMyCustomer();
   const artisans = useStore((s) => s.artisans);
+  const jobs = useStore((s) => s.jobs);
   const [kind, setKind] = useState<Kind>('all');
   const cat = category(id);
   const tile = serviceTile(id);
@@ -33,9 +35,9 @@ export default function ServicePage() {
   const offering = useMemo(
     () =>
       artisans
-        .filter((a) => !a.suspended && identityVerified(a.identity) && a.skills.some((s) => s.categoryId === id && s.status === 'approved'))
+        .filter((a) => takesWork(a, jobs, id))
         .sort((x, y) => Number(y.city === me?.city) - Number(x.city === me?.city) || displayRating(y) - displayRating(x)),
-    [artisans, id, me?.city],
+    [artisans, jobs, id, me?.city],
   );
   const shown = kind === 'all' ? offering : offering.filter((a) => a.accountType === kind);
   const packs = PACKAGES.filter((p) => p.items.some((i) => i.categoryId === id));

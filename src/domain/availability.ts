@@ -1,5 +1,6 @@
+import { readyForWork } from './activation';
 import { BLOCKING_STATUSES } from './escrow';
-import type { Artisan, Job, TimeWindow, Worker } from './types';
+import type { Artisan, Job, SkillVerification, TimeWindow, Worker } from './types';
 
 /**
  * Availability & booking rules.
@@ -61,10 +62,21 @@ export function workerIdsOf(artisan: Artisan): string[] {
   return artisan.workers.filter((w) => w.active).map((w) => w.id);
 }
 
+/**
+ * Can this person do this trade? Approved skills always count. While the
+ * account is in its first 2 jobs (not fully verified yet), the trades they
+ * chose count too, for anyone who passed the live face check. How many starter
+ * jobs are left is checked by the caller (proGateOf).
+ */
 export function workerSkillApproved(artisan: Artisan, workerId: string, categoryId: string): boolean {
-  if (workerId === artisan.id) return artisan.skills.some((s) => s.categoryId === categoryId && s.status === 'approved');
+  // In the first 2 jobs: account opened with the face check, not fully verified yet.
+  const starter = !!artisan.activatedAt && artisan.identity.liveness === 'passed' && !readyForWork(artisan);
+  const ok = (s: SkillVerification) => s.categoryId === categoryId && (s.status === 'approved' || (starter && s.status !== 'rejected'));
+  if (workerId === artisan.id) return artisan.identity.liveness === 'passed' && artisan.skills.some(ok);
   const w = artisan.workers.find((x) => x.id === workerId);
-  return !!w && w.active && w.identity.faceMatch === 'passed' && w.skills.some((s) => s.categoryId === categoryId && s.status === 'approved');
+  if (!w || !w.active) return false;
+  if (w.identity.faceMatch === 'passed' && w.skills.some((s) => s.categoryId === categoryId && s.status === 'approved')) return true;
+  return starter && w.identity.liveness === 'passed' && w.skills.some(ok);
 }
 
 export function blockingJobsFor(jobs: Job[], artisanId: string, workerId: string): Job[] {
@@ -112,7 +124,7 @@ export function onTimeOff(artisan: Artisan, window: TimeWindow): boolean {
 /** Current, real availability. Only `available` artisans are shown in search. */
 export function availabilityNow(jobs: Job[], artisan: Artisan, now: number): AvailabilityState {
   if (!artisan.online) return 'offline';
-  if (!artisan.identity || artisan.identity.faceMatch !== 'passed') return 'offline';
+  if (!artisan.identity || artisan.identity.liveness !== 'passed') return 'offline';
   if (onTimeOff(artisan, { start: new Date(now).toISOString(), end: new Date(now + 60_000).toISOString() })) return 'offline';
   const ids = workerIdsOf(artisan);
   const nowWindow: TimeWindow = { start: new Date(now).toISOString(), end: new Date(now + 60 * 60_000).toISOString() };
@@ -128,9 +140,8 @@ export function availabilityNow(jobs: Job[], artisan: Artisan, now: number): Ava
 /** Is the artisan bookable for this category and window right now? */
 export function bookableFor(jobs: Job[], artisan: Artisan, categoryId: string, window: TimeWindow, days = 1): { ok: boolean; reason?: string; workers: string[] } {
   if (!artisan.online) return { ok: false, reason: 'This artisan is offline.', workers: [] };
-  if (artisan.identity.faceMatch !== 'passed') return { ok: false, reason: 'Identity not verified.', workers: [] };
-  if (!artisan.skills.some((s) => s.categoryId === categoryId && s.status === 'approved') &&
-      !artisan.workers.some((w) => w.skills.some((s) => s.categoryId === categoryId && s.status === 'approved'))) {
+  if (artisan.identity.liveness !== 'passed') return { ok: false, reason: 'Identity not verified.', workers: [] };
+  if (![artisan.id, ...artisan.workers.map((w) => w.id)].some((wid) => workerSkillApproved(artisan, wid, categoryId))) {
     return { ok: false, reason: 'Not skill-verified for this service.', workers: [] };
   }
   if (!withinWorkingHours(artisan, dailySlots(window, days)[0])) return { ok: false, reason: 'Outside this artisan’s working hours.', workers: [] };

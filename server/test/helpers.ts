@@ -84,3 +84,14 @@ export async function checkIn(h: Harness, jobId: string, artisanTok: string) {
   const r3 = await h.call('POST', `/v1/jobs/${jobId}/arrival/code`, artisanTok, { code });
   if (r3.status !== 200) throw new Error(`door code failed: ${JSON.stringify(r3.body)}`);
 }
+
+/** The live face check through the API (customers: needed from their 3rd booking; artisans: the first step). */
+export async function faceCheck(h: Harness, tok: string) {
+  const sess = await h.call('POST', '/v1/verification/liveness/session', tok, {});
+  if (sess.status !== 200) throw new Error(`liveness session failed: ${JSON.stringify(sess.body)}`);
+  const frames: string[] = [];
+  for (let i = 0; i < 3; i++) frames.push(await upload(h, tok, 'liveness_frame'));
+  const live = await h.call('POST', '/v1/verification/liveness', tok, { sessionId: sess.body.sessionId, mediaIds: frames });
+  if (live.status !== 200) throw new Error(`face check failed: ${JSON.stringify(live.body)}`);
+  return live.body;
+}

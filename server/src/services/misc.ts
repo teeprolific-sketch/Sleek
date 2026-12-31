@@ -28,7 +28,8 @@ export async function createUpload(deps: Deps, s: Session, purpose: MediaPurpose
     const job = await getJob(deps, jobId);
     if (job.customerId !== s.userId && job.artisanId !== s.userId) throw forbidden();
   }
-  if ((purpose === 'liveness_frame' || purpose === 'skill_video' || purpose === 'arrival_selfie') && s.role !== 'artisan') throw forbidden();
+  if ((purpose === 'skill_video' || purpose === 'arrival_selfie') && s.role !== 'artisan') throw forbidden();
+  if (purpose === 'liveness_frame' && s.role !== 'artisan' && s.role !== 'customer') throw forbidden();
   const id = newId('med');
   const signed = await deps.storage.signUpload({ key: `${s.userId}/${purpose}/${id}`, contentType });
   const data = { id, uri: signed.objectUri, purpose, capturedAt: iso(deps), loggedBy: s.userId, jobId, contentType };

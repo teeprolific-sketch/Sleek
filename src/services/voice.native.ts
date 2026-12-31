@@ -20,7 +20,7 @@ export interface Listening {
 }
 
 /** Words the recogniser should expect (trades, Nigerian terms, Lagos places). */
-const HINTS = ['gele', 'agbada', 'aso ebi', 'owambe', 'NEPA', 'gen', 'vulcanizer', 'fumigation', 'POP ceiling', 'inverter', 'borehole', 'jollof', 'Ladipo', 'Lekki', 'Yaba', 'Surulere', 'Ikeja', 'Ajah', 'Sleek'];
+const HINTS = ['gele', 'agbada', 'aso ebi', 'owambe', 'oblee', 'NEPA', 'gen', 'vulcanizer', 'fumigation', 'POP ceiling', 'inverter', 'borehole', 'jollof', 'Ladipo', 'Lekki', 'Yaba', 'Surulere', 'Ikeja', 'Ajah', 'Sleek'];
 
 let mod: typeof Mod | null = null;
 try {

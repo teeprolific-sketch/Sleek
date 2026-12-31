@@ -62,7 +62,7 @@ const PHRASES: [string, string, number][] = [
   ['hair', 'hair_stylist', 4], ['braid', 'braider', 5], ['braids', 'braider', 5], ['wig', 'wig_maker', 4], ['barber', 'barber', 6], ['haircut', 'barber', 5],
   ['makeup', 'makeup', 6], ['make up', 'makeup', 6], ['gele', 'gele', 5], ['nails', 'nails', 6], ['lashes', 'lash_brow', 5],
   ['sew', 'tailor', 5], ['tailor', 'tailor', 6], ['agbada', 'tailor', 6], ['aso ebi', 'tailor', 6], ['dress', 'tailor', 3], ['adjust my', 'alterations', 3],
-  ['dj', 'dj', 6], ['party', 'event_planner', 2], ['owambe', 'event_planner', 4], ['mc', 'mc', 4], ['cater', 'caterer', 6], ['food for', 'caterer', 4], ['jollof', 'party_jollof', 5],
+  ['dj', 'dj', 6], ['party', 'event_planner', 2], ['owambe', 'event_planner', 4], ['oblee', 'event_planner', 4], ['mc', 'mc', 4], ['cater', 'caterer', 6], ['food for', 'caterer', 4], ['jollof', 'party_jollof', 5],
   ['photographer', 'photographer', 6], ['pictures', 'photographer', 4], ['photos', 'photographer', 3], ['video coverage', 'videographer', 6], ['decor', 'decorator', 5],
   // Home & care
   ['nanny', 'nanny', 6], ['babysit', 'nanny', 6], ['caregiver', 'caregiver', 6], ['nurse', 'home_nurse', 5], ['tutor', 'tutor', 6], ['lesson', 'tutor', 3],

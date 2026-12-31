@@ -1,3 +1,4 @@
+import { readyForWork } from './activation';
 import type { Artisan, IdentityVerification, SkillVerification } from './types';
 
 /**
@@ -5,7 +6,7 @@ import type { Artisan, IdentityVerification, SkillVerification } from './types';
  * artisan cancellations and chat rule violations pull it down.
  */
 
-export type BadgeKind = 'identity' | 'skill' | 'trusted' | 'team' | 'agency';
+export type BadgeKind = 'identity' | 'skill' | 'trusted' | 'team' | 'agency' | 'new';
 
 export interface Badge {
   kind: BadgeKind;
@@ -69,6 +70,8 @@ export function isTrusted(a: Artisan, now: number): boolean {
 
 export function badgesFor(a: Artisan, now: number, categoryName: (id: string) => string): Badge[] {
   const out: Badge[] = [];
+  // New professionals (first 2 jobs, face checked) have no verified badges yet.
+  if (!readyForWork(a)) out.push({ kind: 'new', label: 'New on Sleek' });
   if (identityVerified(a.identity)) out.push({ kind: 'identity', label: 'Identity Verified' });
   for (const s of approvedSkills(a.skills)) out.push({ kind: 'skill', label: `${categoryName(s.categoryId)} Verified`, categoryId: s.categoryId });
   if (isTrusted(a, now)) out.push({ kind: 'trusted', label: 'Trusted' });

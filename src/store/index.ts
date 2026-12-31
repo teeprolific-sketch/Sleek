@@ -813,6 +813,19 @@ function seedTickets(): SupportTicket[] {
   ];
 }
 
+// Web preview only: each new preview build opens fresh on the sign-in page with
+// clean demo data. Within one build, progress is kept between reloads.
+if (process.env.EXPO_PUBLIC_DEMO === '1' && process.env.EXPO_PUBLIC_BUILD_ID && typeof localStorage !== 'undefined') {
+  try {
+    if (localStorage.getItem('sleek-build') !== process.env.EXPO_PUBLIC_BUILD_ID) {
+      localStorage.removeItem('sleek-store');
+      localStorage.setItem('sleek-build', process.env.EXPO_PUBLIC_BUILD_ID);
+    }
+  } catch {
+    // Storage blocked: the preview simply starts fresh anyway.
+  }
+}
+
 export const useStore = create<State>()(
   persist(
     (set, get) => {

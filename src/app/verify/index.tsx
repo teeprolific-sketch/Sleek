@@ -470,6 +470,7 @@ function SellerCac() {
 function RiderVerify() {
   const me = useMyCourier()!;
   const setVehicle = useStore((s) => s.setVehicle);
+  const backToAccount = useStore((s) => s.backToAccount);
   const [type, setType] = useState<'motorbike' | 'car' | 'van' | 'bicycle'>(me.vehicle?.type ?? 'motorbike');
   const [plate, setPlate] = useState(me.vehicle?.plate ?? '');
   const [licence, setLicence] = useState(me.vehicle?.licence ?? '');
@@ -479,6 +480,17 @@ function RiderVerify() {
   const verified = identityVerified(identity);
   return (
     <Screen title="Verification" subtitle="Every check must pass before you can deliver" back={!!me.activatedAt}>
+      {me.ownerId && !me.activatedAt ? (
+        <Button
+          variant="ghost"
+          icon="arrow-back"
+          title="Back to my Sleek account"
+          onPress={() => {
+            backToAccount();
+            router.replace('/');
+          }}
+        />
+      ) : null}
       <Checklist steps={courierSteps(me)} active={!!me.activatedAt} kind="rider" blockers={workBlockers(me)} />
       <Section title="1. Identity">
         <Card>

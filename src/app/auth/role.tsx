@@ -206,12 +206,6 @@ export default function RoleSelect() {
             {side === 'customer' ? 'No ID card. A live face check when you join.' : 'Face check and proof of work to start. Your ID after your first job.'}
           </Txt>
         </Row>
-        <Pressable onPress={() => setChoice(choice === 'rider' ? (side === 'customer' ? 'customer' : 'individual') : 'rider')} accessibilityRole="button" style={{ marginTop: space.xl, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Icon name={choice === 'rider' ? 'checkmark-circle' : 'bicycle-outline'} size={16} color={c.primary} />
-          <Txt v="small" color={c.primary} style={{ fontWeight: '600' }}>
-            {choice === 'rider' ? 'Joining as a delivery rider' : 'Want to deliver orders? Join as a rider'}
-          </Txt>
-        </Pressable>
       </Screen>
     );
   }

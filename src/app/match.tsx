@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { artisanPhotoKey } from '../components/providers';
 import { Select, TRADE_LIST } from '../components/Select';
 import { takesWork } from '../domain/activation';
 import React, { useEffect, useRef, useState } from 'react';
@@ -159,7 +160,7 @@ export default function Match() {
           return (
             <Card key={a.id} style={{ marginBottom: space.sm, borderWidth: active ? 2 : 1, borderColor: active ? c.primary : c.border, opacity: i < idx ? 0.5 : 1 }}>
               <Row gap={space.md}>
-                <Avatar name={a.businessName ?? a.name} color={a.avatarColor} />
+                <Avatar name={a.businessName ?? a.name} color={a.avatarColor} photo={artisanPhotoKey(a)} />
                 <View style={{ flex: 1 }}>
                   <Txt v="bodyStrong">{a.businessName ?? a.name}</Txt>
                   <Txt v="small" muted>

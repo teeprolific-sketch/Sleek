@@ -178,8 +178,6 @@ export default function SignIn() {
             ['artisan', 'construct-outline', 'Individual artisan', 'Tunde · Auto mechanic'],
             ['team', 'people-outline', 'Team account', 'BrightClean Team · 4 workers'],
             ['agency', 'business-outline', 'Agency account', 'BuildPro Services · 5 workers'],
-            ['seller', 'storefront-outline', 'Sleek Services seller', 'Ladipo Spares · car parts'],
-            ['rider', 'bicycle-outline', 'Sleek Services delivery', 'Musa · motorbike rider'],
           ] as const
         ).map(([k, icon, title, sub]) => (
           <ListItem

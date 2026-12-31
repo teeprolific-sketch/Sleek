@@ -496,6 +496,10 @@ export interface Actions {
   setSellerDeliveryFee(amount: number): Result;
   /** Opens a Sleek Services shop on the signed-in customer, artisan, team or agency profile. */
   openShop(name?: string): Result<ID>;
+  /** Start delivering from your own account: a delivery profile on the same account and ID check. */
+  startDelivering(): Result<ID>;
+  /** From the delivery profile, back to your customer or artisan account. */
+  backToAccount(): void;
 
   // Sleek Services delivery partners
   setVehicle(v: NonNullable<Courier['vehicle']>): Result;
@@ -951,21 +955,24 @@ export const useStore = create<State>()(
         return ok(undefined);
       };
       const patchIdentity = (workerId: ID | undefined, fn: (i: IdentityVerification) => IdentityVerification) => {
-        const id = me().userId!;
+        let id = me().userId!;
+        // A delivery profile on someone's account uses the owner's one ID check.
+        const owned = courierById(id)?.ownerId;
+        if (owned) id = owned;
         if (sellerById(id)) return set((s) => ({ sellers: s.sellers.map((x) => (x.id === id ? { ...x, identity: fn(x.identity) } : x)) }));
-        if (courierById(id)) return patchCourier(id, (x) => ({ identity: fn(x.identity) }));
+        if (!owned && courierById(id)) return patchCourier(id, (x) => ({ identity: fn(x.identity) }));
         if (get().customers.some((x) => x.id === id)) set((s) => ({ customers: s.customers.map((x) => (x.id === id ? { ...x, identity: fn(x.identity ?? emptyIdentity()) } : x)) }));
         else if (workerId) return patchArtisan(id, (a) => ({ workers: a.workers.map((w) => (w.id === workerId ? { ...w, identity: fn(w.identity) } : w)) }));
         else patchArtisan(id, (a) => ({ identity: fn(a.identity) }));
         // One ID per person: the shop on their profile always carries the same identity.
         const ident = get().customers.find((x) => x.id === id)?.identity ?? artisanById(id)?.identity;
-        if (ident) set((s) => ({ sellers: s.sellers.map((x) => (x.ownerId === id ? { ...x, identity: ident } : x)) }));
+        if (ident) set((s) => ({ sellers: s.sellers.map((x) => (x.ownerId === id ? { ...x, identity: ident } : x)), couriers: s.couriers.map((x) => (x.ownerId === id ? { ...x, identity: ident } : x)) }));
       };
       const allIdentities = () => [
         ...get().artisans.flatMap((a) => [{ owner: a.id, identity: a.identity }, ...a.workers.map((w) => ({ owner: `${a.id}/${w.id}`, identity: w.identity }))]),
         // Shops on a profile carry their owner's identity, so they're not counted twice.
         ...get().sellers.filter((x) => !x.ownerId).map((x) => ({ owner: x.id, identity: x.identity })),
-        ...get().couriers.map((x) => ({ owner: x.id, identity: x.identity })),
+        ...get().couriers.filter((x) => !x.ownerId).map((x) => ({ owner: x.id, identity: x.identity })),
         ...get().customers.filter((x) => x.identity).map((x) => ({ owner: x.id, identity: x.identity! })),
       ];
       /** After a first transaction (a job's price agreed, or a first listing): tell a professional what's due before anything new (push). */
@@ -3180,6 +3187,52 @@ export const useStore = create<State>()(
           for (const cr of get().couriers.filter((x) => x.online && readyForWork(x))) notify(cr.id, 'New delivery request', `Pickup at ${sel.businessName}, ${sel.area}. Delivery fee ${naira(feeSplit(o.deliveryFee, rate(), 'delivery_fee').toArtisan)} for you.`, '/rider', 'orders');
           notify(o.userId, 'Order confirmed', `${sel.businessName} packed order #${orderId.slice(-6).toUpperCase()}.`, `/orders/${orderId}`, 'payments');
           return ok(undefined);
+        },
+        startDelivering: () => {
+          const uid0 = me().userId ?? '';
+          const existing = get().couriers.find((x) => x.ownerId === uid0);
+          const cu = get().customers.find((x) => x.id === uid0);
+          const ar = artisanById(uid0);
+          const owner = cu ?? ar;
+          if (!owner) return fail('Sign in first.');
+          if (owner.suspended) return fail(SUSPENDED);
+          if (existing) {
+            set({ session: { ...get().session, userId: existing.id, role: 'rider' } });
+            return ok(existing.id);
+          }
+          // Age was checked at sign-up; riders follow the same 16+ rules.
+          const tooYoung = owner.dateOfBirth ? ageProblem('rider', owner.dateOfBirth) : undefined;
+          if (tooYoung) return fail(tooYoung);
+          const rid = `rider_${uid0}`;
+          const cr: Courier = {
+            id: rid,
+            role: 'rider',
+            ownerId: uid0,
+            name: owner.name,
+            phone: owner.phone,
+            email: owner.email ?? '',
+            area: owner.area,
+            city: owner.city,
+            joinedAt: nowIso(),
+            dateOfBirth: owner.dateOfBirth,
+            // The owner's own identity: one ID check per person counts everywhere.
+            identity: ar ? ar.identity : cu?.identity ?? emptyIdentity(),
+            guarantor: ar?.guarantor,
+            payoutAccount: ar?.payoutAccount,
+            online: false,
+            avatarColor: ar?.avatarColor ?? '#0284C7',
+            rating: 5,
+            deliveries: 0,
+          };
+          set((st) => ({ couriers: [...st.couriers, cr], session: { ...st.session, userId: rid, role: 'rider' } }));
+          notify(rid, 'Deliver with Sleek', idChecked(cr.identity) ? 'Add your vehicle and a guarantor to start delivering.' : 'Verify your ID, then add your vehicle and a guarantor to start delivering.', '/verify', 'verification');
+          return ok(rid);
+        },
+        backToAccount: () => {
+          const cr = courierById(me().userId ?? '');
+          if (!cr?.ownerId) return;
+          const role = get().customers.some((x) => x.id === cr.ownerId) ? 'customer' : 'artisan';
+          set({ session: { ...get().session, userId: cr.ownerId, role } });
         },
         openShop: (name) => {
           const uid0 = me().userId ?? '';

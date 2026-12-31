@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { artisanPhotoKey } from '../../components/providers';
 import { Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -37,7 +38,7 @@ export default function RateJob() {
   return (
     <Screen title="Rate your artisan" footer={<Button title="Post review" disabled={!rating} onPress={submit} />}>
       <View style={{ alignItems: 'center', paddingVertical: space.lg }}>
-        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} size={72} />
+        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} photo={artisanPhotoKey(artisan)} size={72} />
         <Txt v="h2" style={{ marginTop: space.md }}>
           {artisan.businessName ?? artisan.name}
         </Txt>

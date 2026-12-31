@@ -511,6 +511,8 @@ export interface Seller {
 export interface Courier {
   id: ID;
   role: 'rider';
+  /** The customer or artisan account this delivery profile belongs to (one person, one account, one ID check). */
+  ownerId?: ID;
   name: string;
   phone: string;
   email: string;

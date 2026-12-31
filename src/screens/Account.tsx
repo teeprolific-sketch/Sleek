@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
-import { confirmAction } from '../components/domain';
+import { confirmAction, showMessage } from '../components/domain';
 import { Logo } from '../components/Logo';
 import { ThemePicker } from '../components/ThemePicker';
 import { useT } from '../i18n';
@@ -14,6 +14,8 @@ import { maskPhone } from '../utils/format';
 export default function Account({ children }: { children?: React.ReactNode }) {
   const user = useCurrentUser();
   const signOut = useStore((s) => s.signOut);
+  const startDelivering = useStore((s) => s.startDelivering);
+  const backToAccount = useStore((s) => s.backToAccount);
   const unread = useUnreadCount();
   const t = useT();
   const lang = useStore((s) => s.settings.language ?? 'en');
@@ -64,6 +66,29 @@ export default function Account({ children }: { children?: React.ReactNode }) {
         {worker ? <ListItem icon="flag-outline" title={t('dispute.centre')} subtitle="Open, follow and read decisions" onPress={() => router.push('/disputes')} /> : null}
         {user.role === 'customer' && user.accountKind === 'family' ? <ListItem icon="home-outline" title="Family" subtitle={`${user.family?.length ?? 0} of 30 members`} onPress={() => router.push('/family')} /> : null}
         {user.role === 'customer' || user.role === 'artisan' ? <ListItem icon="storefront-outline" title="My shop on Sleek Services" subtitle="Sell or rent anything" onPress={() => router.push('/seller')} /> : null}
+        {user.role === 'customer' || user.role === 'artisan' ? (
+          <ListItem
+            icon="bicycle-outline"
+            title="Deliver with Sleek"
+            subtitle="Deliver Sleek Services orders and earn"
+            onPress={() => {
+              const r = startDelivering();
+              if (!r.ok) return showMessage('Can’t start delivering', r.error);
+              router.replace('/');
+            }}
+          />
+        ) : null}
+        {isRider && user.ownerId ? (
+          <ListItem
+            icon="swap-horizontal-outline"
+            title="Back to my Sleek account"
+            subtitle="Book artisans, shop and more"
+            onPress={() => {
+              backToAccount();
+              router.replace('/');
+            }}
+          />
+        ) : null}
         {user.role === 'artisan' ? <ListItem icon="bag-handle-outline" title="Sleek Services" subtitle="Buy or rent tools and materials" onPress={() => router.push('/services-shop')} /> : null}
         {user.role === 'customer' || user.role === 'artisan' ? <ListItem icon="receipt-outline" title="Sleek Services orders" subtitle="Track deliveries with your Sleek rider" onPress={() => router.push('/orders')} /> : null}
         {worker ? <ListItem icon="gift-outline" title="Refer & earn" subtitle="Invite friends and artisans" onPress={() => router.push('/referrals')} /> : null}

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { artisanPhotoKey } from '../../components/providers';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { showMessage } from '../../components/domain';
@@ -43,7 +44,7 @@ export default function PayFee() {
     <Screen title={label} subtitle={`${category(job.categoryId).name} · ${artisan.businessName ?? artisan.name}`} footer={paid ? <Button title="Back to chat" icon="chatbubbles-outline" onPress={open} /> : <Button title={`Pay ${naira(fee.amount)}`} icon="shield-checkmark" loading={loading} onPress={pay} />}>
       <Card>
         <Row gap={space.md}>
-          <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} />
+          <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} photo={artisanPhotoKey(artisan)} />
           <View style={{ flex: 1 }}>
             <Txt v="bodyStrong">{job.title}</Txt>
             <Txt v="small" muted>

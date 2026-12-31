@@ -5,15 +5,16 @@
 import { readyForWork } from '../domain/activation';
 import { VerifiedMark } from './domain';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
 import { categoryName } from '../data/categories';
+import { tradePhotoKey } from '../data/photos';
 import { photoSource } from '../data/photoSource';
 import { displayRating } from '../domain/trust';
 import type { Artisan } from '../domain/types';
 import { radius, space, useTheme } from '../theme';
 import { initials, naira } from '../utils/format';
-import { Gradient, mix, PressScale } from './kit';
+import { Gradient, mix, Photo, PressScale } from './kit';
 import { Icon, Row, Txt } from './ui';
 
 export const KIND_LABEL: Record<Artisan['accountType'], string> = { individual: 'Artisan', team: 'Team', agency: 'Agency' };
@@ -28,24 +29,26 @@ export function mainTrade(a: Artisan, categoryId?: string) {
   return id ? categoryName(id) : '';
 }
 
-/** The provider's photo (them at work), or their colour with initials. */
+/**
+ * The provider's photo (them at work). Without their own photo yet, a photo of their
+ * main trade at work, so no card is ever left empty; initials only if neither exists.
+ */
+export function artisanPhotoKey(a: Artisan): string | undefined {
+  const trade = a.skills.find((x) => x.status === 'approved')?.categoryId ?? a.skills[0]?.categoryId;
+  return photoSource(`pro.${a.id}`) ? `pro.${a.id}` : trade && photoSource(tradePhotoKey(trade)) ? tradePhotoKey(trade) : undefined;
+}
+
 export function ProviderPhoto({ a, style, textSize = 28 }: { a: Artisan; style?: object; textSize?: number }) {
-  const src = photoSource(`pro.${a.id}`);
-  const [failed, setFailed] = useState(false);
+  const key = artisanPhotoKey(a);
+  if (key) return <Photo k={key} focus="50% 30%" style={[{ backgroundColor: a.avatarColor }, style]} />;
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: a.avatarColor }, style]}>
-      {src && !failed ? (
-        <Image source={src} onError={() => setFailed(true)} resizeMode="cover" style={StyleSheet.absoluteFill} />
-      ) : (
-        <>
-          <Gradient colors={[a.avatarColor, mix('#0B3D91', 0.9)]} angle={160} />
-          <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-            <Txt color="#FFFFFF" style={{ fontSize: textSize, fontWeight: '700', letterSpacing: 0.5 }}>
-              {initials(providerName(a))}
-            </Txt>
-          </View>
-        </>
-      )}
+      <Gradient colors={[a.avatarColor, mix('#0B3D91', 0.9)]} angle={160} />
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+        <Txt color="#FFFFFF" style={{ fontSize: textSize, fontWeight: '700', letterSpacing: 0.5 }}>
+          {initials(providerName(a))}
+        </Txt>
+      </View>
     </View>
   );
 }

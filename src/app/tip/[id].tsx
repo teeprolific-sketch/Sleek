@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { artisanPhotoKey } from '../../components/providers';
 import { PAY_OPTIONS, Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -35,7 +36,7 @@ export default function Tip() {
   return (
     <Screen title="Add a tip" footer={blocked ? undefined : <Button title={`Tip ${naira(value || 0)}`} icon="gift-outline" loading={loading} disabled={!value} onPress={pay} />}>
       <View style={{ alignItems: 'center', paddingVertical: space.lg }}>
-        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} size={64} />
+        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} photo={artisanPhotoKey(artisan)} size={64} />
         <Txt v="h2" style={{ marginTop: space.md }}>
           Say thanks to {artisan.name.split(' ')[0]}
         </Txt>

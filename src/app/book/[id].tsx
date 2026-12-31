@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { artisanPhotoKey } from '../../components/providers';
 import { WhyRule } from '../../components/WhyRule';
 import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
@@ -137,7 +138,7 @@ export default function Book() {
         </View>
       ) : null}
       <Row gap={space.md} style={{ alignItems: 'center' }}>
-        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} />
+        <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} photo={artisanPhotoKey(artisan)} />
         <View style={{ flex: 1 }}>
           <Txt v="bodyStrong">{artisan.businessName ?? artisan.name}</Txt>
           <Txt v="small" muted>

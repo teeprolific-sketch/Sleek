@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { artisanPhotoKey } from '../components/providers';
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { AvailabilityPill } from '../components/domain';
@@ -30,7 +31,7 @@ export default function Favourites() {
           return (
             <Card key={a.id} style={{ marginBottom: space.md }} onPress={() => router.push({ pathname: '/artisan/[id]', params: { id: a.id } })}>
               <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-                <Avatar name={a.businessName ?? a.name} color={a.avatarColor} />
+                <Avatar name={a.businessName ?? a.name} color={a.avatarColor} photo={artisanPhotoKey(a)} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <Txt v="h3" style={{ flex: 1 }} numberOfLines={1}>

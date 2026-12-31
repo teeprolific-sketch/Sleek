@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { artisanPhotoKey } from '../../components/providers';
 import { Pressable } from 'react-native';
 import { Select } from '../../components/Select';
 import React, { useMemo, useState } from 'react';
@@ -254,7 +255,7 @@ export default function JobDetail() {
             <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
               <Txt muted>Artisan</Txt>
               <Row gap={6}>
-                <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} size={22} />
+                <Avatar name={artisan.businessName ?? artisan.name} color={artisan.avatarColor} photo={artisanPhotoKey(artisan)} size={22} />
                 <Txt>{artisan.businessName ?? artisan.name}</Txt>
               </Row>
             </Row>

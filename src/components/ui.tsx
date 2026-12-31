@@ -3,6 +3,7 @@ import { router, useCanGoBack } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +20,7 @@ import type { StatusTone } from '../domain/escrow';
 import { NetworkBanner } from './feedback';
 import { font, PAGE_MAX, radius, READ_MAX, space, useTheme, useWide, type Palette } from '../theme';
 import { initials } from '../utils/format';
+import { photoSource } from '../data/photoSource';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -378,10 +380,13 @@ export function Banner({ tone = 'info', icon, title, body, action, onAction }: {
   );
 }
 
-export function Avatar({ name, color, size = 44 }: { name: string; color?: string; size?: number }) {
+/** A round avatar: the photo for `photo` (a photo key) when there is one, else initials. */
+export function Avatar({ name, color, size = 44, photo }: { name: string; color?: string; size?: number; photo?: string }) {
   const { c } = useTheme();
   // Black theme keeps to black, white and light blue only.
   const mono = c.name === 'black';
+  const src = photo ? photoSource(photo, 240) : undefined;
+  if (src) return <Image source={src} resizeMode="cover" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? c.primary }} accessibilityLabel={name} />;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: mono ? c.surfaceAlt : color ?? c.primary, borderWidth: mono ? 1 : 0, borderColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: mono ? c.primary : '#fff', fontWeight: '800', fontSize: size * 0.38 }}>{initials(name)}</Text>

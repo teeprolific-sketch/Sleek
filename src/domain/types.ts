@@ -1100,6 +1100,8 @@ export interface ServiceItem {
   status?: 'live' | 'unlisted';
   deposit?: number; // rentals: refundable deposit
   relatedCategoryIds: ID[];
+  /** The seller's own photo of the item (every new listing has one). Seed items use the photo library (item.<id>). */
+  photo?: string;
 }
 
 export interface CartLine {

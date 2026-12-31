@@ -123,7 +123,7 @@ describe('face first; proof of work approved before the first job; ID after the 
     expect(!again.ok && again.error).toMatch(/first transaction/);
     // No new listing on Sleek Services either.
     expect(S().openShop().ok).toBe(true);
-    const listing = S().addProduct({ kind: 'product', name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3 });
+    const listing = S().addProduct({ kind: 'product', name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3, photo: 'mop-photo' });
     expect(!listing.ok && listing.error).toMatch(/ID/);
     // Withdrawals wait for the ID check.
     expect(!(await S().requestPayout(1000)).ok).toBe(true);
@@ -137,7 +137,7 @@ describe('face first; proof of work approved before the first job; ID after the 
     approve(aid, 'cleaner');
     as('artisan', aid);
     expect(S().openShop().ok).toBe(true);
-    const item = { kind: 'product' as const, name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3 };
+    const item = { kind: 'product' as const, name: 'Mop and bucket', group: 'Cleaning', price: 5000, unit: 'each', description: 'Strong mop and bucket set.', stock: 3, photo: 'mop-photo' };
     const noId = S().addProduct(item);
     expect(!noId.ok && noId.error).toMatch(/Verify your ID to list/);
     // The ID, matched to the face check done at the start, is the same one for jobs and the shop.
@@ -156,12 +156,16 @@ describe('face first; proof of work approved before the first job; ID after the 
     const cid = signUp('customer', '08036660008', 'Funmi Bello');
     await S().completeLiveness(FRAMES, CHALLENGES);
     expect(S().openShop().ok).toBe(true);
-    const item = { kind: 'product' as const, name: 'Party chairs', group: 'Events', price: 3000, unit: 'each', description: 'Plastic party chairs for hire.', stock: 20 };
+    const item = { kind: 'product' as const, name: 'Party chairs', group: 'Events', price: 3000, unit: 'each', description: 'Plastic party chairs for hire.', stock: 20, photo: 'chairs-photo' };
     expect(S().addProduct(item).ok).toBe(false);
     expect(await S().verifyId({ idType: 'ng_nin', country: 'NG', number: '12345678907', name: 'Funmi Bello', docPhotoUri: 'doc-photo', capturedInApp: true })).toMatchObject({ ok: true });
     expect(S().customers.find((c) => c.id === cid)?.identity).toMatchObject({ nin: 'passed', faceMatch: 'passed' });
     expect(S().addProduct(item).ok).toBe(true);
     expect(S().addProduct({ ...item, name: 'Party tables' }).ok).toBe(true);
+    // Every listing needs a photo of the item, and it shows in the shop.
+    const noPhoto = S().addProduct({ ...item, name: 'Party fans', photo: undefined });
+    expect(!noPhoto.ok && noPhoto.error).toMatch(/photo/);
+    expect(S().products.find((x) => x.name === 'Party tables')?.photo).toBe('chairs-photo');
   });
 
   it('artisans: the ID is matched to the face check done first', async () => {

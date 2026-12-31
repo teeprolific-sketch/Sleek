@@ -5,7 +5,7 @@ import { showMessage } from '../../components/domain';
 import { idChecked } from '../../domain/starter';
 import { Banner, Button, Card, EmptyState, Field, Icon, IconButton, KeyValue, Pill, Row, Screen, Segmented, Stat, Txt } from '../../components/ui';
 import { useMyShop, useStore, useUnreadCount } from '../../store';
-import { FadeIn, GradientCard } from '../../components/kit';
+import { FadeIn, GradientCard, ItemPhoto } from '../../components/kit';
 import { space, useTheme } from '../../theme';
 import { day, naira, time } from '../../utils/format';
 
@@ -178,9 +178,7 @@ export default function SellerHome() {
           {products.map((p) => (
             <Card key={p.id}>
               <Row gap={space.md}>
-                <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name={p.icon} color={c.primary} />
-                </View>
+                <ItemPhoto item={p} iconSize={20} style={{ width: 48, height: 48, borderRadius: 12 }} />
                 <View style={{ flex: 1 }}>
                   <Txt v="bodyStrong">{p.name}</Txt>
                   <Txt v="small" muted>

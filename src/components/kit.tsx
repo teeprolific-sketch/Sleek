@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { category } from '../data/categories';
+import type { ServiceItem } from '../domain/types';
 import { tradePhotoKey } from '../data/photos';
 import { photoSource } from '../data/photoSource';
 import { radius, space, useTheme, type TintName } from '../theme';
@@ -101,9 +102,9 @@ export function Pulse({ children, style }: { children?: React.ReactNode; style?:
  * A photo by key, scaled to cover its frame. `focus` (web) keeps a part of the photo
  * in view when it is cropped, e.g. '30% 30%' keeps a face on the left; phones crop from the centre.
  */
-export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w, focus }: { k?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number; focus?: string }) {
+export function Photo({ k, uri, icon, tint = 'sky', style, iconSize = 34, w, focus }: { k?: string; uri?: string; icon?: string; tint?: TintName; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number; focus?: string }) {
   const { c } = useTheme();
-  const src = photoSource(k, w);
+  const src = uri ? { uri } : photoSource(k, w);
   const [failed, setFailed] = useState(false);
   const t = c.tints[tint];
   // Web: a plain <img> with object-fit, so every photo is scaled to cover its frame (and `focus` stays in view).
@@ -126,6 +127,11 @@ export function Photo({ k, icon, tint = 'sky', style, iconSize = 34, w, focus }:
       )}
     </View>
   );
+}
+
+/** A Sleek Services product or rental: the seller's own photo, else the photo library's picture of it. */
+export function ItemPhoto({ item, style, iconSize = 28, w }: { item: Pick<ServiceItem, 'id' | 'icon' | 'photo'>; style?: StyleProp<ViewStyle>; iconSize?: number; w?: number }) {
+  return <Photo k={`item.${item.id}`} uri={item.photo} icon={item.icon} tint="sky" iconSize={iconSize} w={w} style={style} />;
 }
 
 /** A small square photo of a trade (every trade has one), e.g. a DJ at the decks for DJ. */

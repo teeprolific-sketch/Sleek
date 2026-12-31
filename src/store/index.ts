@@ -491,8 +491,8 @@ export interface Actions {
   closeTicket(ticketId: ID): Result;
 
   // Sleek Services sellers
-  addProduct(p: Pick<ServiceItem, 'kind' | 'name' | 'group' | 'price' | 'unit' | 'description' | 'stock'> & { deposit?: number }): Result<ID>;
-  updateProduct(id: ID, p: Partial<Pick<ServiceItem, 'price' | 'stock' | 'status' | 'description'>>): Result;
+  addProduct(p: Pick<ServiceItem, 'kind' | 'name' | 'group' | 'price' | 'unit' | 'description' | 'stock'> & { deposit?: number; photo?: string }): Result<ID>;
+  updateProduct(id: ID, p: Partial<Pick<ServiceItem, 'price' | 'stock' | 'status' | 'description' | 'photo'>>): Result;
   sellerConfirmOrder(orderId: ID): Result;
   setSellerPayoutAccount(acct: PayoutAccount): void;
   /** The seller sets their own delivery fee per order (₦0 = free delivery). */
@@ -3195,9 +3195,10 @@ export const useStore = create<State>()(
           if (p.name.trim().length < 3) return fail('Give the product a clear name.');
           if (!(p.price >= 100)) return fail('Set a price of at least ₦100.');
           if (!(p.stock >= 1)) return fail('Stock must be at least 1.');
+          if (!p.photo) return fail('Add a photo of the item, so customers can see what they’re getting.');
           const m = moderateMessage(`${p.name} ${p.description}`);
           if (!m.allowed) return fail('Listings can’t include phone numbers, emails, links or social handles.');
-          const item: ServiceItem = { id: uid(p.kind === 'rental' ? 'r' : 'p'), kind: p.kind, name: p.name.trim(), group: p.group, icon: p.kind === 'rental' ? 'cube-outline' : 'pricetag-outline', price: Math.round(p.price), unit: p.unit.trim() || (p.kind === 'rental' ? 'day' : 'each'), description: p.description.trim(), vendor: sel.businessName, vendorArea: `${sel.area}, ${sel.city}`, stock: Math.round(p.stock), deposit: p.kind === 'rental' ? Math.round(p.deposit ?? 0) : undefined, relatedCategoryIds: [], sellerId: sel.id, status: 'live' };
+          const item: ServiceItem = { id: uid(p.kind === 'rental' ? 'r' : 'p'), kind: p.kind, name: p.name.trim(), group: p.group, icon: p.kind === 'rental' ? 'cube-outline' : 'pricetag-outline', price: Math.round(p.price), unit: p.unit.trim() || (p.kind === 'rental' ? 'day' : 'each'), description: p.description.trim(), vendor: sel.businessName, vendorArea: `${sel.area}, ${sel.city}`, stock: Math.round(p.stock), deposit: p.kind === 'rental' ? Math.round(p.deposit ?? 0) : undefined, relatedCategoryIds: [], sellerId: sel.id, status: 'live', photo: p.photo };
           set((st) => ({ products: [item, ...st.products] }));
           if (pro && !readyForWork(pro)) {
             patchArtisan(pro.id, (a) => ({ listingsMade: (a.listingsMade ?? 0) + 1 }));

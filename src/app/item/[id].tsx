@@ -3,6 +3,7 @@ import { Select } from '../../components/Select';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { Banner, Button, Card, Icon, KeyValue, Pill, Row, Screen, Section, Txt } from '../../components/ui';
+import { ItemPhoto } from '../../components/kit';
 import { categoryName } from '../../data/categories';
 import { useStore } from '../../store';
 import { radius, space, useTheme } from '../../theme';
@@ -29,9 +30,7 @@ export default function ItemDetail() {
 
   return (
     <Screen title={it.name} footer={<Button title={`Add to cart · ${naira(total)}${rental && it.deposit ? ` + ${naira(it.deposit * qty)} deposit` : ''}`} icon="cart-outline" onPress={add} />}>
-      <View style={{ height: 160, borderRadius: radius.lg, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={it.icon} size={72} color={c.primary} />
-      </View>
+      <ItemPhoto item={it} iconSize={72} w={900} style={{ height: 220, borderRadius: radius.lg }} />
       <Row style={{ marginTop: space.lg, justifyContent: 'space-between' }}>
         <Txt v="h2">
           {naira(it.price)}

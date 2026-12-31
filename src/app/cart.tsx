@@ -3,6 +3,7 @@ import { PAY_OPTIONS, Select } from '../components/Select';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { AddressConfirm } from '../components/AddressConfirm';
+import { ItemPhoto } from '../components/kit';
 import { showMessage } from '../components/domain';
 import { Banner, Button, Card, Chip, Divider, EmptyState, Field, Icon, KeyValue, Row, Screen, Section, Txt } from '../components/ui';
 import { isLocationDisclosed } from '../domain/escrow';
@@ -90,7 +91,7 @@ export default function Cart() {
         return (
           <Card key={l.itemId} style={{ marginBottom: space.sm }}>
             <Row gap={space.md}>
-              <Icon name={it.icon} color={c.primary} size={28} />
+              <ItemPhoto item={it} iconSize={24} style={{ width: 56, height: 56, borderRadius: 12 }} />
               <View style={{ flex: 1 }}>
                 <Txt v="bodyStrong">{it.name}</Txt>
                 <Txt v="small" muted>

@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { takesWork } from '../../domain/activation';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { FadeIn, Gradient, Photo, TintIcon, TradeThumb } from '../../components/kit';
+import { FadeIn, Gradient, ItemPhoto, Photo, TintIcon, TradeThumb } from '../../components/kit';
 import { KIND_LABEL, ProviderPhoto, providerName } from '../../components/providers';
 import { Button, EmptyState, Icon, Row, Screen, Txt } from '../../components/ui';
 import { category } from '../../data/categories';
@@ -126,7 +126,7 @@ export default function PackagePage() {
               const on = !off[item!.id];
               return (
                 <Pressable key={item!.id} onPress={() => setOff((o) => ({ ...o, [item!.id]: on }))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.border }}>
-                  <TintIcon name={item!.icon} tint="sky" size={40} />
+                  <ItemPhoto item={item!} iconSize={20} style={{ width: 44, height: 44, borderRadius: 10 }} />
                   <View style={{ flex: 1 }}>
                     <Txt v="bodyStrong" numberOfLines={1}>
                       {qty > 1 ? `${qty} × ` : ''}

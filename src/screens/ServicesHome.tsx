@@ -92,7 +92,7 @@ export default function ServicesHome({ asPage }: { asPage?: boolean } = {}) {
               onPress={() => router.push({ pathname: '/item/[id]', params: { id: it.id, jobId: params.jobId ?? '' } })}
               style={{ width: '48%', flexGrow: 1, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, padding: space.md }}
             >
-              <Photo k={`item.${it.id}`} icon={it.icon} tint={TINTS[(it.group.length + it.name.length) % TINTS.length]} style={{ height: 96, borderRadius: radius.md }} iconSize={34} />
+              <Photo k={`item.${it.id}`} uri={it.photo} icon={it.icon} tint={TINTS[(it.group.length + it.name.length) % TINTS.length]} w={400} style={{ height: 112, borderRadius: radius.md }} iconSize={34} />
               <Txt v="bodyStrong" numberOfLines={2} style={{ marginTop: space.sm, minHeight: 40 }}>
                 {it.name}
               </Txt>
